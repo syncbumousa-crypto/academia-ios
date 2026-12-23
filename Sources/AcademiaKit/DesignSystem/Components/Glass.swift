@@ -75,9 +75,14 @@ struct TopGlow: View {
 }
 
 /// خلفية الشاشة: الأرضية + التوهّج
+/// أرضٌ صافية — بلا توهّجات. لونها من **المكان الحالي** لا من الشاشة نفسها:
+/// فالمغادَر والقادم يتلوّنان معًا باللون نفسه، فلا تمرّ الأرض بالأسود أثناء الانتقال.
 struct ScreenBackground: View {
-    @Environment(\.theme) private var theme
+    @Environment(AppModel.self) private var model
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
-        theme.bg.ignoresSafeArea()   // أرضٌ صافية — بلا توهّجات نسخة الجوال في المتصفح
+        Theme.make(model.space, dark: scheme == .dark).revised(LiveDesign.shared.revision).bg
+            .animation(.easeInOut(duration: Live.dbl("choreo.wash", 0.34)), value: model.space)
+            .ignoresSafeArea()
     }
 }

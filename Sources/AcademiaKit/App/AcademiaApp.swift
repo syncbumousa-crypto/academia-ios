@@ -73,6 +73,7 @@ struct RootView: View {
             }
         }
         .allowsHitTesting(model.choreo == .idle)
+        .background(ScreenBackground())   // أرضٌ تحت الكلّ: لا أسود يظهر بين المكانين
         .sheet(isPresented: Binding(get: { model.session.pendingRecoveryCode != nil }, set: { if !$0 { model.session.pendingRecoveryCode = nil } })) {
             RecoveryCodeSheet(code: model.session.pendingRecoveryCode ?? "")
                 .themed(model.space)
