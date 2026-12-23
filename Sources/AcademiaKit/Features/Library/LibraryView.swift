@@ -11,6 +11,8 @@ struct LibraryView: View {
     @State private var filter = CourseFilter()
     @State private var showFilter = false
     @State private var centered: String? = nil
+    /// المختار من حزمة المحاضرة/المعمل لكلّ مادة (افتراضيًّا المحاضرة، كـ`labSel` في الموقع)
+    @State private var labPicks: [String: Bool] = [:]
     @State private var path = NavigationPath()
 
     var body: some View {
@@ -38,13 +40,13 @@ struct LibraryView: View {
                             EmptyHint(symbol: "magnifyingglass", title: L("لا مادة بهذا الاسم", "No course matches"),
                                       subtitle: L("جرّب رمز المادة مثل ACCT أو اسمها العربي", "Try a code like ACCT or the Arabic name"))
                         } else {
-                            CoverFlowReel(courses: list, coverURL: { store.coverURL($0.code) }, labCoverURL: { store.labCoverURL($0.code) }, centered: $centered) { c in
-                                path.append(CourseRoute(code: c.code))
-                            }
+                            CoverFlowReel(courses: list, coverURL: { store.coverURL($0.code) }, labCoverURL: { store.labCoverURL($0.code) },
+                                          centered: $centered, labPicks: $labPicks)
                             .choreo(.shelf, 2)
 
                             if let code = centered ?? list.first?.code, let course = store.course(code) {
-                                CourseSections(community: community, course: course, inline: true, showAccount: $showAccount)
+                                CourseSections(community: community, course: course, inline: true, showAccount: $showAccount,
+                                               labChoice: Binding(get: { labPicks[code] ?? false }, set: { labPicks[code] = $0 }))
                                     .id(code)
                                     .transition(.opacity)
                                     .choreo(.block, 4)

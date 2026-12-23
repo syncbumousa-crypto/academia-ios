@@ -205,20 +205,41 @@ struct BookBundle: View {
     var tilt: Double = Live.dbl("book.tilt", 26)
     /// التفتّح: ٠ مغلقة متراكبة ← ١ منفصلة معتدلة (كـ`--o` في الموقع)
     var open: Double = 0
+    /// المختار منهما؛ الآخر يبهت بقدر التفتّح (لا بهتان وهي مغلقة)
+    var selected: BookActivity = .lecture
+    /// نقرُ أحد الكتابين في الحزمة المتمركزة يختاره
+    var onPick: ((BookActivity) -> Void)? = nil
 
     var body: some View {
         let s = width / 98
         let o = CGFloat(open)
         ZStack {
             BookCover(course: course, imageURL: labURL, width: width * (0.95 + 0.05 * o), tilt: tilt, activity: .lab)
+                .modifier(Unpicked(amount: selected == .lab ? 0 : open))
                 .rotationEffect(.degrees(-4 + 4 * open))
                 .offset(x: (-6 - 68 * o) * s, y: (-2 + 2 * o) * s)
+                .onTapGesture { onPick?(.lab) }
+                .allowsHitTesting(onPick != nil)
             BookCover(course: course, imageURL: lectureURL, width: width, tilt: tilt, activity: .lecture)
+                .modifier(Unpicked(amount: selected == .lecture ? 0 : open))
                 .rotationEffect(.degrees(7 - 7 * open))
                 .offset(x: (10 + 64 * o) * s, y: (5 - 5 * o) * s)
+                .onTapGesture { onPick?(.lecture) }
+                .allowsHitTesting(onPick != nil)
         }
         .environment(\.layoutDirection, .leftToRight)
         .frame(width: width + 30 * s, height: width / 0.7 + 8 * s)
+    }
+}
+
+/// غير المختار في الحزمة: يبهت ويفقد شيئًا من لونه بقدر التفتّح (كـ`.cimg--book:not(.sel)`)
+private struct Unpicked: ViewModifier {
+    let amount: Double
+    func body(content: Content) -> some View {
+        content
+            .grayscale(0.5 * amount)
+            .brightness(-0.12 * amount)
+            .opacity(1 - 0.6 * amount)
     }
 }
 
@@ -330,15 +351,17 @@ struct CoverFlowReel: View {
     let courses: [Course]
     let coverURL: (Course) -> URL?
     var labCoverURL: (Course) -> URL? = { _ in nil }
+    /// الكتاب البطل هو المختار — لا يُفتح بالنقر، ومحتواه يظهر تحت البكرة
     @Binding var centered: String?
-    var onOpen: (Course) -> Void
+    /// المختار في حزمة المحاضرة/المعمل (true = المعمل)
+    @Binding var labPicks: [String: Bool]
 
     @State private var c: Double = 0
     @State private var dragFrom: Double?
     @State private var axisLocked: Bool?
 
     private var gap: Double { Live.dbl("reel.gap", 160) }
-    private var sens: Double { Live.dbl("reel.sens", 0.6) }
+    private var sens: Double { Live.dbl("reel.sens", 1) }   // السحب ١:١ كالموقع
     private var sign: Double { dir == .rightToLeft ? -1 : 1 }
     private var maxIdx: Double { Double(max(0, courses.count - 1)) }
     private static let glide = Animation.timingCurve(0.215, 0.61, 0.355, 1, duration: 0.3)   // easeOutCubic
@@ -398,7 +421,9 @@ struct CoverFlowReel: View {
             Group {
                 if course.lab {
                     BookBundle(course: course, lectureURL: coverURL(course), labURL: labCoverURL(course) ?? coverURL(course),
-                               width: bw * 0.94, tilt: tilt, open: near)
+                               width: bw * 0.94, tilt: tilt, open: near,
+                               selected: (labPicks[course.code] ?? false) ? .lab : .lecture,
+                               onPick: isCenter ? { a in withAnimation(.easeOut(duration: 0.32)) { labPicks[course.code] = (a == .lab) } } : nil)
                 } else {
                     BookCover(course: course, imageURL: coverURL(course), width: bw, tilt: tilt)
                 }
@@ -416,7 +441,7 @@ struct CoverFlowReel: View {
         .zIndex(100 - ad * 10)
         .contentShape(Rectangle())
         .onTapGesture {
-            if isCenter { onOpen(course) } else { go(to: Double(i)) }
+            if !isCenter { go(to: Double(i)) }
         }
         .accessibilityAddTraits(isCenter ? .isSelected : [])
     }

@@ -9,6 +9,8 @@ struct CourseSections: View {
     let course: Course
     var inline: Bool
     @Binding var showAccount: Bool
+    /// النشاط المختار من الخارج (حزمة الكتابين في البكرة) — حينها لا شريطَ اختيار هنا
+    var labChoice: Binding<Bool>? = nil
 
     @State private var selected: CourseTab? = nil
     @State private var lab = false
@@ -18,13 +20,14 @@ struct CourseSections: View {
     @State private var editingPack = false
     @Namespace private var ns
 
-    private var store: CourseStore { CourseStoreCache.shared.store(community, course.key(lab: lab)) }
+    private var isLab: Bool { labChoice?.wrappedValue ?? lab }
+    private var store: CourseStore { CourseStoreCache.shared.store(community, course.key(lab: isLab)) }
     private var tabs: [CourseTab] { CourseTab.allCases.filter { !(community.hidesAbsence && $0 == .abs) && !Live.hidden("tab.\($0.rawValue)") } }
     private var me: String? { model.session.uid }
 
     var body: some View {
         VStack(spacing: 12) {
-            if course.lab {
+            if course.lab && labChoice == nil {
                 Picker("", selection: $lab) {
                     Text(L("محاضرة", "Lecture")).tag(false)
                     Text(L("معمل", "Lab")).tag(true)
@@ -36,7 +39,7 @@ struct CourseSections: View {
             Divider().overlay(theme.border)
             content
         }
-        .task(id: course.key(lab: lab)) { await store.load() }
+        .task(id: course.key(lab: isLab)) { await store.load() }
         .sheet(isPresented: $showGroups) {
             GroupsSheet(community: community, course: course, showAccount: $showAccount)
                 .presentationDetents([.medium, .large])
