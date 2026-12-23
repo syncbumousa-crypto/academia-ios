@@ -321,6 +321,7 @@ struct CourseRoute: Hashable { let code: String }
 
 /// ورقة «تصنيفات»: الساعات · البرنامج · التخصص · نوعية المواد · النشاط — وكل شريحة بعدّها الحيّ
 struct FilterSheet: View {
+    @AppStorage("clearSkin") private var clearSkinRaw = ClearSkin.goldText.rawValue
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
     let store: CatalogStore
@@ -335,12 +336,24 @@ struct FilterSheet: View {
                     HStack {
                         Text(L("الفلاتر", "Filters")).font(.postText(size: 20, weight: .bold)).foregroundStyle(theme.ink)
                         Spacer()
-                        Button(L("مسح", "Clear")) { let q = filter.query; filter = CourseFilter(); filter.query = q }
-                            .font(.postText(size: 15, weight: .semibold))
-                            .foregroundStyle(filter.activeCount == 0 ? theme.inkSoft.opacity(0.5) : (theme.isDark ? Color(hex: 0xe1c172) : theme.gold))
-                            .disabled(filter.activeCount == 0)
+                        ClearButton(skin: ClearSkin(rawValue: clearSkinRaw) ?? .goldText, enabled: filter.activeCount > 0) {
+                            let q = filter.query; filter = CourseFilter(); filter.query = q
+                        }
                     }
                     .padding(.top, 6)
+                    // اقتراحات ثيم «مسح» — كلّ زرٍّ يعرض شكله
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(ClearSkin.allCases) { k in
+                                VStack(spacing: 4) {
+                                    ClearButton(skin: k, enabled: true) { withAnimation(.smooth(duration: 0.25)) { clearSkinRaw = k.rawValue } }
+                                    Text(k.title.now).font(.postText(size: 10)).foregroundStyle(clearSkinRaw == k.rawValue ? theme.ink : theme.inkSoft)
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 20)
+                    }
+                    .padding(.horizontal, -20)
                     group(L("عدد الساعات", "Credit hours")) {
                         // كالنسخة الأولى بشرائحها، لكن على خطٍّ واحدٍ يُمرَّر
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -641,5 +654,64 @@ struct ActiveSkinPicker: View {
             }
         }
         .padding(.vertical, 6)
+    }
+}
+
+
+/// أشكال زرّ «مسح» في ورقة الفلاتر — تُجرَّب من تحت العنوان
+enum ClearSkin: String, CaseIterable, Identifiable {
+    case goldText, softGold, glass, outline, iconText, rose, quiet
+    var id: String { rawValue }
+    var title: L10n.Pair {
+        switch self {
+        case .goldText: .init("نصّ ذهبي", "Gold text")
+        case .softGold: .init("ذهبي ناعم", "Soft gold")
+        case .glass: .init("زجاج", "Glass")
+        case .outline: .init("إطار", "Outline")
+        case .iconText: .init("بأيقونة", "With icon")
+        case .rose: .init("ورديّ", "Rose")
+        case .quiet: .init("هادئ", "Quiet")
+        }
+    }
+}
+
+struct ClearButton: View {
+    @Environment(\.theme) private var theme
+    let skin: ClearSkin
+    let enabled: Bool
+    let action: () -> Void
+    var body: some View {
+        let gold = theme.isDark ? Color(hex: 0xe1c172) : theme.gold
+        let rose = Color(hex: 0xd9707f)
+        Button(action: action) {
+            HStack(spacing: 5) {
+                if skin == .iconText { Image(systemName: "arrow.counterclockwise").font(.system(size: 11, weight: .bold)) }
+                if skin == .rose { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)) }
+                Text(L("مسح", "Clear")).font(.postText(size: 14, weight: .semibold))
+            }
+            .foregroundStyle({
+                switch skin {
+                case .goldText, .softGold, .outline, .iconText: return gold
+                case .glass: return theme.ink
+                case .rose: return rose
+                case .quiet: return theme.inkSoft
+                }
+            }())
+            .padding(.horizontal, skin == .goldText || skin == .quiet ? 2 : 13)
+            .frame(height: 30)
+            .background {
+                switch skin {
+                case .softGold: Capsule().fill(gold.opacity(0.18))
+                case .glass: Capsule().fill(.ultraThinMaterial).overlay(Capsule().strokeBorder(.white.opacity(0.2), lineWidth: 1))
+                case .outline: Capsule().strokeBorder(gold.opacity(0.7), lineWidth: 1.2)
+                case .iconText: Capsule().fill(gold.opacity(0.12))
+                case .rose: Capsule().fill(rose.opacity(0.16))
+                default: EmptyView()
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.4)
     }
 }
