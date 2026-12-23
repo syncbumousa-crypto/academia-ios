@@ -20,10 +20,6 @@ struct LibraryView: View {
     @State private var mastH: CGFloat = 120
     @State private var lastToggle = Date.distantPast
     @FocusState private var searching: Bool
-    @AppStorage("capsuleSkin") private var skinRaw = CapsuleSkin.glass.rawValue
-    private var skin: Binding<CapsuleSkin> {
-        Binding(get: { CapsuleSkin(rawValue: skinRaw) ?? .glass }, set: { skinRaw = $0.rawValue })
-    }
 
     var body: some View {
         let store = model.catalog(community)
@@ -50,8 +46,6 @@ struct LibraryView: View {
                                           centered: $centered, labPicks: $labPicks,
                                           coversPending: store.loading && store.covers.isEmpty)
                             .choreo(.shelf, 2)
-
-                            if !Live.hidden("library.capsuleLab") { CapsuleSkinPicker(skin: skin).choreo(.chips, 3) }
 
                             if let code = centered ?? list.first?.code, let course = store.course(code) {
                                 CourseSections(community: community, course: course, inline: true, showAccount: $showAccount,
@@ -178,7 +172,7 @@ struct LibraryView: View {
         }
         .padding(.leading, 16).padding(.trailing, 10)
         .frame(height: 54)
-        .modifier(CapsuleSkinModifier(skin: skin.wrappedValue))
+        .modifier(FloatingGlassCapsule())
         .animation(.spring(response: 0.42, dampingFraction: 0.82), value: searching)
     }
 
@@ -376,80 +370,23 @@ private struct ScrollProbe: Equatable {
     var room: CGFloat
 }
 
-// MARK: - تجربة جلد الكبسولة العلوية
+// MARK: - جلد الكبسولة العلوية
 
-/// اقتراحات لجلد كبسولة الترويسة — تُختار من تحت الكتب وتُحفظ
-enum CapsuleSkin: String, CaseIterable, Identifiable {
-    case glass, tinted, solid, outline, goldEdge, deep, floating
-    var id: String { rawValue }
-    var title: L10n.Pair {
-        switch self {
-        case .glass: .init("زجاج", "Glass")
-        case .tinted: .init("زجاج ملوّن", "Tinted glass")
-        case .solid: .init("صلب", "Solid")
-        case .outline: .init("إطار", "Outline")
-        case .goldEdge: .init("حافّة ذهبية", "Gold edge")
-        case .deep: .init("عميق", "Deep")
-        case .floating: .init("طافٍ", "Floating")
-        }
-    }
-}
-
-struct CapsuleSkinModifier: ViewModifier {
+/// «طافٍ زجاجيّ»: لون سطح المجتمع شفّافًا فوق زجاجٍ ضبابيّ يُري ما تحته، ولمعةٌ رقيقة في حافّته العليا،
+/// وظلٌّ واسعٌ تحته كأنها طائرةٌ فوق الصفحة
+struct FloatingGlassCapsule: ViewModifier {
     @Environment(\.theme) private var theme
-    let skin: CapsuleSkin
     func body(content: Content) -> some View {
         let shape = Capsule()
-        switch skin {
-        case .glass:
-            content.glass(shape)
-        case .tinted:
-            content
-                .background(shape.fill(.ultraThinMaterial))
-                .background(shape.fill(theme.mark.opacity(theme.isDark ? 0.16 : 0.12)))
-                .overlay(shape.strokeBorder(theme.mark.opacity(0.28), lineWidth: 1))
-        case .solid:
-            content
-                .background(shape.fill(theme.surface))
-                .overlay(shape.strokeBorder(theme.border, lineWidth: 1))
-        case .outline:
-            content
-                .overlay(shape.strokeBorder(theme.ink.opacity(0.22), lineWidth: 1.5))
-        case .goldEdge:
-            content
-                .background(shape.fill(.ultraThinMaterial))
-                .overlay(shape.strokeBorder(theme.pill, lineWidth: 1.5))
-        case .deep:
-            content
-                .background(shape.fill(Color.black.opacity(theme.isDark ? 0.35 : 0.06)))
-                .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.14), .clear], startPoint: .top, endPoint: .bottom), lineWidth: 1))
-                .overlay(shape.inset(by: 1).stroke(Color.black.opacity(0.25), lineWidth: 1).blur(radius: 1).offset(y: 1).mask(shape))
-        case .floating:
-            content
-                .background(shape.fill(theme.surface))
-                .shadow(color: .black.opacity(theme.isDark ? 0.5 : 0.16), radius: 18, y: 8)
-        }
-    }
-}
-
-/// قائمة الاقتراحات تحت الكتب
-struct CapsuleSkinPicker: View {
-    @Environment(\.theme) private var theme
-    @Binding var skin: CapsuleSkin
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(L("جلد الكبسولة العلوية — جرّب", "Top capsule skin — try one"))
-                .font(.plex(.caption, weight: .bold)).foregroundStyle(theme.inkSoft)
-                .padding(.horizontal, 20)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(CapsuleSkin.allCases) { k in
-                        Chip(title: k.title.now, selected: skin == k) { withAnimation(.smooth(duration: 0.3)) { skin = k } }
-                    }
+        content
+            .background {
+                ZStack {
+                    shape.fill(.ultraThinMaterial)
+                    shape.fill(theme.surface.opacity(Live.dbl("capsule.surface", theme.isDark ? 0.62 : 0.7)))
                 }
-                .padding(.horizontal, 16)
             }
-        }
-        .padding(.vertical, 6)
+            .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(theme.isDark ? 0.16 : 0.6), .white.opacity(0.02)],
+                                                       startPoint: .top, endPoint: .bottom), lineWidth: 1))
+            .shadow(color: .black.opacity(theme.isDark ? 0.5 : 0.16), radius: 18, y: 8)
     }
 }
