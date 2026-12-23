@@ -17,6 +17,7 @@ struct LibraryView: View {
     /// الترويسة (العلامة والاسم والبحث) وشريط الأزرار يختفيان بالنزول ويعودان بالصعود
     @State private var chromeHidden = false
     @State private var mastH: CGFloat = 120
+    @State private var lastToggle = Date.distantPast
 
     var body: some View {
         let store = model.catalog(community)
@@ -58,10 +59,20 @@ struct LibraryView: View {
                 .scrollDismissesKeyboard(.immediately)
                 .scrollIndicators(.hidden)
                 .refreshable { await store.refresh() }
-                .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { old, new in
-                    // النزول يُخفي، والصعود (أو الرجوع إلى الأعلى) يُظهر — بعتبةٍ تمنع الارتجاف
-                    let hide: Bool? = new < 40 ? false : (new - old > 4 ? true : (old - new > 4 ? false : nil))
-                    if let hide, hide != chromeHidden { withAnimation(.smooth(duration: 0.32)) { chromeHidden = hide } }
+                .onScrollGeometryChange(for: ScrollProbe.self) { g in
+                    ScrollProbe(y: g.contentOffset.y + g.contentInsets.top,
+                                room: g.contentSize.height - g.containerSize.height)
+                } action: { old, new in
+                    // الصفحة القصيرة (لا قسمَ مفتوح) لا تُخفي شيئًا: كان الإخفاء يغيّر مساحتها فيردّها فيُظهر — فتتلقلق
+                    guard new.room > 160 else { if chromeHidden { withAnimation(.smooth(duration: 0.3)) { chromeHidden = false } }; return }
+                    // وبعد كلّ تبدّلٍ مهلةٌ قصيرة: تغيّرُ المساحة نفسُه يحرّك الموضع، فلا يُحسب حركةً من المستخدم
+                    guard Date.now.timeIntervalSince(lastToggle) > 0.45 else { return }
+                    let d = new.y - old.y
+                    let hide: Bool? = new.y < 60 ? false : (d > 6 ? true : (d < -6 ? false : nil))
+                    if let hide, hide != chromeHidden {
+                        lastToggle = .now
+                        withAnimation(.smooth(duration: 0.32)) { chromeHidden = hide }
+                    }
                 }
             }
             .overlay(alignment: .top) {
@@ -319,4 +330,10 @@ struct FlowLayout: Layout {
             x += z.width + spacing; row = max(row, z.height)
         }
     }
+}
+
+/// موضع التمرير وفُسحة الصفحة (كم تزيد على الشاشة)
+private struct ScrollProbe: Equatable {
+    var y: CGFloat
+    var room: CGFloat
 }
