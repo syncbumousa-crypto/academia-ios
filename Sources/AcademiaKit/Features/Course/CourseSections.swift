@@ -564,8 +564,7 @@ struct ContributeFabButton: View {
         let skin = FabSkin(rawValue: raw) ?? .liquidGold
         let gold: AnyShapeStyle = theme.isDark ? AnyShapeStyle(theme.pill) : AnyShapeStyle(Theme.sunPlus)
         Button(action: fab.action) {
-            Image(systemName: fab.disabled ? "checkmark" : "plus").font(.system(size: d * 0.4, weight: .bold))
-                .foregroundStyle(fg(skin))
+            glyph(skin, d: d)
                 .frame(width: d, height: d)
                 .background {
                     switch skin {
@@ -604,6 +603,30 @@ struct ContributeFabButton: View {
         .disabled(fab.disabled)
         .accessibilityLabel(L("ساهم", "Contribute"))
         .accessibilityHint(fab.disabled ? L("لديك مساهمة بالفعل", "You already have a contribution") : "")
+    }
+
+    /// الرمز: وفي جلد الزجاج زجاجٌ هو أيضًا — بلّورٌ أبيض متدرّج، بحافّةٍ مضيئةٍ من أعلاه وظلٍّ رقيقٍ تحته
+    @ViewBuilder private func glyph(_ skin: FabSkin, d: CGFloat) -> some View {
+        let sym = Image(systemName: fab.disabled ? "checkmark" : "plus")
+        if skin == .glass {
+            ZStack {
+                sym.font(.system(size: d * 0.46, weight: .heavy))
+                    .foregroundStyle(.black.opacity(theme.isDark ? 0.35 : 0.18))
+                    .offset(y: 1).blur(radius: 1.2)
+                sym.font(.system(size: d * 0.46, weight: .heavy))
+                    .foregroundStyle(LinearGradient(colors: [.white.opacity(0.95), .white.opacity(0.5), .white.opacity(0.75)],
+                                                    startPoint: .top, endPoint: .bottom))
+                sym.font(.system(size: d * 0.46, weight: .heavy))
+                    .foregroundStyle(.ultraThinMaterial)
+                    .opacity(0.55)
+                sym.font(.system(size: d * 0.46, weight: .heavy))
+                    .foregroundStyle(LinearGradient(colors: [.white, .clear], startPoint: .top, endPoint: .center))
+                    .blendMode(.overlay)
+            }
+            .compositingGroup()
+        } else {
+            sym.font(.system(size: d * 0.4, weight: .bold)).foregroundStyle(fg(skin))
+        }
     }
 
     private func fg(_ s: FabSkin) -> Color {
