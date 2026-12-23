@@ -500,16 +500,12 @@ struct DoctorEntryRow: View {
                 }
                 FlowLayout(spacing: 6) {
                     Button(action: onDoctor) {
+                        // الدكتور: صورته الدائريّة الصغيرة يمين اسمه داخل الكبسولة (‎.dr-badge‎)
                         HStack(spacing: 5) {
-                            Image(systemName: "person.fill").font(.system(size: 9))
-                            Text(group.name).font(.postText(size: 11, weight: .heavy)).lineLimit(1)
-                            if let r = group.averageRating {
-                                Text(verbatim: "★ " + String(format: "%.1f", r)).font(.postText(size: 11, weight: .bold)).opacity(0.8)
-                            }
+                            AvatarView(name: group.name, img: group.img, size: 17)
+                            Text(group.name).font(.postText(size: 11, weight: .heavy)).foregroundStyle(cs.value).lineLimit(1)
                         }
-                        .foregroundStyle(Color(hex: 0x14233f))
-                        .padding(.horizontal, 10).frame(minHeight: 24)
-                        .background(Capsule().fill(Color(hex: 0xe1c172)))
+                        .calmChip(dark: theme.isDark)
                     }
                     .buttonStyle(.plain)
                     if let t = entry.teach { mini(L("الشرح", "Teaching"), t) }
@@ -546,22 +542,24 @@ struct DoctorEntryRow: View {
         .padding(.horizontal, 4)
     }
 
+    private var cs: CalmChipStyle { CalmChipStyle(dark: theme.isDark) }
+
     private func mini(_ k: String, _ v: Double) -> some View {
         HStack(spacing: 4) {
-            Text(k).font(.postText(size: 11, weight: .semibold)).opacity(0.78)
-            Text(verbatim: v.formatted(.number.precision(.fractionLength(0...1))) + "/10").font(.postText(size: 11, weight: .heavy))
+            Text(k).font(.postText(size: 11, weight: .semibold)).foregroundStyle(cs.label)
+            Text(verbatim: v.formatted(.number.precision(.fractionLength(0...1))) + "/10").font(.postText(size: 11, weight: .heavy)).foregroundStyle(cs.value)
         }
-        .foregroundStyle(Color(hex: 0x14233f))
-        .padding(.horizontal, 10).frame(minHeight: 24)
-        .background(Capsule().fill(Color(hex: 0xe1c172)))
+        .calmChip(dark: theme.isDark)
     }
 
     private func pill(_ i: Image, _ t: String) -> some View {
-        HStack(spacing: 4) { i.font(.system(size: 9)); Text(t).font(.postText(size: 11, weight: .bold)).lineLimit(1) }
-            .foregroundStyle(Color(hex: 0x14233f))
-            .padding(.horizontal, 10).frame(minHeight: 24)
-            .background(Capsule().fill(Color(hex: 0xe1c172)))
-            .textSelection(.enabled)
+        HStack(spacing: 4) {
+            Text(L("الإيميل", "Email")).font(.postText(size: 11, weight: .semibold)).foregroundStyle(cs.label)
+            Text(t).font(.postText(size: 11, weight: .heavy)).foregroundStyle(cs.value).lineLimit(1)
+                .environment(\.layoutDirection, .leftToRight)
+        }
+        .calmChip(dark: theme.isDark)
+        .textSelection(.enabled)
     }
 }
 
@@ -612,12 +610,11 @@ struct InfoPeek: View {
             } else if label == nil {
                 Image(systemName: "book.closed.fill").font(.system(size: 10))
             }
-            if let label { Text(label).font(.postText(size: 11, weight: .semibold)).opacity(0.78) }
-            if !value.isEmpty { Text(value).font(.postText(size: 11, weight: .heavy)).lineLimit(1) }
+            if let label { Text(label).font(.postText(size: 11, weight: .semibold)).foregroundStyle(CalmChipStyle(dark: theme.isDark).label) }
+            if !value.isEmpty { Text(value).font(.postText(size: 11, weight: .heavy)).foregroundStyle(CalmChipStyle(dark: theme.isDark).value).lineLimit(1) }
         }
-        .foregroundStyle(Color(hex: 0x14233f))
-        .padding(.horizontal, 10).frame(minHeight: 24)
-        .background(Capsule().fill(Color(hex: 0xe1c172)))
+        .foregroundStyle(CalmChipStyle(dark: theme.isDark).value)
+        .calmChip(dark: theme.isDark)
     }
 }
 
@@ -913,5 +910,26 @@ struct ImportMark: View {
         .frame(width: size, height: size)
         .background(RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).fill(card).padding(-1.5))
         .accessibilityLabel(source == "telegram" ? L("منقولة من قروب تيليقرام", "Imported from a Telegram group") : L("منقولة من مجتمع STKFUPM", "Imported from the STKFUPM community"))
+    }
+}
+
+
+/// كبسولات المساهمات المنشورة كالموقع: «بتروليّ هادئ» — سطحٌ متشبّعٌ قليلًا بحدٍّ رقيق،
+/// التسمية خفيفةٌ بلون أهدأ والقيمة أعرض (‎.peek-chip / .peek-badges .v-badge--g‎)
+struct CalmChipStyle {
+    let dark: Bool
+    var fill: Color { dark ? Color(red: 66/255, green: 134/255, blue: 147/255).opacity(0.19) : Color(hex: 0xdbeaed) }
+    var line: Color { dark ? Color(red: 145/255, green: 205/255, blue: 214/255).opacity(0.24) : Color(hex: 0xa9ccd1) }
+    var label: Color { dark ? Color(hex: 0x9dc3ca) : Color(hex: 0x33606a) }
+    var value: Color { dark ? Color(hex: 0xeef7f8) : Color(hex: 0x0f303a) }
+}
+
+extension View {
+    func calmChip(dark: Bool) -> some View {
+        let st = CalmChipStyle(dark: dark)
+        return self
+            .padding(.horizontal, 10).frame(minHeight: 24)
+            .background(Capsule().fill(st.fill))
+            .overlay(Capsule().strokeBorder(st.line, lineWidth: 1))
     }
 }
