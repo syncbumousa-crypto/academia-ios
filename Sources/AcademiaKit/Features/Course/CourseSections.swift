@@ -538,34 +538,102 @@ struct ContributeFabKey: PreferenceKey {
     static func reduce(value: inout ContributeFab?, nextValue: () -> ContributeFab?) { value = nextValue() ?? value }
 }
 
-/// دائرةٌ فيها «+» في الزاوية السفلى اليمنى
+/// جلود زرّ الإضافة — تُجرَّب من تحت الكتب
+enum FabSkin: String, CaseIterable, Identifiable {
+    case liquidGold, glass, ink, ring, community, soft
+    var id: String { rawValue }
+    var title: L10n.Pair {
+        switch self {
+        case .liquidGold: .init("ذهب سائل", "Liquid gold")
+        case .glass: .init("زجاج", "Glass")
+        case .ink: .init("حبر", "Ink")
+        case .ring: .init("حلقة", "Ring")
+        case .community: .init("لون المجتمع", "Community")
+        case .soft: .init("ناعم", "Soft")
+        }
+    }
+}
+
+/// دائرةٌ فيها «+» في الزاوية السفلى من جهة النهاية (يسارًا بالعربي، يمينًا بالإنجليزي)
 struct ContributeFabButton: View {
     @Environment(\.theme) private var theme
+    @AppStorage("fabSkin") private var raw = FabSkin.liquidGold.rawValue
     let fab: ContributeFab
     var body: some View {
         let d = Live.num("fab.size", 46)
+        let skin = FabSkin(rawValue: raw) ?? .liquidGold
+        let gold: AnyShapeStyle = theme.isDark ? AnyShapeStyle(theme.pill) : AnyShapeStyle(Theme.sunPlus)
         Button(action: fab.action) {
-            // دائرةٌ سائلة: ذهبٌ صلبٌ لا شفّاف، ولمعةٌ زجاجيّة من أعلاها، وحافّةٌ مضيئة، وظلٌّ ليّن
             Image(systemName: fab.disabled ? "checkmark" : "plus").font(.system(size: d * 0.4, weight: .bold))
-                .foregroundStyle(theme.onAccent)
+                .foregroundStyle(fg(skin))
                 .frame(width: d, height: d)
                 .background {
-                    ZStack {
-                        Circle().fill(theme.isDark ? AnyShapeStyle(theme.pill) : AnyShapeStyle(Theme.sunPlus))
-                        Circle().fill(LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0.0)], startPoint: .top, endPoint: .center))
-                            .padding(d * 0.06)
-                            .blendMode(.softLight)
-                        Ellipse().fill(.white.opacity(0.35)).frame(width: d * 0.5, height: d * 0.18).blur(radius: 1.5).offset(y: -d * 0.3)
+                    switch skin {
+                    case .liquidGold:
+                        ZStack {
+                            Circle().fill(gold)
+                            Circle().fill(LinearGradient(colors: [.white.opacity(0.55), .clear], startPoint: .top, endPoint: .center))
+                                .padding(d * 0.06).blendMode(.softLight)
+                            Ellipse().fill(.white.opacity(0.35)).frame(width: d * 0.5, height: d * 0.18).blur(radius: 1.5).offset(y: -d * 0.3)
+                        }
+                    case .glass:
+                        ZStack {
+                            Circle().fill(.ultraThinMaterial)
+                            Circle().fill(theme.surface.opacity(theme.isDark ? 0.55 : 0.65))
+                        }
+                    case .ink:
+                        Circle().fill(theme.ink)
+                    case .ring:
+                        Circle().fill(theme.bg).overlay(Circle().strokeBorder(gold, lineWidth: 2.5))
+                    case .community:
+                        Circle().fill(LinearGradient(colors: [theme.mark, theme.mark.mix(with: .black, by: 0.35)], startPoint: .top, endPoint: .bottom))
+                    case .soft:
+                        Circle().fill(theme.gold.opacity(theme.isDark ? 0.26 : 0.2))
+                            .background(Circle().fill(theme.bg))
                     }
                 }
-                .overlay(Circle().strokeBorder(LinearGradient(colors: [.white.opacity(0.75), .white.opacity(0.08), .white.opacity(0.3)],
-                                                             startPoint: .top, endPoint: .bottom), lineWidth: 1))
-                .shadow(color: .black.opacity(0.28), radius: 10, y: 5)
+                .overlay {
+                    if skin == .liquidGold || skin == .glass || skin == .community {
+                        Circle().strokeBorder(LinearGradient(colors: [.white.opacity(0.75), .white.opacity(0.08), .white.opacity(0.3)],
+                                                             startPoint: .top, endPoint: .bottom), lineWidth: 1)
+                    }
+                }
+                .shadow(color: .black.opacity(skin == .soft ? 0.12 : 0.28), radius: 10, y: 5)
         }
         .pressable()
         .disabled(fab.disabled)
         .accessibilityLabel(L("ساهم", "Contribute"))
         .accessibilityHint(fab.disabled ? L("لديك مساهمة بالفعل", "You already have a contribution") : "")
+    }
+
+    private func fg(_ s: FabSkin) -> Color {
+        switch s {
+        case .liquidGold: theme.onAccent
+        case .glass, .ring, .soft: theme.isDark ? theme.accentA : theme.gold
+        case .ink: theme.bg
+        case .community: .white
+        }
+    }
+}
+
+/// اختيار جلد زرّ الإضافة (تحت الكتب)
+struct FabSkinPicker: View {
+    @Environment(\.theme) private var theme
+    @AppStorage("fabSkin") private var raw = FabSkin.liquidGold.rawValue
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(L("جلد زرّ الإضافة — جرّب (اختر قسمًا ليظهر الزر)", "Add button skin — try one (pick a section to see it)"))
+                .font(.plex(.caption, weight: .bold)).foregroundStyle(theme.inkSoft).padding(.horizontal, 20)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(FabSkin.allCases) { k in
+                        Chip(title: k.title.now, selected: raw == k.rawValue) { withAnimation(.smooth(duration: 0.3)) { raw = k.rawValue } }
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        }
+        .padding(.vertical, 6)
     }
 }
 

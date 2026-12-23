@@ -48,6 +48,8 @@ struct LibraryView: View {
                                           coversPending: store.loading && store.covers.isEmpty)
                             .choreo(.shelf, 2)
 
+                            if !Live.hidden("library.fabLab") { FabSkinPicker().choreo(.chips, 3) }
+
                             if let code = centered ?? list.first?.code, let course = store.course(code) {
                                 CourseSections(community: community, course: course, inline: true, showAccount: $showAccount,
                                                labChoice: Binding(get: { labPicks[code] ?? false }, set: { labPicks[code] = $0 }))
@@ -87,10 +89,10 @@ struct LibraryView: View {
             }
             .toolbar(chromeHidden ? .hidden : .visible, for: .tabBar)
             .onPreferenceChange(ContributeFabKey.self) { fab = $0 }
-            .overlay(alignment: .bottomLeading) {     // الزاوية السفلى اليمنى بالعربي
+            .overlay(alignment: .bottomTrailing) {     // جهة النهاية: يسارًا بالعربي، يمينًا بالإنجليزي
                 if let fab {
                     ContributeFabButton(fab: fab)
-                        .padding(.leading, 20).padding(.bottom, 16)
+                        .padding(.trailing, 20).padding(.bottom, 16)
                         .transition(.scale(scale: 0.5).combined(with: .opacity))
                 }
             }
