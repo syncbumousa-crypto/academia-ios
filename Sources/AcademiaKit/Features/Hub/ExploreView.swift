@@ -9,13 +9,19 @@ struct ExploreView: View {
     @State private var kind: SoonCommunity.Kind? = nil
     @State private var mineOnly = false
     @State private var focused: String? = Community.maslakh.id
+    /// الكبسولة العلوية وشريط الأزرار يختفيان بالنزول ويعودان بالصعود (كالمكتبة)
+    @State private var chromeHidden = false
+    @State private var mastH: CGFloat = 80
+    @State private var lastToggle = Date.distantPast
+    @FocusState private var searching: Bool
+    @Environment(\.layoutDirection) private var dir
 
     var body: some View {
         ZStack {
             ScreenBackground()
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    SpaceHeader(title: L("أكاديميا", "Academia"), showAccount: $showAccount)
+                    Color.clear.frame(height: mastH + Live.num("page.top", 14) - 18)   // مكان الكبسولة الطافية
                     UpdateBanner().choreo(.block, 0)
                     if let n = Live.t.notice, !n.isEmpty {
                         Text(n).font(.plex(.subheadline, weight: .semibold)).foregroundStyle(theme.ink)
@@ -33,7 +39,6 @@ struct ExploreView: View {
                     }
                     .padding(.horizontal, 20)
 
-                    searchBar.padding(.horizontal, 16).choreo(.field, 2)
                     kindChips.choreo(.chips, 3)
 
                     if !Live.hidden("explore.transitionLab") { TransitionLab().choreo(.block, 4) }
@@ -77,25 +82,74 @@ struct ExploreView: View {
                 }
             }
             .scrollIndicators(.hidden)
+            .onScrollGeometryChange(for: ScrollProbe.self) { g in
+                ScrollProbe(y: g.contentOffset.y + g.contentInsets.top, room: g.contentSize.height - g.containerSize.height)
+            } action: { old, new in
+                guard new.room > 160 else { if chromeHidden { withAnimation(.smooth(duration: 0.3)) { chromeHidden = false } }; return }
+                guard !searching, Date.now.timeIntervalSince(lastToggle) > 0.45 else { return }
+                let d = new.y - old.y
+                let hide: Bool? = new.y < 60 ? false : (d > 6 ? true : (d < -6 ? false : nil))
+                if let hide, hide != chromeHidden {
+                    lastToggle = .now
+                    withAnimation(.smooth(duration: 0.32)) { chromeHidden = hide }
+                }
+            }
         }
+        .overlay(alignment: .top) {
+            searchCapsule
+                .padding(.horizontal, 14)
+                .padding(.top, Live.num("mast.top", 18))
+                .padding(.bottom, 8)
+                .choreo(.field, 2)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { mastH = $0 }
+                .offset(y: chromeHidden ? -(mastH + 80) : 0)
+                .opacity(chromeHidden ? 0 : 1)
+        }
+        .toolbar(chromeHidden ? .hidden : .visible, for: .tabBar)
     }
 
-    private var searchBar: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").foregroundStyle(theme.inkSoft)
-            TextField(L("ابحث عن مجتمع…", "Search communities…"), text: $query)
-                .font(.plex(.body))
+    /// كبسولة الترويسة كالمسلخ: العلامة واسم «أكاديميا» ثمّ البحث بعدد المجتمعات؛ ضغطُ البحث يُخرج العلامة
+    private var searchCapsule: some View {
+        let n = Community.allCases.count
+        let countText = L10n.current == .ar ? "\(n) مجتمعات" : "\(n) communities"
+        return HStack(spacing: 10) {
+            if !searching {
+                SpaceSwitcher(title: L("أكاديميا", "Academia"), markSize: 22, titleSize: 17)
+                    .transition(.asymmetric(
+                        insertion: .scale(scale: 0.6, anchor: .leading).combined(with: .opacity).combined(with: .offset(x: dir == .rightToLeft ? 24 : -24)),
+                        removal: .scale(scale: 0.5, anchor: .leading).combined(with: .opacity).combined(with: .offset(x: dir == .rightToLeft ? 30 : -30))))
+                Capsule().fill(theme.border).frame(width: 1, height: 22).transition(.opacity)
+            }
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .medium)).foregroundStyle(theme.inkSoft)
+                Text(countText).font(.plex(.caption, weight: .bold)).monospacedDigit().foregroundStyle(theme.inkSoft)
+                    .lineLimit(1).fixedSize()
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { searching = true }
+            TextField("", text: $query)
+                .font(.plex(size: 16, weight: .medium))
+                .focused($searching)
                 .submitLabel(.go)
                 .onSubmit { if let c = openCards.first { model.enter(c) } }
                 .fieldAlignment()
                 .frame(maxWidth: .infinity)
-            if !query.isEmpty {
-                Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(theme.inkSoft) }
+                .accessibilityLabel(L("ابحث عن مجتمع", "Search communities"))
+            if searching {
+                Button { query = ""; searching = false } label: {
+                    Image(systemName: "xmark.circle.fill").font(.system(size: 17)).foregroundStyle(theme.inkSoft)
+                }
+                .buttonStyle(.plain)
+                .transition(.scale.combined(with: .opacity))
+                .accessibilityLabel(L("إلغاء البحث", "Cancel search"))
             }
         }
-        .padding(.horizontal, 14).frame(height: 46)
-        .glassRounded(16)
+        .padding(.leading, 16).padding(.trailing, 12)
+        .frame(height: 54)
+        .modifier(FloatingGlassCapsule())
+        .animation(.spring(response: 0.42, dampingFraction: 0.82), value: searching)
     }
+
 
     private var kindChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {

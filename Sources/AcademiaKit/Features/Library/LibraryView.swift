@@ -365,7 +365,7 @@ struct FlowLayout: Layout {
 }
 
 /// موضع التمرير وفُسحة الصفحة (كم تزيد على الشاشة)
-private struct ScrollProbe: Equatable {
+struct ScrollProbe: Equatable {
     var y: CGFloat
     var room: CGFloat
 }
