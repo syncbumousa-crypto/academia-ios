@@ -266,8 +266,9 @@ private struct BadgeFace: View {
                     Text(course.number).font(.custom("KFUPM-Bold", size: 27 * k)).foregroundStyle(st.num)
                 }
                 .padding(.horizontal, 8 * k)
-                .frame(width: w)
-                .padding(.top, h * 0.29 + 8 * k)
+                // في وسط ما تحت الترويسة عموديًّا، لا في وسط البطاقة كلّها
+                .frame(width: w, height: h * 0.76)
+                .offset(y: h * 0.24)
                 if let ring = st.ring {
                     RoundedRectangle(cornerRadius: 11 * k, style: .continuous).strokeBorder(ring, lineWidth: 1.5)
                 }
@@ -591,9 +592,12 @@ struct CoverFlowReel: View {
             }
             .frame(height: Live.num("reel.height", 296) * k)
             .contentShape(Rectangle())
+            // التلاشي على الجانبين وحدهما: يُوسَّع القناع رأسيًّا فلا يقصّ رأسَ البطل ولا مشبكَ البطاقة
+            .padding(.vertical, 60)
             .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.12),
                                          .init(color: .black, location: 0.88), .init(color: .clear, location: 1)],
                                  startPoint: .leading, endPoint: .trailing))
+            .padding(.vertical, -60)
             .simultaneousGesture(drag)
             // المسرح والسحب يساريّا الإحداثيات دائمًا، والاتّجاه يُحسب صراحةً:
             // بالعربي يبدأ الأوّل في المنتصف وما بعده يسارًا، والمحتوى يتبع الإصبع
