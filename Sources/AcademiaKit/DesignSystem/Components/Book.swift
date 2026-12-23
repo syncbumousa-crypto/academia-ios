@@ -475,8 +475,10 @@ struct BookSkeleton: View {
 struct BookSkeletonReel: View {
     @Environment(\.theme) private var theme
     @Environment(\.layoutDirection) private var dir
+    @Environment(\.horizontalSizeClass) private var hSize
     var body: some View {
-        let w = Live.num("book.width", 104)
+        let k: Double = hSize == .compact ? Live.dbl("reel.compact", 0.8) : 1
+        let w = Live.num("book.width", 104) * k
         let sign: Double = dir == .rightToLeft ? -1 : 1
         ZStack {
             ForEach([2, 1, 0], id: \.self) { k in
@@ -484,16 +486,16 @@ struct BookSkeletonReel: View {
                     VStack(spacing: 9) {
                         BookSkeleton(width: w, tilt: d == 0 ? Live.dbl("reel.heroTilt", 9) : Live.dbl("book.tilt", 26))
                     }
-                    .frame(width: 132)
+                    .frame(width: 132 * k)
                     .environment(\.layoutDirection, dir)
                     .scaleEffect(CGFloat(1.2 - Double(abs(d)) * 0.22))
-                    .offset(x: CGFloat(Double(d) * Live.dbl("reel.gap", 160) * sign))
+                    .offset(x: CGFloat(Double(d) * Live.dbl("reel.gap", 160) * k * sign))
                 }
             }
         }
         .frame(maxWidth: .infinity)
         .environment(\.layoutDirection, .leftToRight)
-        .frame(height: Live.num("reel.height", 296))
+        .frame(height: Live.num("reel.height", 296) * k)
         .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.12),
                                      .init(color: .black, location: 0.88), .init(color: .clear, location: 1)],
                              startPoint: .leading, endPoint: .trailing))
@@ -538,6 +540,7 @@ extension View {
 struct CoverFlowReel: View {
     @Environment(\.theme) private var theme
     @Environment(\.layoutDirection) private var dir
+    @Environment(\.horizontalSizeClass) private var hSize
     let courses: [Course]
     let coverURL: (Course) -> URL?
     var labCoverURL: (Course) -> URL? = { _ in nil }
@@ -557,7 +560,9 @@ struct CoverFlowReel: View {
     @State private var dragFrom: Double?
     @State private var axisLocked: Bool?
 
-    private var gap: Double { Live.dbl("reel.gap", 160) }
+    /// على الآيفون البكرة أصغر قليلًا (الكتب والمسافات والمسرح)، وعلى الآيباد بمقاس الموقع
+    private var k: Double { hSize == .compact ? Live.dbl("reel.compact", 0.8) : 1 }
+    private var gap: Double { Live.dbl("reel.gap", 160) * k }
     private var snapTime: Double { Live.dbl("reel.snap", 0.3) }
     private var sign: Double { dir == .rightToLeft ? -1 : 1 }
     private var maxIdx: Double { Double(max(0, courses.count - 1)) }
@@ -584,7 +589,7 @@ struct CoverFlowReel: View {
                 }
                 .frame(width: g.size.width, height: g.size.height)
             }
-            .frame(height: Live.num("reel.height", 296))
+            .frame(height: Live.num("reel.height", 296) * k)
             .contentShape(Rectangle())
             .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.12),
                                          .init(color: .black, location: 0.88), .init(color: .clear, location: 1)],
@@ -621,7 +626,7 @@ struct CoverFlowReel: View {
         // الميل يتبع «البطل» بانتقالٍ مستقلّ ‎.45s‎ (كـ`transition: transform .45s ease` على ‎.bk‎):
         // يعتدل الكتاب حين يصير بطلًا ويعود إلى ميله حين يغادر — متأخّرًا قليلًا عن الحركة، فيلين آخرها
         let tilt = isCenter ? Live.dbl("reel.heroTilt", 9) : Live.dbl("book.tilt", 26)
-        let bw = Live.num("book.width", 104)
+        let bw = Live.num("book.width", 104) * k
         VStack(spacing: 9) {
             Group {
                 if course.lab {
@@ -640,7 +645,7 @@ struct CoverFlowReel: View {
                 Text("\(course.h) " + L("س", "cr")).font(.plex(.caption2, weight: .semibold)).foregroundStyle(theme.inkSoft)
             }
         }
-        .frame(width: 132)
+        .frame(width: 132 * k)
         .environment(\.layoutDirection, dir)
         .modifier(ReelBob(active: isCenter))
         .scaleEffect(CGFloat(1.2 - ad * 0.22))
