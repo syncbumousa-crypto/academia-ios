@@ -225,6 +225,7 @@ struct FilterSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
+                    FilterSkinPicker()
                     group(L("عدد الساعات", "Credit hours")) {
                         // كالنسخة الأولى بشرائحها، لكن على خطٍّ واحدٍ يُمرَّر
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -242,10 +243,19 @@ struct FilterSheet: View {
                         .padding(.horizontal, -20)
                     }
                     group(L("البرنامج", "Programme")) {
-                        FlowChips(ProgramLevel.allCases.map { l -> FlowChips.Item in
-                            (l.label.now, store.facetCount(filter, .level) { $0.level = l; $0.major = nil }, filter.level == l,
-                             { filter.level = (filter.level == l ? nil : l); filter.major = nil })
-                        })
+                        // على خطٍّ واحدٍ يُمرَّر كالساعات
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(ProgramLevel.allCases, id: \.self) { l in
+                                    Chip(title: l.label.now, count: store.facetCount(filter, .level) { $0.level = l; $0.major = nil },
+                                         selected: filter.level == l) {
+                                        filter.level = (filter.level == l ? nil : l); filter.major = nil
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, 20)
+                        }
+                        .padding(.horizontal, -20)
                     }
                     if let level = filter.level, level != .pyp {
                         group(L("التخصص", "Major")) {
@@ -299,17 +309,72 @@ struct FilterSheet: View {
     }
 }
 
-/// أرض ورقة التصنيفات: زجاجٌ مضبَّب بصبغة المجتمع (بتروليّ المسلخ) — يُرى ما خلفه غائمًا
+/// جلود ورقة التصنيفات — كلّها زجاجٌ مضبَّبٌ على صبغة المجتمع (بتروليّ المسلخ)، تُجرَّب من أعلى الورقة
+enum FilterSkin: String, CaseIterable, Identifiable {
+    case soft, deep, fade, frost, ink, glow
+    var id: String { rawValue }
+    var title: L10n.Pair {
+        switch self {
+        case .soft: .init("بتروليّ خفيف", "Soft petrol")
+        case .deep: .init("بتروليّ عميق", "Deep petrol")
+        case .fade: .init("متدرّج", "Fading")
+        case .frost: .init("ثلجيّ بتروليّ", "Petrol frost")
+        case .ink: .init("ليليّ", "Night")
+        case .glow: .init("بتوهّج ذهبي", "Gold glow")
+        }
+    }
+}
+
+/// أرض ورقة التصنيفات: زجاجٌ مضبَّب بصبغة المجتمع — يُرى ما خلفه غائمًا
 private struct FilterSheetGround: View {
     @Environment(\.theme) private var theme
+    @AppStorage("filterSkin2") private var raw = FilterSkin.soft.rawValue
     var body: some View {
+        let skin = FilterSkin(rawValue: raw) ?? .soft
+        let t = theme.tint, dark = theme.isDark
         ZStack {
-            Rectangle().fill(.ultraThinMaterial)
-            LinearGradient(colors: [theme.tint.opacity(theme.isDark ? 0.42 : 0.16), theme.tint.opacity(theme.isDark ? 0.30 : 0.10)],
-                           startPoint: .top, endPoint: .bottom)
-            theme.bg.opacity(theme.isDark ? 0.28 : 0.12)
+            switch skin {
+            case .soft:
+                Rectangle().fill(.ultraThinMaterial)
+                LinearGradient(colors: [t.opacity(dark ? 0.42 : 0.16), t.opacity(dark ? 0.30 : 0.10)], startPoint: .top, endPoint: .bottom)
+                theme.bg.opacity(dark ? 0.28 : 0.12)
+            case .deep:
+                Rectangle().fill(.thinMaterial)
+                t.opacity(dark ? 0.62 : 0.28)
+            case .fade:
+                Rectangle().fill(.ultraThinMaterial)
+                LinearGradient(colors: [t.opacity(dark ? 0.7 : 0.32), t.opacity(0.04)], startPoint: .top, endPoint: .bottom)
+            case .frost:
+                Rectangle().fill(.regularMaterial)
+                t.opacity(dark ? 0.28 : 0.12)
+                Color.white.opacity(dark ? 0.04 : 0.18)
+            case .ink:
+                Rectangle().fill(.ultraThinMaterial)
+                Color(hex: 0x10242b).opacity(dark ? 0.62 : 0.0)
+                t.opacity(dark ? 0.22 : 0.2)
+            case .glow:
+                Rectangle().fill(.ultraThinMaterial)
+                t.opacity(dark ? 0.4 : 0.15)
+                RadialGradient(colors: [theme.gold.opacity(dark ? 0.22 : 0.18), .clear], center: .top, startRadius: 10, endRadius: 360)
+            }
         }
         .ignoresSafeArea()
+    }
+}
+
+/// أزرار تجربة جلد الورقة (أعلاها)
+private struct FilterSkinPicker: View {
+    @AppStorage("filterSkin2") private var raw = FilterSkin.soft.rawValue
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(FilterSkin.allCases) { k in
+                    Chip(title: k.title.now, selected: raw == k.rawValue) { withAnimation(.smooth(duration: 0.3)) { raw = k.rawValue } }
+                }
+            }
+            .padding(.horizontal, 20)
+        }
+        .padding(.horizontal, -20)
     }
 }
 
