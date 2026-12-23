@@ -60,6 +60,8 @@ struct Theme: Equatable {
         return base.live(name, dark: dark)
     }
 
+    func revised(_ r: Int) -> Theme { var t = self; t.rev = r; return t }
+
     /// يطبّق ألوان `live.json`: "maslakh.dark.gold" ثم "all.dark.gold" ثم "all.gold"
     func live(_ space: String, dark: Bool) -> Theme {
         let scheme = dark ? "dark" : "light"
@@ -190,8 +192,8 @@ struct ThemeProvider: ViewModifier {
     let space: Space
     @Environment(\.colorScheme) private var scheme
     func body(content: Content) -> some View {
-        var t = Theme.make(space, dark: scheme == .dark)
-        t.rev = LiveDesign.shared.revision      // الطبقة الحيّة: كل تبدّلٍ يعيد الرسم
+        // الطبقة الحيّة: رقم المراجعة جزءٌ من الجلد — كل تبدّلٍ يعيد الرسم
+        let t = Theme.make(space, dark: scheme == .dark).revised(LiveDesign.shared.revision)
         content
             .environment(\.theme, t)
             .environment(\.space, space)
