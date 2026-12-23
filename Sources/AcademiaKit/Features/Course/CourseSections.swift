@@ -15,8 +15,8 @@ struct CourseSections: View {
     var labChoice: Binding<Bool>? = nil
 
     @State private var selected: CourseTab? = nil
-    @AppStorage("tabsStyle") private var tabsStyleRaw = TabsStyle.tongues.rawValue
-    private var tabsStyle: TabsStyle { TabsStyle(rawValue: tabsStyleRaw) ?? .tongues }
+    /// الشكل مقرَّر: الشريط الزجاجيّ للآيفون، والألسنة (كالموقع) للآيباد
+    private var tabsStyle: TabsStyle { hSize == .regular ? .tongues : .glassBar }
     @State private var lab = false
     @State private var showGroups = false
     @State private var sort: CourseStore.Sort = .best
