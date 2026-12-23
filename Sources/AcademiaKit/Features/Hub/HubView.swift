@@ -19,12 +19,13 @@ struct HubView: View {
             Tab(L("الاختبارات", "Exams"), systemImage: "checkmark.rectangle.portrait", value: HubTab.exams) {
                 AllExamsView(showAccount: $showAccount)
             }
-            Tab(L("إحصائياتي", "My stats"), systemImage: "chart.bar.xaxis", value: HubTab.stats) {
+            Tab(L("البستان", "The Garden"), systemImage: "tree", value: HubTab.stats) {
                 StatsView(community: nil, showAccount: $showAccount)
             }
         }
         // نفس توجّه المجتمعات: شريطٌ جانبيّ على الآيباد، وشريطٌ سفليّ على الآيفون
         .tabViewStyle(.sidebarAdaptable)
+        .modifier(ProfileCorner(showAccount: $showAccount))
         .sheet(isPresented: $showAccount) {
             AccountSheet().themed(.hub)
         }

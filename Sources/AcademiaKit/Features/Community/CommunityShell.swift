@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// داخل المجتمع: «المكتبة · الركن · الاختبارات» (+ «المحادثات» في المسلخ وحده) و«إحصائياتي».
+/// داخل المجتمع: «المكتبة · الركن · الاختبارات» (+ «المحادثات» في المسلخ وحده) و«البستان».
 /// الجلد كلّه من المجتمع، والرأس نفسه مبدّل المجتمعات والمخرج إلى «أكاديميا».
 struct CommunityShell: View {
     @Environment(AppModel.self) private var model
@@ -23,11 +23,12 @@ struct CommunityShell: View {
                     ChatsView(community: community, showAccount: $showAccount)
                 }
             }
-            Tab(L("إحصائياتي", "My stats"), systemImage: "chart.bar.xaxis", value: Tab_.stats) {
+            Tab(L("البستان", "The Garden"), systemImage: "tree", value: Tab_.stats) {
                 StatsView(community: community, showAccount: $showAccount)
             }
         }
         .tabViewStyle(.sidebarAdaptable)
+        .modifier(ProfileCorner(showAccount: $showAccount))
         .sheet(isPresented: $showAccount) {
             AccountSheet().themed(.community(community))
         }

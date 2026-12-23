@@ -46,3 +46,24 @@ struct SpaceHeader: View {
         .padding(.bottom, 8)
     }
 }
+
+
+/// قرص الحساب في الزاوية السفلى من جهة البداية (يمينًا بالعربي) — فوق الشريط على الآيفون، وفي الزاوية على الآيباد
+struct ProfileCorner: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Environment(\.horizontalSizeClass) private var size
+    @Binding var showAccount: Bool
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .bottomLeading) {
+            Button { showAccount = true } label: {
+                ProfileDisc(user: model.session.user)
+                    .padding(4)
+                    .glass(Circle())
+            }
+            .buttonStyle(.plain)
+            .padding(.leading, 18)
+            .padding(.bottom, size == .compact ? 64 : 22)
+            .accessibilityLabel(model.session.isSignedIn ? L("حسابي والإعدادات", "Account & settings") : L("تسجيل الدخول", "Sign in"))
+        }
+    }
+}

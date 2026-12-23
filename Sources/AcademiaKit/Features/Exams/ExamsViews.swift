@@ -101,7 +101,7 @@ struct AllExamsView: View {
     }
 }
 
-// MARK: - إحصائياتي
+// MARK: - البستان
 
 /// خانات: بطائق ذاكرتها · مساهمات · ساعات · أجوبة، ثم خريطة السنة (الأسبوع يبدأ السبت، تُقرأ من اليمين)
 /// وسلسلة الأيام المتتابعة، و«أين وقع زمنُك».
@@ -123,7 +123,7 @@ struct StatsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     SpaceHeader(title: community?.brand.now ?? L("أكاديميا", "Academia"), showAccount: $showAccount)
-                    Text(L("إحصائياتي", "My stats")).font(.plex(.largeTitle)).foregroundStyle(theme.ink).padding(.horizontal, 20)
+                    Text(L("البستان", "The Garden")).font(.plex(.largeTitle)).foregroundStyle(theme.ink).padding(.horizontal, 20)
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
                         cell("\(cards)", L("بطاقة ذاكرتَها", "cards studied"), "rectangle.on.rectangle")
                         cell("\(exams)", L("اختبارًا", "exams"), "checkmark.rectangle.portrait")
