@@ -6,7 +6,8 @@ enum AppLanguage: String, Codable, CaseIterable, Identifiable, Sendable {
     case ar, en
     var id: String { rawValue }
     var direction: LayoutDirection { self == .ar ? .rightToLeft : .leftToRight }
-    var locale: Locale { Locale(identifier: self == .ar ? "ar-SA" : "en-GB") }
+    /// الأرقام لاتينيّة في اللغتين (0-9) كالموقع — لا هنديّة
+    var locale: Locale { Locale(identifier: self == .ar ? "ar-SA@numbers=latn" : "en-GB") }
     var label: String { self == .ar ? "عربي" : "English" }
 }
 

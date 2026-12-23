@@ -213,6 +213,7 @@ struct ThemeProvider: ViewModifier {
             .environment(\.space, space)
             // الأوراق المنبثقة نوافذُ جديدة لا ترث اتّجاه الجذر دائمًا — فالجلد يحمل اتّجاه اللغة معه
             .environment(\.layoutDirection, L10n.current == .ar ? .rightToLeft : .leftToRight)
+            .environment(\.locale, L10n.current.locale)
             .tint(t.isDark ? t.tintText : t.tint)
     }
 }
