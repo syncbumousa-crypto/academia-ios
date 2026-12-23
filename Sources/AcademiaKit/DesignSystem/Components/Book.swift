@@ -344,6 +344,14 @@ private struct BadgeClip: View {
     }
 }
 
+// الميل يُستكمل بين قيمتيه في الانتقال (اعتدال البطل وعودة المغادر)
+extension BookCover: Animatable {
+    var animatableData: Double { get { tilt } set { tilt = newValue } }
+}
+extension BookBundle: Animatable {
+    var animatableData: Double { get { tilt } set { tilt = newValue } }
+}
+
 /// الشريط الركني القطري: المحاضرة بتروليّ الهويّة، والمعمل أسودُ متدرّج — أيقونةٌ وكلمة
 struct BookRibbon: View {
     let activity: BookActivity
@@ -530,25 +538,37 @@ struct CoverFlowReel: View {
     /// قائمة الأغلفة لم تصل بعد: الكتب بلا غلافٍ معروف أشباحٌ تتنفّس
     var coversPending = false
 
+    /// انزلاقٌ جارٍ: يُحسب الموضع منه في كلّ إطار (كـ`glideTo` بـrequestAnimationFrame في الموقع)،
+    /// فكلّ ما يُشتقّ من الموضع — المقياس، الدفع، التفتّح، النافذة، البطل — يتبعه لحظةً بلحظة
+    private struct Glide: Equatable { var from: Double; var to: Double; var start: Date; var id = UUID() }
+
     @State private var c: Double = 0
+    @State private var glide: Glide?
     @State private var dragFrom: Double?
     @State private var axisLocked: Bool?
 
     private var gap: Double { Live.dbl("reel.gap", 160) }
-    private var sens: Double { Live.dbl("reel.sens", 1) }   // السحب ١:١ كالموقع
+    private var snapTime: Double { Live.dbl("reel.snap", 0.3) }
     private var sign: Double { dir == .rightToLeft ? -1 : 1 }
     private var maxIdx: Double { Double(max(0, courses.count - 1)) }
-    private static let glide = Animation.timingCurve(0.215, 0.61, 0.355, 1, duration: 0.3)   // easeOutCubic
+
+    private func position(at date: Date) -> Double {
+        guard let g = glide else { return c }
+        let k = min(1, max(0, date.timeIntervalSince(g.start) / snapTime))
+        let e = 1 - pow(1 - k, 3)                      // easeOutCubic
+        return g.from + (g.to - g.from) * e
+    }
 
     var body: some View {
-        let centerIdx = Int(c.rounded())
-        let lo = max(0, centerIdx - 3), hi = min(courses.count - 1, centerIdx + 3)
-        VStack(spacing: 0) {
+        TimelineView(.animation(paused: glide == nil)) { tl in
+            let p = position(at: tl.date)
+            let centerIdx = Int(p.rounded())
+            let lo = max(0, centerIdx - 4), hi = min(courses.count - 1, centerIdx + 4)
             GeometryReader { g in
                 ZStack {
                     if lo <= hi {
                         ForEach(lo...hi, id: \.self) { i in
-                            slot(i, width: g.size.width)
+                            slot(i, p: p)
                         }
                     }
                 }
@@ -563,33 +583,34 @@ struct CoverFlowReel: View {
             // المسرح والسحب يساريّا الإحداثيات دائمًا، والاتّجاه يُحسب صراحةً:
             // بالعربي يبدأ الأوّل في المنتصف وما بعده يسارًا، والمحتوى يتبع الإصبع
             .environment(\.layoutDirection, .leftToRight)
-
+            .sensoryFeedback(.selection, trigger: centerIdx)
         }
         .onAppear { sync() }
         .onChange(of: courses.count) { _, _ in sync() }
         .onChange(of: courses.first?.code) { _, _ in sync() }
-        .sensoryFeedback(.selection, trigger: centerIdx)
     }
 
     /// إزاحة حزم المعمل القريبة من المنتصف لجيرانها (‎PUSH = 96·o‎)
-    private func push(for i: Int) -> Double {
-        var shift = 0.0
-        let near = max(0, Int(c.rounded()) - 2)...min(courses.count - 1, Int(c.rounded()) + 2)
+    private func push(for i: Int, p: Double) -> Double {
         guard !courses.isEmpty else { return 0 }
+        var shift = 0.0
+        let near = max(0, Int(p.rounded()) - 2)...min(courses.count - 1, Int(p.rounded()) + 2)
         for b in near where courses[b].lab {
-            let o = max(0, 1 - abs(Double(b) - c))
+            let o = max(0, 1 - abs(Double(b) - p))
             if i > b { shift += 96 * o } else if i < b { shift -= 96 * o }
         }
         return shift
     }
 
-    @ViewBuilder private func slot(_ i: Int, width: CGFloat) -> some View {
+    @ViewBuilder private func slot(_ i: Int, p: Double) -> some View {
         let course = courses[i]
-        let d = Double(i) - c
+        let d = Double(i) - p
         let ad = min(abs(d), 2)
-        let near = max(0, 1 - abs(d))              // ١ في المنتصف ← ٠ بعد خطوة
-        let isCenter = Int(c.rounded()) == i
-        let tilt = Live.dbl("book.tilt", 26) - (Live.dbl("book.tilt", 26) - Live.dbl("reel.heroTilt", 9)) * near
+        let near = max(0, 1 - abs(d))              // تفتّح حزمة المعمل: ١ في المنتصف ← ٠ بعد خطوة
+        let isCenter = Int(p.rounded()) == i
+        // الميل يتبع «البطل» بانتقالٍ مستقلّ ‎.45s‎ (كـ`transition: transform .45s ease` على ‎.bk‎):
+        // يعتدل الكتاب حين يصير بطلًا ويعود إلى ميله حين يغادر — متأخّرًا قليلًا عن الحركة، فيلين آخرها
+        let tilt = isCenter ? Live.dbl("reel.heroTilt", 9) : Live.dbl("book.tilt", 26)
         let bw = Live.num("book.width", 104)
         VStack(spacing: 9) {
             Group {
@@ -603,6 +624,7 @@ struct CoverFlowReel: View {
                               loading: coversPending && coverURL(course) == nil)
                 }
             }
+            .animation(.easeInOut(duration: Live.dbl("reel.tiltTime", 0.45)), value: isCenter)
             VStack(spacing: 1) {
                 Text(course.displayName).font(.plex(.subheadline, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1)
                 Text("\(course.h) " + L("س", "cr")).font(.plex(.caption2, weight: .semibold)).foregroundStyle(theme.inkSoft)
@@ -612,7 +634,7 @@ struct CoverFlowReel: View {
         .environment(\.layoutDirection, dir)
         .modifier(ReelBob(active: isCenter))
         .scaleEffect(CGFloat(1.2 - ad * 0.22))
-        .offset(x: CGFloat((d * gap + push(for: i)) * sign))
+        .offset(x: CGFloat((d * gap + push(for: i, p: p)) * sign))
         .zIndex(100 - ad * 10)
         .contentShape(Rectangle())
         .onTapGesture {
@@ -622,32 +644,47 @@ struct CoverFlowReel: View {
     }
 
     private var drag: some Gesture {
-        DragGesture(minimumDistance: 6)
+        DragGesture(minimumDistance: 4)
             .onChanged { v in
                 if axisLocked == nil { axisLocked = abs(v.translation.width) > abs(v.translation.height) }
                 guard axisLocked == true else { return }
-                if dragFrom == nil { dragFrom = c }
-                // المحتوى يتبع الإصبع أبطأ منه (‎SENS‎)، ويقاوم خلف الطرفين
-                var next = (dragFrom ?? c) + Double(v.translation.width) * sens / gap * sign * -1
-                if next < 0 { next = next * 0.35 } else if next > maxIdx { next = maxIdx + (next - maxIdx) * 0.35 }
-                c = next
+                if dragFrom == nil {
+                    // الإمساك يوقف أيَّ انزلاقٍ جارٍ حيث هو
+                    let now = position(at: .now)
+                    glide = nil; c = now; dragFrom = now
+                }
+                // الكتب تتبع الإصبع ١:١، ولا تتجاوز الطرفين (‎clampPos‎)
+                let next = (dragFrom ?? c) - Double(v.translation.width) / gap * sign
+                c = max(0, min(maxIdx, next))
             }
-            .onEnded { v in
+            .onEnded { _ in
                 defer { dragFrom = nil; axisLocked = nil }
                 guard axisLocked == true else { return }
-                let fling = Double(v.predictedEndTranslation.width - v.translation.width) * sens / gap * sign * -1
-                go(to: (c + max(-3, min(3, fling * 0.5))).rounded())
+                go(to: c.rounded())                     // الإفلات يلتقط أقرب كتاب
             }
     }
 
     private func go(to target: Double) {
         let t = max(0, min(maxIdx, target.rounded()))
-        withAnimation(Self.glide) { c = t }
+        let from = position(at: .now)
+        let g = Glide(from: from, to: t, start: .now)
+        glide = g; c = t
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(snapTime + 0.02))
+            if glide?.id == g.id { glide = nil }
+        }
         let code = courses.isEmpty ? nil : courses[Int(t)].code
-        if centered != code { withAnimation(Motion.settle) { centered = code } }
+        if centered != code {
+            // المحتوى تحته يتبع البطل بعد سكونٍ قصير (‎90ms‎ في الموقع)
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(90))
+                if c == t { withAnimation(Motion.settle) { centered = code } }
+            }
+        }
     }
 
     private func sync() {
+        glide = nil
         if let code = centered, let i = courses.firstIndex(where: { $0.code == code }) { c = Double(i) }
         else { c = 0; centered = courses.first?.code }
     }
