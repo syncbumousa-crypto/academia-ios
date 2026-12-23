@@ -104,7 +104,7 @@ struct Course: Codable, Hashable, Identifiable, Sendable {
         let v = kinds.values
         if v.contains("project") { return .grad }
         if v.contains("training") { return .summer }
-        if !kinds.isEmpty { return nil }
+        // (كانت تُرجِع «لا بطاقة» لكلّ مادّةٍ لها نوعيّاتٌ في تخصّصاتها — وموادّ المسلخ كلّها لها — فلم تظهر بطاقةٌ قطّ)
         if number == "399" { return .summer }
         if number == "398" { return .coop }
         return Course.gradProjects.contains(code) ? .grad : nil
