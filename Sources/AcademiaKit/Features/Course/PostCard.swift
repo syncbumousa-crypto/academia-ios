@@ -439,34 +439,16 @@ struct DoctorsList: View {
     let store: CourseStore
     let course: Course
     let sort: CourseStore.Sort
-    @State private var query = ""
+    /// البحث والترم من ورقة الفلاتر (زرّ «الأفضل»)
+    @Binding var query: String
+    @Binding var term: String?
     @State private var open: String? = nil
-    @State private var term: String? = nil
 
     var body: some View {
-        let terms = Array(DoctorTerms.terms(store.key).prefix(4))
         let groups = store.doctors.filter { g in
             ArabicSearch.matches(query, in: g.name) && (term.map { DoctorTerms.teaches(store.key, doctor: g.name, term: $0) } ?? true)
         }
         VStack(spacing: 10) {
-            if !terms.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        Chip(title: L("الكل", "All"), selected: term == nil) { term = nil }
-                        ForEach(terms, id: \.self) { t in
-                            Chip(title: L("ترم \(t)", "Term \(t)"), count: termCount(t), selected: term == t) { term = (term == t ? nil : t) }
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                }
-            }
-            HStack {
-                Image(systemName: "magnifyingglass").foregroundStyle(theme.inkSoft)
-                TextField(L("ابحث عن دكتور", "Search instructors"), text: $query).fieldAlignment().font(.plex(.subheadline))
-            }
-            .padding(.horizontal, 12).frame(height: 40).background(Capsule().fill(theme.ink.opacity(0.06)))
-            .padding(.horizontal, 16)
-
             if groups.isEmpty {
                 EmptyHint(symbol: "person.crop.rectangle", title: L("لا دكاترة بعد", "No instructors yet"))
             }
@@ -695,5 +677,75 @@ struct ClampedText: View {
         }
         .buttonStyle(.plain)
         .background { Color.clear.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 } }
+    }
+}
+
+
+/// ورقة فلاتر الدكاترة (من زرّ «الأفضل»): الترتيب · الترم · البحث — بجلد ورقة فلاتر المواد نفسه
+struct DoctorFiltersSheet: View {
+    @Environment(\.theme) private var theme
+    let store: CourseStore
+    @Binding var sort: CourseStore.Sort
+    @Binding var query: String
+    @Binding var term: String?
+
+    var body: some View {
+        let terms = Array(DoctorTerms.terms(store.key).prefix(6))
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                HStack {
+                    Text(L("الفلاتر", "Filters")).font(.postText(size: 20, weight: .bold)).foregroundStyle(theme.ink)
+                    Spacer()
+                    ClearButton(skin: .rose, enabled: sort != .best || !query.isEmpty || term != nil) {
+                        sort = .best; query = ""; term = nil
+                    }
+                }
+                .padding(.top, 6)
+
+                section(L("الترتيب", "Sort")) {
+                    row {
+                        ForEach(CourseStore.Sort.allCases) { o in
+                            Chip(title: o.label.now, selected: sort == o) { sort = o }
+                        }
+                    }
+                }
+                if !terms.isEmpty {
+                    section(L("الترم", "Term")) {
+                        row {
+                            Chip(title: L("الكل", "All"), selected: term == nil) { term = nil }
+                            ForEach(terms, id: \.self) { t in
+                                Chip(title: L("ترم \(t)", "Term \(t)"),
+                                     count: store.doctors.filter { DoctorTerms.teaches(store.key, doctor: $0.name, term: t) }.count,
+                                     selected: term == t) { term = (term == t ? nil : t) }
+                            }
+                        }
+                    }
+                }
+                section(L("ابحث عن دكتور", "Search instructors")) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .semibold)).foregroundStyle(theme.inkSoft)
+                        TextField(L("اسم الدكتور…", "Instructor name…"), text: $query).font(.postText(size: 14)).fieldAlignment()
+                    }
+                    .padding(.horizontal, 12).frame(height: 38).background(Capsule().fill(theme.ink.opacity(0.06)))
+                }
+            }
+            .padding(20)
+        }
+        .scrollContentBackground(.hidden)
+    }
+
+    private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.postText(size: 14, weight: .bold)).foregroundStyle(theme.inkSoft)
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func row<C: View>(@ViewBuilder _ content: () -> C) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) { content() }.padding(.horizontal, 20)
+        }
+        .padding(.horizontal, -20)
     }
 }

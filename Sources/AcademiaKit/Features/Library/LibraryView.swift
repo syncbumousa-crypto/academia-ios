@@ -464,7 +464,7 @@ enum FilterSkin: String, CaseIterable, Identifiable {
 }
 
 /// أرض ورقة التصنيفات: زجاجٌ مضبَّب بصبغة المجتمع — يُرى ما خلفه غائمًا
-private struct FilterSheetGround: View {
+struct FilterSheetGround: View {
     @Environment(\.theme) private var theme
     @AppStorage("filterSkin2") private var raw = FilterSkin.soft.rawValue
     var body: some View {

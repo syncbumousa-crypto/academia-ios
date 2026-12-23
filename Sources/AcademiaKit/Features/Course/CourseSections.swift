@@ -15,6 +15,9 @@ struct CourseSections: View {
     var labChoice: Binding<Bool>? = nil
 
     @State private var selected: CourseTab? = nil
+    @State private var docQuery = ""
+    @State private var docTerm: String? = nil
+    @State private var showDocFilters = false
     /// الشكل مقرَّر: الشريط الزجاجيّ للآيفون، والألسنة (كالموقع) للآيباد
     private var tabsStyle: TabsStyle { hSize == .regular ? .tongues : .glassBar }
     @State private var lab = false
@@ -70,6 +73,13 @@ struct CourseSections: View {
         }
         .fullScreenCover(isPresented: $editingPack) {
             PackEditorView(community: community, course: course, store: store, me: me)
+                .themed(.community(community))
+        }
+        .sheet(isPresented: $showDocFilters) {
+            DoctorFiltersSheet(store: store, sort: $sort, query: $docQuery, term: $docTerm)
+                .environment(\.usePostFont, true)
+                .presentationDetents([.medium, .large])
+                .presentationBackground { FilterSheetGround() }
                 .themed(.community(community))
         }
         .sheet(item: $composing) { tab in
@@ -352,7 +362,7 @@ struct CourseSections: View {
                 if !store.loaded && store.loading {
                     SkeletonRows(count: 3).padding(.horizontal, 20)
                 } else if tab == .doc {
-                    DoctorsList(store: store, course: course, sort: sort)
+                    DoctorsList(store: store, course: course, sort: sort, query: $docQuery, term: $docTerm)
                 } else if posts.isEmpty {
                     EmptyHint(symbol: "sparkles", title: L("لا مشاركات بعد — كن أول من يشارك علمه", "No contributions yet — be the first to share"),
                               action: (L("ساهم", "Contribute"), { contribute(tab) }))
@@ -378,12 +388,29 @@ struct CourseSections: View {
         HStack(spacing: 10) {
             Text(ArabicPlural.contributions(tab == .doc ? store.doctors.count : count))
                 .font(.plex(.footnote, weight: .bold)).foregroundStyle(theme.inkSoft)
-            Menu {
-                Picker("", selection: $sort) { ForEach(CourseStore.Sort.allCases) { Text($0.label.now).tag($0) } }
-            } label: {
-                HStack(spacing: 4) { Image(systemName: "line.3.horizontal"); Text(sort.label.now) }
+            if tab == .doc {
+                // الدكاترة: الترتيب والترم والبحث كلّها في ورقة فلاترٍ من تحت (كفلاتر المواد)
+                let on = (docTerm != nil ? 1 : 0) + (docQuery.isEmpty ? 0 : 1)
+                Button { showDocFilters = true } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "line.3.horizontal"); Text(sort.label.now)
+                        if on > 0 {
+                            Text(verbatim: "\(on)").font(.plex(size: 10, weight: .bold)).foregroundStyle(theme.onAccent)
+                                .frame(width: 16, height: 16).background(Circle().fill(theme.pill))
+                        }
+                    }
                     .font(.plex(.caption, weight: .bold)).foregroundStyle(theme.ink)
                     .padding(.horizontal, 10).frame(height: 30).background(Capsule().fill(theme.ink.opacity(0.06)))
+                }
+                .buttonStyle(.plain)
+            } else {
+                Menu {
+                    Picker("", selection: $sort) { ForEach(CourseStore.Sort.allCases) { Text($0.label.now).tag($0) } }
+                } label: {
+                    HStack(spacing: 4) { Image(systemName: "line.3.horizontal"); Text(sort.label.now) }
+                        .font(.plex(.caption, weight: .bold)).foregroundStyle(theme.ink)
+                        .padding(.horizontal, 10).frame(height: 30).background(Capsule().fill(theme.ink.opacity(0.06)))
+                }
             }
             Spacer()
         }
