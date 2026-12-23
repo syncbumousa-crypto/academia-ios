@@ -120,13 +120,18 @@ struct ExploreView: View {
                         removal: .scale(scale: 0.5, anchor: .leading).combined(with: .opacity).combined(with: .offset(x: dir == .rightToLeft ? 30 : -30))))
                 Capsule().fill(theme.border).frame(width: 1, height: 22).transition(.opacity)
             }
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .medium)).foregroundStyle(theme.inkSoft)
-                Text(countText).font(.plex(.caption, weight: .bold)).monospacedDigit().foregroundStyle(theme.inkSoft)
-                    .lineLimit(1).fixedSize()
+            // أيقونة البحث وعدد المجتمعات معًا — والبحث يُخفي الأيقونة وينقل العدد إلى الطرف
+            if !searching {
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .medium)).foregroundStyle(theme.inkSoft)
+                    Text(countText)
+                        .font(.plex(.caption, weight: .bold)).monospacedDigit().foregroundStyle(theme.inkSoft)
+                        .lineLimit(1).fixedSize()
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { searching = true }
+                .transition(.opacity.combined(with: .scale(scale: 0.8)))
             }
-            .contentShape(Rectangle())
-            .onTapGesture { searching = true }
             TextField("", text: $query)
                 .font(.plex(size: 16, weight: .medium))
                 .focused($searching)
@@ -136,12 +141,10 @@ struct ExploreView: View {
                 .frame(maxWidth: .infinity)
                 .accessibilityLabel(L("ابحث عن مجتمع", "Search communities"))
             if searching {
-                Button { query = ""; searching = false } label: {
-                    Image(systemName: "xmark.circle.fill").font(.system(size: 17)).foregroundStyle(theme.inkSoft)
-                }
-                .buttonStyle(.plain)
-                .transition(.scale.combined(with: .opacity))
-                .accessibilityLabel(L("إلغاء البحث", "Cancel search"))
+                Text(countText)
+                    .font(.plex(.caption, weight: .bold)).monospacedDigit().foregroundStyle(theme.inkSoft)
+                    .lineLimit(1).fixedSize()
+                    .transition(.opacity.combined(with: .move(edge: .trailing)))
             }
         }
         .padding(.leading, 16).padding(.trailing, 12)
