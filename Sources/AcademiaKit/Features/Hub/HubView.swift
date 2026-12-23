@@ -23,6 +23,8 @@ struct HubView: View {
                 StatsView(community: nil, showAccount: $showAccount)
             }
         }
+        // نفس توجّه المجتمعات: شريطٌ جانبيّ على الآيباد، وشريطٌ سفليّ على الآيفون
+        .tabViewStyle(.sidebarAdaptable)
         .sheet(isPresented: $showAccount) {
             AccountSheet().themed(.hub)
         }
