@@ -14,6 +14,9 @@ struct LibraryView: View {
     /// المختار من حزمة المحاضرة/المعمل لكلّ مادة (افتراضيًّا المحاضرة، كـ`labSel` في الموقع)
     @State private var labPicks: [String: Bool] = [:]
     @State private var path = NavigationPath()
+    /// الترويسة (العلامة والاسم والبحث) وشريط الأزرار يختفيان بالنزول ويعودان بالصعود
+    @State private var chromeHidden = false
+    @State private var mastH: CGFloat = 120
 
     var body: some View {
         let store = model.catalog(community)
@@ -23,11 +26,7 @@ struct LibraryView: View {
                 ScreenBackground()
                 ScrollView {
                     VStack(spacing: 0) {
-                        SpaceHeader(title: community.brand.now, showAccount: $showAccount)
-                        searchLine(count: list.count, store: store)
-                            .padding(.horizontal, 18)
-                            .choreo(.field, 0)
-                        if !filter.isEmpty && filter.activeCount > 0 { activeFilters(store).padding(.top, 8).choreo(.chips, 1) }
+                        Color.clear.frame(height: mastH)      // مكان الترويسة الطافية فوقه
 
                         if store.courses.isEmpty {
                             if store.loading || store.error == nil {
@@ -58,7 +57,19 @@ struct LibraryView: View {
                 }
                 .scrollDismissesKeyboard(.immediately)
                 .refreshable { await store.refresh() }
+                .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { old, new in
+                    // النزول يُخفي، والصعود (أو الرجوع إلى الأعلى) يُظهر — بعتبةٍ تمنع الارتجاف
+                    let hide: Bool? = new < 40 ? false : (new - old > 4 ? true : (old - new > 4 ? false : nil))
+                    if let hide, hide != chromeHidden { withAnimation(.smooth(duration: 0.32)) { chromeHidden = hide } }
+                }
             }
+            .overlay(alignment: .top) {
+                masthead(count: list.count, store: store)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { mastH = $0 }
+                    .offset(y: chromeHidden ? -(mastH + 80) : 0)
+                    .opacity(chromeHidden ? 0 : 1)
+            }
+            .toolbar(chromeHidden ? .hidden : .visible, for: .tabBar)
             .navigationDestination(for: CourseRoute.self) { r in
                 if let c = store.course(r.code) {
                     CourseView(community: community, course: c, showAccount: $showAccount)
@@ -74,6 +85,23 @@ struct LibraryView: View {
             }
             .onChange(of: filter) { _, _ in centered = store.filtered(filter).first?.code }
             .onAppear { if centered == nil { centered = list.first?.code } }
+        }
+    }
+
+    /// ترويسة المكتبة: العلامة واسم المجتمع في الوسط، والبحث تحتها — قطعةٌ واحدة طافية
+    private func masthead(count: Int, store: CatalogStore) -> some View {
+        VStack(spacing: 0) {
+            SpaceHeader(title: community.brand.now, showAccount: $showAccount)
+            searchLine(count: count, store: store)
+                .padding(.horizontal, 18)
+                .choreo(.field, 0)
+            if !filter.isEmpty && filter.activeCount > 0 { activeFilters(store).padding(.top, 8).choreo(.chips, 1) }
+        }
+        .padding(.bottom, 6)
+        .background {
+            LinearGradient(stops: [.init(color: theme.bg, location: 0), .init(color: theme.bg, location: 0.82), .init(color: theme.bg.opacity(0), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea(edges: .top)
         }
     }
 

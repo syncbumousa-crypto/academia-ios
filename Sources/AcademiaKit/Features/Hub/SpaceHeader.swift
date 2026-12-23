@@ -10,7 +10,9 @@ struct SpaceHeader: View {
     @Binding var showAccount: Bool
 
     var body: some View {
+        // العلامة والاسم في الوسط، ترويسةً للموقع
         HStack(spacing: 10) {
+            Spacer(minLength: 0)
             Menu {
                 Section(L("أنت الآن في", "You're in")) {
                     Button {
@@ -36,7 +38,7 @@ struct SpaceHeader: View {
                 .contentShape(Rectangle())
             }
             .accessibilityLabel(L("بدّل المجتمع", "Switch community"))
-            Spacer()
+            Spacer(minLength: 0)
             // الحساب صار تبويبًا في الشريط — فلا قرصَ هنا
         }
         .padding(.horizontal, 18)
