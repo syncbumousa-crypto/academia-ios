@@ -83,6 +83,7 @@ struct LibraryView: View {
             Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .medium)).foregroundStyle(theme.inkSoft)
             TextField(L("ابحث عن مادة…", "Search courses…"), text: $filter.query)
                 .font(.plex(size: 17, weight: .medium))
+                .multilineTextAlignment(.leading)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.characters)
             Text(countText)

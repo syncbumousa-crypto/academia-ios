@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import Observation
 
 /// حال التطبيق العامّة: أين المستخدم (الأساس أو مجتمع)، ولغته، ومظهره، وحسابه، وأيقونته.
@@ -20,7 +21,7 @@ final class AppModel {
 
     // MARK: المظهر واللغة
     var language: AppLanguage {
-        didSet { L10n.current = language; LocalPrefs.set("lang", language) }
+        didSet { L10n.current = language; LocalPrefs.set("lang", language); AppModel.applyTextDirection(language) }
     }
     /// الداكن افتراضيٌّ لكل زائرٍ جديد («أي غريب يفتح الموقع يبدأ معه بنسخة داكنة»)
     var appearance: Appearance {
@@ -50,6 +51,7 @@ final class AppModel {
             ?? (Locale.preferredLanguages.first?.hasPrefix("ar") == false ? .en : .ar)
         L10n.current = lang
         language = lang
+        AppModel.applyTextDirection(lang)
         appearance = LocalPrefs.get("appearance", as: Appearance.self) ?? .dark
         transitionStyle = LocalPrefs.get("transition", as: SpaceTransition.self) ?? .choreo
         let launch = LocalPrefs.get("launch", as: LaunchDestination.self) ?? .lastPlace
@@ -149,4 +151,13 @@ enum Appearance: String, Codable, CaseIterable, Identifiable {
 
 enum LaunchDestination: Codable, Hashable {
     case hub, community(Community), lastPlace
+
+    /// حقول الكتابة من UIKit تحاذي «طبيعيًّا» بلغة الجهاز لا بلغة التطبيق — فجوالٌ إنجليزيّ يضع «ابحث عن مادة…» يسارًا.
+    /// فيُفرض اتّجاهُ التطبيق على عناصر UIKit كلّها قبل أن تُبنى (الجذر يُعاد بناؤه مع تبدّل اللغة)
+    static func applyTextDirection(_ lang: AppLanguage) {
+        let attr: UISemanticContentAttribute = lang == .ar ? .forceRightToLeft : .forceLeftToRight
+        UIView.appearance().semanticContentAttribute = attr
+        UITextField.appearance().semanticContentAttribute = attr
+        UITextView.appearance().semanticContentAttribute = attr
+    }
 }
