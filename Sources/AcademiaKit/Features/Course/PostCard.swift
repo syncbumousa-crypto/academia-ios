@@ -766,9 +766,7 @@ struct DoctorFiltersSheet: View {
                         row {
                             Chip(title: L("الكل", "All"), selected: term == nil) { term = nil }
                             ForEach(terms, id: \.self) { t in
-                                Chip(title: L("ترم \(t)", "Term \(t)"),
-                                     count: store.doctors.filter { DoctorTerms.teaches(store.key, doctor: $0.name, term: t) }.count,
-                                     selected: term == t) { term = (term == t ? nil : t) }
+                                Chip(title: L("ترم \(t)", "Term \(t)"), selected: term == t) { term = (term == t ? nil : t) }
                             }
                         }
                     }
@@ -808,9 +806,9 @@ struct DoctorFiltersSheet: View {
                     AvatarView(name: name, img: img, size: 32)
                 }
                 Text(name).font(.postText(size: 14, weight: on ? .bold : .semibold)).foregroundStyle(theme.ink).lineLimit(1)
-                if let rating { Text(verbatim: "★ " + String(format: "%.1f", rating)).font(.postText(size: 12, weight: .bold)).foregroundStyle(Color(hex: 0xe1c172)) }
+                // التقييم لمن عليه مساهمةٌ فيها تقييم وحده
+                if let rating, n > 0 { Text(verbatim: "★ " + String(format: "%.1f", rating)).font(.postText(size: 12, weight: .bold)).foregroundStyle(Color(hex: 0xe1c172)) }
                 Spacer(minLength: 6)
-                Text(verbatim: "\(n)").font(.postText(size: 12, weight: .bold)).monospacedDigit().foregroundStyle(theme.inkSoft)
                 Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 17))
                     .foregroundStyle(on ? Color(hex: 0xe1c172) : theme.inkSoft.opacity(0.5))
             }
