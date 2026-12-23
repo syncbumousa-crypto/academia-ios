@@ -32,6 +32,8 @@ struct Theme: Equatable {
     var glowA: Color          // توهّج الرأس
     var glowB: Color
     var isDark: Bool
+    /// رقم مراجعة الطبقة الحيّة — يتبدّل فيُعاد الرسم
+    var rev: Int = 0
 
     // ثوابت مشتركة
     static let pillGold = LinearGradient(colors: [Color(hex: 0xf3dfa6), Color(hex: 0xd8b56a)], startPoint: .top, endPoint: .bottom)
@@ -43,12 +45,35 @@ struct Theme: Equatable {
     static let sunPlus = Color(hex: 0xf2c94c)
 
     static func make(_ space: Space, dark: Bool) -> Theme {
+        let base: Theme
         switch space {
-        case .hub: return dark ? .hubDark : .hubLight
-        case .community(.maslakh): return dark ? .maslakhDark : .maslakhLight
-        case .community(.mudarraj): return dark ? .mudarrajDark : .mudarrajLight
-        case .community(.hive): return dark ? .hiveDark : .hiveLight
+        case .hub: base = dark ? .hubDark : .hubLight
+        case .community(.maslakh): base = dark ? .maslakhDark : .maslakhLight
+        case .community(.mudarraj): base = dark ? .mudarrajDark : .mudarrajLight
+        case .community(.hive): base = dark ? .hiveDark : .hiveLight
         }
+        let name: String
+        switch space {
+        case .hub: name = "hub"
+        case .community(let c): name = c.rawValue
+        }
+        return base.live(name, dark: dark)
+    }
+
+    /// يطبّق ألوان `live.json`: "maslakh.dark.gold" ثم "all.dark.gold" ثم "all.gold"
+    func live(_ space: String, dark: Bool) -> Theme {
+        let scheme = dark ? "dark" : "light"
+        func c(_ field: String, _ v: Color) -> Color {
+            Live.color(["\(space).\(scheme).\(field)", "\(space).\(field)", "all.\(scheme).\(field)", "all.\(field)"], v)
+        }
+        var t = self
+        t.ink = c("ink", ink); t.inkSoft = c("inkSoft", inkSoft); t.tint = c("tint", tint); t.tintSoft = c("tintSoft", tintSoft)
+        t.tintText = c("tintText", tintText); t.gold = c("gold", gold); t.bg = c("bg", bg); t.surface = c("surface", surface)
+        t.border = c("border", border); t.placeholder = c("placeholder", placeholder); t.glass = c("glass", glass)
+        t.bookFrom = c("bookFrom", bookFrom); t.bookTo = c("bookTo", bookTo); t.bookBand = c("bookBand", bookBand)
+        t.glowA = c("glowA", glowA); t.glowB = c("glowB", glowB)
+        t.glassMix = Live.dbl("\(space).\(scheme).glassMix", Live.dbl("all.glassMix", glassMix))
+        return t
     }
 
     // MARK: الأساس (skin-flat)
@@ -165,7 +190,8 @@ struct ThemeProvider: ViewModifier {
     let space: Space
     @Environment(\.colorScheme) private var scheme
     func body(content: Content) -> some View {
-        let t = Theme.make(space, dark: scheme == .dark)
+        var t = Theme.make(space, dark: scheme == .dark)
+        t.rev = LiveDesign.shared.revision      // الطبقة الحيّة: كل تبدّلٍ يعيد الرسم
         content
             .environment(\.theme, t)
             .environment(\.space, space)

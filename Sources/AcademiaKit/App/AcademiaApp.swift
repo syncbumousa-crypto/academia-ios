@@ -23,13 +23,13 @@ public struct AcademiaScene: Scene {
                 .environment(\.layoutDirection, model.language.direction)
                 .environment(\.locale, model.language.locale)
                 .preferredColorScheme(model.appearance.scheme)
-                .task { CrashReporter.step("boot"); await model.boot(); CrashReporter.launched() }
+                .task { CrashReporter.step("boot"); LiveDesign.shared.start(); await model.boot(); CrashReporter.launched() }
                 .onChange(of: model.session.isSignedIn) { _, signed in
                     if signed { Task { await model.signedInSync() } }
                 }
                 .onChange(of: phase) { _, p in
-                    if p == .active { CrashReporter.cameToForeground(); Task { await model.boot() } }
-                    if p == .background { CrashReporter.wentToBackground(); Task { await model.signedInSync() } }
+                    if p == .active { CrashReporter.cameToForeground(); LiveDesign.shared.start(); Task { await model.boot() } }
+                    if p == .background { CrashReporter.wentToBackground(); LiveDesign.shared.stop(); Task { await model.signedInSync() } }
                 }
                 .onOpenURL { url in DeepLink.handle(url, model: model) }
         }

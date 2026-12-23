@@ -98,16 +98,16 @@ struct CoverFlowReel: View {
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(spacing: 18) {
+            LazyHStack(spacing: Live.num("reel.spacing", 18)) {
                 ForEach(courses) { c in
                     VStack(spacing: 10) {
-                        BookCover(course: c, imageURL: coverURL(c), width: 104)
+                        BookCover(course: c, imageURL: coverURL(c), width: Live.num("book.width", 104), tilt: Live.dbl("book.tilt", 14))
                         VStack(spacing: 2) {
                             Text(c.displayName).font(.plex(.subheadline, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1)
                             Text("\(c.h) " + L("س", "cr")).font(.plex(.caption2)).foregroundStyle(theme.inkSoft)
                         }
                     }
-                    .frame(width: 124)
+                    .frame(width: Live.num("book.width", 104) + 20)
                     .contentShape(Rectangle())
                     .onTapGesture {
                         if centered == c.code { onOpen(c) }

@@ -9,7 +9,10 @@ import SwiftUI
 enum AppFont {
     case largeTitle, title, title2, headline, body, callout, subheadline, footnote, caption, caption2
 
-    var size: CGFloat {
+    /// المقاس من الطبقة الحيّة: "font.<الاسم>" ثم يُضرب في "font.scale"
+    var size: CGFloat { Live.num("font.\(self)", baseSize) * Live.num("font.scale", 1) }
+
+    var baseSize: CGFloat {
         switch self {
         case .largeTitle: 30
         case .title: 22
@@ -153,12 +156,14 @@ extension Font {
     }
 
     static func plex(size: CGFloat, weight: Font.Weight = .medium) -> Font {
+        let size = size * Live.num("font.scale", 1)
         let tf = Typeface.current
         return FontFactory.make(tf.body(weight), size: size, style: nil, swash: tf.swash)
     }
 
     /// العرضيّ: العلامة في الرأس، وأرقام الكتب المرسومة، وعناوين الشاشات
     static func display(size: CGFloat, weight: Font.Weight = .bold) -> Font {
+        let size = size * Live.num("font.scale", 1) * Live.num("font.displayScale", 1)
         let tf = Typeface.current
         return FontFactory.make(tf.display(weight), size: size, style: nil, swash: tf.swash)
     }
@@ -173,7 +178,11 @@ enum Space_ {
 }
 
 enum Radius {
-    static let chip: CGFloat = 8, row: CGFloat = 14, card: CGFloat = 18, community: CGFloat = 22, panel: CGFloat = 26
+    static var chip: CGFloat { Live.num("radius.chip", 8) }
+    static var row: CGFloat { Live.num("radius.row", 14) }
+    static var card: CGFloat { Live.num("radius.card", 18) }
+    static var community: CGFloat { Live.num("radius.community", 22) }
+    static var panel: CGFloat { Live.num("radius.panel", 26) }
 }
 
 /// منحنيات الحركة من الموقع: (.32,.72,0,1) للتحوّل — منحنى أوراق Apple

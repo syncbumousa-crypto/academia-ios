@@ -1,0 +1,21 @@
+{
+  "notice": null,
+  "colors": {
+    "maslakh.dark.gold": "#e1c172",
+    "maslakh.dark.bg": "#0e181c",
+    "maslakh.dark.surface": "#16252b",
+    "maslakh.light.tint": "#2c5e65"
+  },
+  "numbers": {
+    "font.scale": 1,
+    "font.displayScale": 1,
+    "radius.card": 18,
+    "radius.panel": 26,
+    "book.width": 104,
+    "book.tilt": 14,
+    "reel.spacing": 18,
+    "live.interval": 5
+  },
+  "texts": {},
+  "hide": []
+}

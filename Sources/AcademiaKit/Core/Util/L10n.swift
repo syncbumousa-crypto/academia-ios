@@ -23,7 +23,7 @@ enum L10n {
 }
 
 /// النص المترجم الآن — `L("المكتبة", "Library")`
-func L(_ ar: String, _ en: String) -> String { L10n.current == .ar ? ar : en }
+func L(_ ar: String, _ en: String) -> String { Live.text(L10n.current == .ar ? ar : en) }
 
 extension L10n.Pair {
     var now: String { self(L10n.current) }

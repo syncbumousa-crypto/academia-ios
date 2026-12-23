@@ -19,7 +19,7 @@ struct CourseSections: View {
     @Namespace private var ns
 
     private var store: CourseStore { CourseStoreCache.shared.store(community, course.key(lab: lab)) }
-    private var tabs: [CourseTab] { CourseTab.allCases.filter { !(community.hidesAbsence && $0 == .abs) } }
+    private var tabs: [CourseTab] { CourseTab.allCases.filter { !(community.hidesAbsence && $0 == .abs) && !Live.hidden("tab.\($0.rawValue)") } }
     private var me: String? { model.session.uid }
 
     var body: some View {

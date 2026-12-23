@@ -17,6 +17,11 @@ struct ExploreView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     SpaceHeader(title: L("أكاديميا", "Academia"), showAccount: $showAccount)
                     UpdateBanner()
+                    if let n = Live.t.notice, !n.isEmpty {
+                        Text(n).font(.plex(.subheadline, weight: .semibold)).foregroundStyle(theme.ink)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(14).glassRounded(16).padding(.horizontal, 16)
+                    }
 
                     VStack(alignment: .leading, spacing: 4) {
                         Text(L("مجتمعات", "Communities")).font(.plex(.largeTitle)).foregroundStyle(theme.ink)
@@ -28,7 +33,7 @@ struct ExploreView: View {
                     searchBar.padding(.horizontal, 16)
                     kindChips
 
-                    CommunityDeck(open: openCards, soon: soonCards, focused: $focused)
+                    CommunityDeck(open: openCards, soon: Live.hidden("explore.soon") ? [] : soonCards, focused: $focused)
 
                     if !model.myCommunities.isEmpty {
                         Text(L("مجتمعاتي", "My communities")).font(.plex(.title2)).foregroundStyle(theme.ink).padding(.horizontal, 20)
@@ -51,8 +56,8 @@ struct ExploreView: View {
                         }
                     }
 
-                    AcademicShelf()
-                    ForEach(soonShelves, id: \.self) { s in comingShelf(s) }
+                    if !Live.hidden("explore.academicShelf") { AcademicShelf() }
+                    if !Live.hidden("explore.soonShelves") { ForEach(soonShelves, id: \.self) { s in comingShelf(s) } }
                     VStack(spacing: 8) {
                         Text(L("النسخة \(BuildInfo.stamp)", "Version \(BuildInfo.stamp)"))
                             .font(.plex(.caption2)).foregroundStyle(theme.inkSoft)
