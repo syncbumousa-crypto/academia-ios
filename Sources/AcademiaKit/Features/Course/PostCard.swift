@@ -740,6 +740,7 @@ struct DoctorFiltersSheet: View {
     @Binding var query: String
     @Binding var term: String?
     @Binding var doctor: String?
+    @State private var showTerms = false
 
     var body: some View {
         let terms = Array(DoctorTerms.terms(store.key).prefix(6))
@@ -761,16 +762,6 @@ struct DoctorFiltersSheet: View {
                         }
                     }
                 }
-                if !terms.isEmpty {
-                    section(L("الترم", "Term")) {
-                        row {
-                            Chip(title: L("الكل", "All"), selected: term == nil) { term = nil }
-                            ForEach(terms, id: \.self) { t in
-                                Chip(title: L("ترم \(t)", "Term \(t)"), selected: term == t) { term = (term == t ? nil : t) }
-                            }
-                        }
-                    }
-                }
                 VStack(alignment: .leading, spacing: 10) {
                     // الدكتور: العنوان والبحث على سطر، ثمّ قائمة الدكاترة — اختيارُ أحدهم يقصر المساهمات عليه
                     HStack(spacing: 10) {
@@ -780,6 +771,26 @@ struct DoctorFiltersSheet: View {
                             TextField(L("ابحث…", "Search…"), text: $query).font(.postText(size: 14)).fieldAlignment()
                         }
                         .padding(.horizontal, 12).frame(height: 34).background(Capsule().fill(theme.ink.opacity(0.06)))
+                        if !terms.isEmpty {
+                            // أيقونة الفلاتر يسار البحث: تُظهر الأترام تحته
+                            Button { withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { showTerms.toggle() } } label: {
+                                Image(systemName: "line.3.horizontal.decrease").font(.system(size: 13, weight: .bold))
+                                    .foregroundStyle(term != nil || showTerms ? Color(hex: 0xe1c172) : theme.ink)
+                                    .frame(width: 34, height: 34)
+                                    .background(Circle().fill(term != nil ? Color(hex: 0xe1c172).opacity(0.18) : theme.ink.opacity(0.06)))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(L("الأترام", "Terms"))
+                        }
+                    }
+                    if showTerms && !terms.isEmpty {
+                        row {
+                            Chip(title: L("كل الأترام", "All terms"), selected: term == nil) { term = nil }
+                            ForEach(terms, id: \.self) { t in
+                                Chip(title: L("ترم \(t)", "Term \(t)"), selected: term == t) { term = (term == t ? nil : t) }
+                            }
+                        }
+                        .transition(.opacity.combined(with: .move(edge: .top)))
                     }
                     let docs = store.doctors.filter { g in
                         ArabicSearch.matches(query, in: g.name) && (term.map { DoctorTerms.teaches(store.key, doctor: g.name, term: $0) } ?? true)
