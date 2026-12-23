@@ -247,3 +247,45 @@ struct MemberGateBanner: View {
         .glassRounded(18)
     }
 }
+
+
+/// أيقونات شريط الأقسام والساحات **من الموقع نفسه** (‎TAB_IC2‎): لكلٍّ وجهان — خطٌّ وهو غير مختار، وملءٌ وهو مختار
+struct SiteIcon: View {
+    let name: String
+    var filled = false
+    var size: CGFloat = 18
+    var body: some View {
+        Image(filled ? "tab-\(name)-fill" : "tab-\(name)", bundle: .app)
+            .renderingMode(.template)
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
+}
+
+extension CourseTab {
+    /// اسم أيقونته في الموقع
+    var siteIcon: String {
+        switch self {
+        case .info: "info"
+        case .doc: "doc"
+        case .abs: "abs"
+        case .grade: "grade"
+        case .src: "src"
+        case .maydan: "sum"
+        }
+    }
+}
+
+extension PackArea {
+    var siteIcon: String {
+        switch self {
+        case .videos: "vid"
+        case .references: "ref"
+        case .summary: "sum"
+        case .bank: "bank"
+        }
+    }
+}

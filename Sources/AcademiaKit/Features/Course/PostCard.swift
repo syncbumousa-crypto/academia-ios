@@ -294,7 +294,7 @@ struct PackSummaryBody: View {
 
     private func frame(_ a: PackArea, hero: Int, detail: String) -> some View {
         VStack(spacing: 4) {
-            Image(systemName: a.symbol).font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.color(a))
+            SiteIcon(name: a.siteIcon, size: 16).foregroundStyle(Theme.color(a))
             Text("\(hero)").font(.plex(.headline)).monospacedDigit().foregroundStyle(theme.ink)
             Text(a.title.now).font(.plex(size: 10, weight: .bold)).foregroundStyle(theme.inkSoft)
             Text(detail).font(.plex(size: 9, weight: .medium)).foregroundStyle(theme.inkSoft).lineLimit(1)

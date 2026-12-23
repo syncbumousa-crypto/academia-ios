@@ -64,7 +64,7 @@ struct CourseSections: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .bottom, spacing: 8) {
                 Button { showGroups = true } label: {
-                    Image(systemName: "bubble.left.and.bubble.right").font(.system(size: 15, weight: .semibold))
+                    SiteIcon(name: "groups", size: 19)
                         .foregroundStyle(theme.tintText)
                         .frame(width: 40, height: 40)
                         .glass(Circle())
@@ -90,7 +90,7 @@ struct CourseSections: View {
                 if t == .maydan {
                     MaydanGlyph(active: on)
                 } else {
-                    Image(systemName: Self.symbol(t, filled: on)).font(.system(size: 16, weight: .semibold))
+                    SiteIcon(name: t.siteIcon, filled: on, size: 19)
                         .foregroundStyle(Theme.color(t))
                 }
                 // كلّ زرٍّ موسَّعٌ من البداية: أيقونته واسمه ووجوه مساهميه — والمختار يُعلَّم بلونه وخطّه
@@ -206,7 +206,7 @@ struct MaydanGlyph: View {
     var body: some View {
         HStack(spacing: 3) {
             ForEach(PackArea.allCases.reversed()) { a in
-                Image(systemName: a.symbol).font(.system(size: 10, weight: .bold))
+                SiteIcon(name: a.siteIcon, filled: active, size: 12)
                     .foregroundStyle(Theme.color(a))
                     .frame(width: 20, height: 22)
                     .background(RoundedRectangle(cornerRadius: 5).fill(Theme.color(a).opacity(0.16)))

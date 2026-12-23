@@ -84,7 +84,7 @@ struct PackView: View {
                 let n = Self.count(a, in: p)
                 Button { withAnimation(Motion.pane) { area = a } } label: {
                     VStack(spacing: 3) {
-                        Image(systemName: a.symbol).font(.system(size: 15, weight: .bold))
+                        SiteIcon(name: a.siteIcon, size: 18)
                         Text(a.title.now).font(.plex(size: 11, weight: .bold))
                         Text("\(n)").font(.plex(size: 10, weight: .semibold)).monospacedDigit().opacity(0.7)
                     }
