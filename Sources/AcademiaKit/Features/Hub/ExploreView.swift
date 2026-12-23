@@ -52,6 +52,10 @@ struct ExploreView: View {
 
                     AcademicShelf()
                     ForEach(soonShelves, id: \.self) { s in comingShelf(s) }
+                    Text(L("النسخة \(BuildInfo.stamp)", "Version \(BuildInfo.stamp)"))
+                        .font(.plex(.caption2)).foregroundStyle(theme.inkSoft)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 10)
                     Color.clear.frame(height: 30)
                 }
             }
