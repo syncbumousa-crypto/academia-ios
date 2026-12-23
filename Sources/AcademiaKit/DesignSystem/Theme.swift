@@ -211,6 +211,8 @@ struct ThemeProvider: ViewModifier {
         content
             .environment(\.theme, t)
             .environment(\.space, space)
+            // الأوراق المنبثقة نوافذُ جديدة لا ترث اتّجاه الجذر دائمًا — فالجلد يحمل اتّجاه اللغة معه
+            .environment(\.layoutDirection, L10n.current == .ar ? .rightToLeft : .leftToRight)
             .tint(t.isDark ? t.tintText : t.tint)
     }
 }

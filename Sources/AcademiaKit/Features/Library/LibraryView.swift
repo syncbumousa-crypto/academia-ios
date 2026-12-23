@@ -68,7 +68,8 @@ struct LibraryView: View {
             .sheet(isPresented: $showFilter) {
                 FilterSheet(store: store, filter: $filter)
                     .presentationDetents([.medium, .large])
-                    .presentationBackground(.ultraThinMaterial)
+                    .presentationBackground { FilterSheetGround() }
+                    .presentationCornerRadius(28)
                     .themed(.community(community))
             }
             .onChange(of: filter) { _, _ in centered = store.filtered(filter).first?.code }
@@ -145,12 +146,10 @@ struct FilterSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     group(L("عدد الساعات", "Credit hours")) {
-                        FlowChips(store.hourOptions.map { h -> FlowChips.Item in
-                            (L10n.current == .ar ? "\(h) ساعات" : "\(h) hours",
-                             store.facetCount(filter, .hours) { $0.hours = [h] },
-                             filter.hours.contains(h),
-                             { if filter.hours.contains(h) { filter.hours.remove(h) } else { filter.hours.insert(h) } })
-                        })
+                        HourStrip(options: store.hourOptions,
+                                  count: { h in store.facetCount(filter, .hours) { $0.hours = [h] } },
+                                  isOn: { filter.hours.contains($0) },
+                                  toggle: { h in if filter.hours.contains(h) { filter.hours.remove(h) } else { filter.hours.insert(h) } })
                     }
                     group(L("البرنامج", "Programme")) {
                         FlowChips(ProgramLevel.allCases.map { l -> FlowChips.Item in
@@ -187,8 +186,12 @@ struct FilterSheet: View {
                 }
                 .padding(20)
             }
+            .scrollContentBackground(.hidden)
+            .background(Color.clear)
             .navigationTitle(L("تصنيفات", "Filters"))
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .tint(theme.isDark ? theme.accentA : theme.tint)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(L("مسح", "Clear")) { let q = filter.query; filter = CourseFilter(); filter.query = q }.disabled(filter.activeCount == 0)
@@ -200,8 +203,56 @@ struct FilterSheet: View {
 
     private func group<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.plex(.subheadline, weight: .bold)).foregroundStyle(theme.inkSoft)
+            HStack(spacing: 7) {
+                Capsule().fill(theme.pill).frame(width: 3, height: 14)
+                Text(title).font(.plex(.subheadline, weight: .bold)).foregroundStyle(theme.ink)
+            }
             content()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// أرض ورقة التصنيفات بجلد المجتمع: سطحه، وفي أعلاها مسحةٌ من لون علامته
+private struct FilterSheetGround: View {
+    @Environment(\.theme) private var theme
+    var body: some View {
+        ZStack(alignment: .top) {
+            theme.surface
+            LinearGradient(colors: [theme.mark.opacity(theme.isDark ? 0.14 : 0.10), .clear], startPoint: .top, endPoint: .bottom)
+                .frame(height: 160)
+        }
+        .ignoresSafeArea()
+    }
+}
+
+/// الساعات على خطٍّ واحد: خاناتٌ متساوية، الرقم كبيرًا وعدد موادّه تحته
+private struct HourStrip: View {
+    @Environment(\.theme) private var theme
+    let options: [Int]
+    let count: (Int) -> Int
+    let isOn: (Int) -> Bool
+    let toggle: (Int) -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(options, id: \.self) { h in
+                let n = count(h), on = isOn(h)
+                Button { withAnimation(Motion.micro) { toggle(h) } } label: {
+                    VStack(spacing: 1) {
+                        Text("\(h)").font(.digits(size: 19)).monospacedDigit()
+                        Text("\(n)").font(.plex(size: 9.5, weight: .semibold)).monospacedDigit().opacity(0.65)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .foregroundStyle(on ? theme.onAccent : theme.ink)
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(on ? AnyShapeStyle(theme.pill) : AnyShapeStyle(theme.ink.opacity(0.07))))
+                }
+                .buttonStyle(.plain)
+                .disabled(n == 0 && !on)
+                .opacity(n == 0 && !on ? 0.4 : 1)
+                .accessibilityLabel(L("\(h) ساعات، \(n) مادة", "\(h) hours, \(n) courses"))
+            }
         }
     }
 }
