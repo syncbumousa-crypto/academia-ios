@@ -15,6 +15,8 @@ struct CourseSections: View {
     var labChoice: Binding<Bool>? = nil
 
     @State private var selected: CourseTab? = nil
+    @AppStorage("tabsStyle") private var tabsStyleRaw = TabsStyle.tongues.rawValue
+    private var tabsStyle: TabsStyle { TabsStyle(rawValue: tabsStyleRaw) ?? .tongues }
     @State private var lab = false
     @State private var showGroups = false
     @State private var sort: CourseStore.Sort = .best
@@ -38,10 +40,21 @@ struct CourseSections: View {
                 .frame(width: 200)
             }
             // الشريط والخطّ تحته قطعةٌ واحدة: «الميدان» يقف على الخطّ متّصلًا به
-            VStack(spacing: 0) {
-                strip
-                Rectangle().fill(theme.border).frame(height: 1)
+            Group {
+                switch tabsStyle {
+                case .tongues:
+                    VStack(spacing: 0) {
+                        strip
+                        Rectangle().fill(theme.border).frame(height: 1)
+                    }
+                case .pills: pillsStrip
+                case .glassBar: glassBarStrip
+                case .underline: underlineStrip
+                case .grid: gridStrip
+                case .orbs: orbsStrip
+                }
             }
+            .animation(.smooth(duration: 0.3), value: tabsStyle)
             content
         }
         .task(id: course.key(lab: isLab)) { await store.load() }
@@ -80,6 +93,168 @@ struct CourseSections: View {
     }
 
     private var wide: Bool { hSize == .regular }
+
+    // MARK: أشكالٌ أخرى للدخول إلى الأقسام (للتجربة)
+
+    private func pick(_ t: CourseTab) { withAnimation(Motion.morph) { selected = selected == t ? nil : t } }
+    private func icon(_ t: CourseTab, on: Bool, size: CGFloat) -> some View {
+        Group {
+            if t == .maydan { Image(systemName: on ? "square.grid.2x2.fill" : "square.grid.2x2").font(.system(size: size * 0.85, weight: .semibold)) }
+            else { SiteIcon(name: t.siteIcon, filled: on, size: size) }
+        }
+        .foregroundStyle(Theme.color(t))
+    }
+    private var groupsDoor: some View {
+        Button { showGroups = true } label: {
+            SiteIcon(name: "groups", size: 18).foregroundStyle(theme.tintText)
+                .frame(width: 40, height: 40).glass(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L("المجموعات", "Groups"))
+    }
+
+    /// ١ · كبسولات: أيقونةٌ واسم، والمختار ممتلئٌ بلونه
+    private var pillsStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                groupsDoor
+                ForEach(tabs) { t in
+                    let on = selected == t, n = store.faces(t, me: me).count
+                    Button { pick(t) } label: {
+                        HStack(spacing: 6) {
+                            icon(t, on: on, size: 17)
+                            Text(t.title(community).now).font(.plex(.footnote, weight: .bold)).foregroundStyle(on ? theme.ink : theme.inkSoft)
+                            if n > 0 { Text(verbatim: "\(n)").font(.plex(size: 10, weight: .bold)).monospacedDigit()
+                                .padding(.horizontal, 5).frame(height: 16).background(Capsule().fill(Theme.color(t).opacity(0.25))) }
+                        }
+                        .padding(.horizontal, 14).frame(height: 40)
+                        .background(Capsule().fill(on ? Theme.color(t).opacity(0.22) : theme.ink.opacity(0.06)))
+                        .overlay(Capsule().strokeBorder(on ? Theme.color(t).opacity(0.6) : .clear, lineWidth: 1.2))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 16).padding(.vertical, 4)
+        }
+    }
+
+    /// ٢ · شريطٌ زجاجيّ: أيقوناتٌ في كبسولة، والمختار تنزلق خلفه حبّةٌ ويظهر اسمه
+    private var glassBarStrip: some View {
+        HStack(spacing: 10) {
+            groupsDoor
+            HStack(spacing: 2) {
+                ForEach(tabs) { t in
+                    let on = selected == t
+                    Button { pick(t) } label: {
+                        HStack(spacing: 5) {
+                            icon(t, on: on, size: 18)
+                            if on { Text(t.title(community).now).font(.plex(.caption, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1).fixedSize()
+                                .transition(.opacity.combined(with: .scale(scale: 0.8))) }
+                        }
+                        .padding(.horizontal, on ? 12 : 9).frame(height: 38)
+                        .frame(maxWidth: on ? nil : .infinity)
+                        .background {
+                            if on { Capsule().fill(Theme.color(t).opacity(0.24)).matchedGeometryEffect(id: "gb", in: ns) }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(4)
+            .modifier(FloatingGlassCapsule())
+        }
+        .padding(.horizontal, 14).padding(.vertical, 4)
+    }
+
+    /// ٣ · خطٌّ سفليّ: أسماءٌ بأيقوناتٍ صغيرة، وخطٌّ ملوّنٌ ينزلق تحت المختار
+    private var underlineStrip: some View {
+        VStack(spacing: 0) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 18) {
+                    groupsDoor
+                    ForEach(tabs) { t in
+                        let on = selected == t
+                        Button { pick(t) } label: {
+                            VStack(spacing: 6) {
+                                HStack(spacing: 5) {
+                                    icon(t, on: on, size: 15)
+                                    Text(t.title(community).now).font(.plex(.subheadline, weight: on ? .bold : .semibold))
+                                        .foregroundStyle(on ? theme.ink : theme.inkSoft)
+                                }
+                                ZStack {
+                                    Capsule().fill(.clear).frame(height: 3)
+                                    if on { Capsule().fill(Theme.color(t)).frame(height: 3).matchedGeometryEffect(id: "ul2", in: ns) }
+                                }
+                            }
+                            .padding(.top, 8)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 18)
+            }
+            Rectangle().fill(theme.border).frame(height: 1)
+        }
+    }
+
+    /// ٤ · شبكة: بطاقاتٌ ثلاثٌ في الصفّ، كلٌّ بأيقونته واسمه ووجوهه — كلّها ظاهرة بلا تمرير
+    private var gridStrip: some View {
+        VStack(spacing: 10) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                ForEach(tabs) { t in
+                    let on = selected == t, faces = store.faces(t, me: me)
+                    Button { pick(t) } label: {
+                        VStack(spacing: 5) {
+                            icon(t, on: on, size: 22)
+                            Text(t.title(community).now).font(.plex(.caption, weight: .bold)).foregroundStyle(on ? theme.ink : theme.inkSoft).lineLimit(1).minimumScaleFactor(0.8)
+                            Group { if faces.isEmpty { Color.clear } else { FacesStack(faces: faces, size: 16) } }.frame(height: 18)
+                        }
+                        .frame(maxWidth: .infinity).padding(.vertical, 10)
+                        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(on ? Theme.color(t).opacity(0.2) : theme.ink.opacity(0.05)))
+                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(on ? Theme.color(t).opacity(0.55) : .clear, lineWidth: 1.2))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            Button { showGroups = true } label: {
+                HStack(spacing: 6) { SiteIcon(name: "groups", size: 15); Text(L("المجموعات", "Groups")).font(.plex(.caption, weight: .bold)) }
+                    .foregroundStyle(theme.tintText).padding(.horizontal, 14).frame(height: 32).glassCapsule()
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 14)
+    }
+
+    /// ٥ · دوائر: أيقوناتٌ في دوائر ملوّنة كقصص التطبيقات، والاسم تحتها، والمختار بحلقته
+    private var orbsStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(alignment: .top, spacing: 14) {
+                ForEach(tabs) { t in
+                    let on = selected == t, n = store.faces(t, me: me).count
+                    Button { pick(t) } label: {
+                        VStack(spacing: 6) {
+                            ZStack(alignment: .topTrailing) {
+                                icon(t, on: on, size: 22)
+                                    .frame(width: 56, height: 56)
+                                    .background(Circle().fill(Theme.color(t).opacity(on ? 0.28 : 0.14)))
+                                    .overlay(Circle().strokeBorder(Theme.color(t).opacity(on ? 0.9 : 0), lineWidth: 2).padding(-4))
+                                if n > 0 { Text(verbatim: "\(n)").font(.plex(size: 10, weight: .bold)).monospacedDigit().foregroundStyle(theme.onAccent)
+                                    .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18).background(Capsule().fill(theme.pill)).offset(x: 4, y: -4) }
+                            }
+                            Text(t.title(community).now).font(.plex(.caption2, weight: .bold)).foregroundStyle(on ? theme.ink : theme.inkSoft)
+                                .lineLimit(1).fixedSize()
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+                VStack(spacing: 6) {
+                    groupsDoor.frame(width: 56, height: 56)
+                    Text(L("المجموعات", "Groups")).font(.plex(.caption2, weight: .bold)).foregroundStyle(theme.inkSoft)
+                }
+            }
+            .padding(.horizontal, 18).padding(.vertical, 8)
+        }
+    }
 
     private func row(spread: Bool) -> some View {
         HStack(alignment: .bottom, spacing: spread ? 12 : 8) {
@@ -380,5 +555,43 @@ struct ContributeFabButton: View {
         .opacity(fab.disabled ? 0.45 : 1)
         .accessibilityLabel(L("ساهم", "Contribute"))
         .accessibilityHint(fab.disabled ? L("لديك مساهمة بالفعل", "You already have a contribution") : "")
+    }
+}
+
+
+/// أشكال الدخول إلى الأقسام — تُجرَّب من تحت الكتب
+enum TabsStyle: String, CaseIterable, Identifiable {
+    case tongues, pills, glassBar, underline, grid, orbs
+    var id: String { rawValue }
+    var title: L10n.Pair {
+        switch self {
+        case .tongues: .init("ألسنة (كالموقع)", "Tongues (site)")
+        case .pills: .init("كبسولات", "Pills")
+        case .glassBar: .init("شريط زجاجي", "Glass bar")
+        case .underline: .init("خط سفلي", "Underline")
+        case .grid: .init("شبكة", "Grid")
+        case .orbs: .init("دوائر", "Orbs")
+        }
+    }
+}
+
+/// اختيار شكل الأقسام (تحت الكتب)
+struct TabsStylePicker: View {
+    @Environment(\.theme) private var theme
+    @AppStorage("tabsStyle") private var raw = TabsStyle.tongues.rawValue
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(L("شكل الأقسام — جرّب", "Sections style — try one")).font(.plex(.caption, weight: .bold)).foregroundStyle(theme.inkSoft)
+                .padding(.horizontal, 20)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(TabsStyle.allCases) { k in
+                        Chip(title: k.title.now, selected: raw == k.rawValue) { withAnimation(.smooth(duration: 0.3)) { raw = k.rawValue } }
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        }
+        .padding(.vertical, 6)
     }
 }
