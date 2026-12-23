@@ -12,19 +12,24 @@ struct HubView: View {
         TabView(selection: $tab) {
             Tab(L("استكشاف", "Explore"), systemImage: "safari", value: HubTab.explore) {
                 ExploreView(showAccount: $showAccount)
+                    .modifier(ContentTint())
             }
             Tab(L("ركني", "My Nook"), systemImage: "bookmark", value: HubTab.nook) {
                 GlobalNookView(showAccount: $showAccount)
+                    .modifier(ContentTint())
             }
             Tab(L("الاختبارات", "Exams"), systemImage: "checkmark.rectangle.portrait", value: HubTab.exams) {
                 AllExamsView(showAccount: $showAccount)
+                    .modifier(ContentTint())
             }
             Tab(L("البستان", "The Garden"), systemImage: "tree", value: HubTab.stats) {
                 StatsView(community: nil, showAccount: $showAccount)
+                    .modifier(ContentTint())
             }
         }
         // نفس توجّه المجتمعات: شريطٌ جانبيّ على الآيباد، وشريطٌ سفليّ على الآيفون
         .tabViewStyle(.sidebarAdaptable)
+        .modifier(NeutralTabs())
         .modifier(ProfileCorner(showAccount: $showAccount))
         .sheet(isPresented: $showAccount) {
             AccountSheet().themed(.hub)

@@ -67,3 +67,16 @@ struct ProfileCorner: ViewModifier {
         }
     }
 }
+
+
+/// الشريط الأساسيّ بهويّةٍ محايدة كالموقع: المختار بحبر الصفحة لا بلون المجتمع
+struct NeutralTabs: ViewModifier {
+    @Environment(\.theme) private var theme
+    func body(content: Content) -> some View { content.tint(theme.ink) }
+}
+
+/// ومحتوى كلّ تبويبٍ يستعيد لون مجتمعه (الشريط وحده محايد)
+struct ContentTint: ViewModifier {
+    @Environment(\.theme) private var theme
+    func body(content: Content) -> some View { content.tint(theme.isDark ? theme.tintText : theme.tint) }
+}

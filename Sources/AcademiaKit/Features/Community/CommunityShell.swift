@@ -14,20 +14,25 @@ struct CommunityShell: View {
         TabView(selection: $tab) {
             Tab(L("المكتبة", "Library"), systemImage: "book", value: Tab_.library) {
                 LibraryView(community: community, showAccount: $showAccount)
+                    .modifier(ContentTint())
             }
             Tab(L("الركن", "Nook"), systemImage: "bookmark", value: Tab_.nook) {
                 NookView(community: community, showAccount: $showAccount)
+                    .modifier(ContentTint())
             }
             Tab(L("البستان", "The Garden"), systemImage: "tree", value: Tab_.stats) {
                 StatsView(community: community, showAccount: $showAccount)
+                    .modifier(ContentTint())
             }
             if community.hasChatsTab {
                 Tab(L("المحادثات", "Chats"), systemImage: "bubble.left", value: Tab_.chats) {
                     ChatsView(community: community, showAccount: $showAccount)
+                        .modifier(ContentTint())
                 }
             }
         }
         .tabViewStyle(.sidebarAdaptable)
+        .modifier(NeutralTabs())
         .modifier(ProfileCorner(showAccount: $showAccount))
         .sheet(isPresented: $showAccount) {
             AccountSheet().themed(.community(community))
