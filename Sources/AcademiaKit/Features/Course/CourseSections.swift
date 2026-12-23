@@ -567,7 +567,7 @@ struct ContributeFabButton: View {
     let fab: ContributeFab
     var body: some View {
         let d = Live.num("fab.size", 46)
-        let skin = FabSkin(rawValue: raw) ?? .liquidGold
+        let skin: FabSkin = .glass      // مقرَّر: الزجاج، ورمزه زجاجٌ أيضًا
         let gold: AnyShapeStyle = theme.isDark ? AnyShapeStyle(theme.pill) : AnyShapeStyle(Theme.sunPlus)
         Button(action: fab.action) {
             glyph(skin, d: d)
