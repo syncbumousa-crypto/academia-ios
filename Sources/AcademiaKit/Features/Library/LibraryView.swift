@@ -85,7 +85,9 @@ struct LibraryView: View {
                     .offset(y: chromeHidden ? -(mastH + 80) : 0)
                     .opacity(chromeHidden ? 0 : 1)
             }
-            .toolbar(chromeHidden ? .hidden : .visible, for: .tabBar)
+            // الشريط السفليّ (حسابي · المكتبة · …) يغيب ما دام قسمٌ مفتوحًا — فالمساهمات تأخذ الشاشة — ويعود بإغلاقه
+            .toolbar(chromeHidden || fab != nil ? .hidden : .visible, for: .tabBar)
+            .animation(.smooth(duration: 0.3), value: fab != nil)
             .onPreferenceChange(ContributeFabKey.self) { fab = $0 }
             .overlay(alignment: .bottomTrailing) {     // جهة النهاية: يسارًا بالعربي، يمينًا بالإنجليزي
                 if let fab {
