@@ -4,6 +4,7 @@ import SwiftUI
 /// وتحته مساهمات القسم المختار. كلّ الأزرار موسّعة من البداية (أيقونة واسم ووجوه)، والمختار بلونه وخطّه.
 struct CourseSections: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.horizontalSizeClass) private var hSize
     @Environment(\.layoutDirection) private var dir
     @Environment(\.theme) private var theme
     let community: Community
@@ -61,27 +62,39 @@ struct CourseSections: View {
 
     // MARK: الشريط
 
+    /// على الآيباد (والشاشات العريضة): الأقسام تأخذ راحتها وتتوزّع على عرض الصفحة كلّه كالموقع على الحاسب؛
+    /// وعلى الآيفون: شريطٌ يُمرَّر أفقيًّا بعرضٍ واحد لكلّ قسم
     private var strip: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(alignment: .bottom, spacing: 8) {
-                Button { showGroups = true } label: {
-                    SiteIcon(name: "groups", size: 19)
-                        .foregroundStyle(theme.tintText)
-                        .frame(width: 40, height: 40)
-                        .glass(Circle())
-                }
-                .buttonStyle(.plain)
-                .padding(.bottom, 24)
-                .accessibilityLabel(L("المجموعات", "Groups"))
-
-                ForEach(tabs) { t in tabButton(t) }
+        Group {
+            if wide {
+                row(spread: true)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) { row(spread: false) }
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 10)
         }
     }
 
-    private func tabButton(_ t: CourseTab) -> some View {
+    private var wide: Bool { hSize == .regular }
+
+    private func row(spread: Bool) -> some View {
+        HStack(alignment: .bottom, spacing: spread ? 12 : 8) {
+            Button { showGroups = true } label: {
+                SiteIcon(name: "groups", size: spread ? 22 : 19)
+                    .foregroundStyle(theme.tintText)
+                    .frame(width: spread ? 52 : 40, height: spread ? 52 : 40)
+                    .glass(Circle())
+            }
+            .buttonStyle(.plain)
+            .padding(.bottom, spread ? 22 : 24)
+            .accessibilityLabel(L("المجموعات", "Groups"))
+
+            ForEach(tabs) { t in tabButton(t, spread: spread) }
+        }
+        .padding(.horizontal, spread ? 24 : 16)
+        .padding(.top, 10)
+    }
+
+    private func tabButton(_ t: CourseTab, spread: Bool = false) -> some View {
         let on = selected == t
         let faces = store.faces(t, me: me)
         let field = t == .maydan
@@ -93,10 +106,10 @@ struct CourseSections: View {
                 if field {
                     MaydanGlyph(active: on)
                 } else {
-                    SiteIcon(name: t.siteIcon, filled: on, size: 22)
+                    SiteIcon(name: t.siteIcon, filled: on, size: spread ? 24 : 22)
                         .foregroundStyle(Theme.color(t))
-                        .frame(height: 24)
-                    Text(t.title(community).now).font(.plex(.caption, weight: on ? .bold : .semibold))
+                        .frame(height: 26)
+                    Text(t.title(community).now).font(.plex(spread ? .footnote : .caption, weight: on ? .bold : .semibold))
                         .foregroundStyle(on ? theme.ink : theme.inkSoft).lineLimit(1).minimumScaleFactor(0.8)
                 }
                 // وجوه المساهمين تحت كلّ قسم (ومكانها محفوظٌ وإن خلت، فتصطفّ الأقسام)
@@ -105,9 +118,10 @@ struct CourseSections: View {
                 }
                 .frame(height: 22)
             }
-            .padding(.horizontal, field ? 8 : 6)
-            .frame(width: field ? nil : Live.num("tabs.width", 92))
-            .frame(height: Live.num("tabs.height", 96))
+            .padding(.horizontal, field ? (spread ? 14 : 8) : 6)
+            .frame(width: field || spread ? nil : Live.num("tabs.width", 92))
+            .frame(maxWidth: spread && !field ? .infinity : nil)
+            .frame(height: Live.num(spread ? "tabs.heightWide" : "tabs.height", spread ? 104 : 96))
             .background {
                 // كلّ قسمٍ لسانٌ مدوَّر الأعلى نازلٌ إلى الخطّ، و«الميدان» أبرزُها لونًا
                 UnevenRoundedRectangle(cornerRadii: .init(topLeading: 16, bottomLeading: 0, bottomTrailing: 0, topTrailing: 16),
