@@ -128,6 +128,15 @@ final class AppModel {
             await study(c).sync()
         }
     }
+
+    /// حقول الكتابة من UIKit تحاذي «طبيعيًّا» بلغة الجهاز لا بلغة التطبيق — فجوالٌ إنجليزيّ يضع «ابحث عن مادة…» يسارًا.
+    /// فيُفرض اتّجاهُ التطبيق على عناصر UIKit كلّها قبل أن تُبنى (الجذر يُعاد بناؤه مع تبدّل اللغة)
+    static func applyTextDirection(_ lang: AppLanguage) {
+        let attr: UISemanticContentAttribute = lang == .ar ? .forceRightToLeft : .forceLeftToRight
+        UIView.appearance().semanticContentAttribute = attr
+        UITextField.appearance().semanticContentAttribute = attr
+        UITextView.appearance().semanticContentAttribute = attr
+    }
 }
 
 enum Appearance: String, Codable, CaseIterable, Identifiable {
@@ -152,12 +161,4 @@ enum Appearance: String, Codable, CaseIterable, Identifiable {
 enum LaunchDestination: Codable, Hashable {
     case hub, community(Community), lastPlace
 
-    /// حقول الكتابة من UIKit تحاذي «طبيعيًّا» بلغة الجهاز لا بلغة التطبيق — فجوالٌ إنجليزيّ يضع «ابحث عن مادة…» يسارًا.
-    /// فيُفرض اتّجاهُ التطبيق على عناصر UIKit كلّها قبل أن تُبنى (الجذر يُعاد بناؤه مع تبدّل اللغة)
-    static func applyTextDirection(_ lang: AppLanguage) {
-        let attr: UISemanticContentAttribute = lang == .ar ? .forceRightToLeft : .forceLeftToRight
-        UIView.appearance().semanticContentAttribute = attr
-        UITextField.appearance().semanticContentAttribute = attr
-        UITextView.appearance().semanticContentAttribute = attr
-    }
 }
