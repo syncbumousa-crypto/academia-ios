@@ -67,6 +67,7 @@ struct ProfileDisc: View {
 /// شريحة اختيار (تصنيفات، أترام، فلاتر) — العدد بجانبها، والصفرية مطفأة
 struct Chip: View {
     @Environment(\.theme) private var theme
+    @Environment(\.usePostFont) private var postFont
     let title: String
     var count: Int? = nil
     var selected: Bool
@@ -75,8 +76,8 @@ struct Chip: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 4) {
-                Text(title).font(.plex(.footnote, weight: selected ? .bold : .semibold))
-                if let count { Text("(\(count))").font(.plex(.caption2)).monospacedDigit().opacity(0.7) }
+                Text(title).font(postFont ? .postText(size: 13, weight: selected ? .bold : .semibold) : .plex(.footnote, weight: selected ? .bold : .semibold))
+                if let count { Text("(\(count))").font(postFont ? .postText(size: 11) : .plex(.caption2)).monospacedDigit().opacity(0.7) }
             }
             .padding(.horizontal, 12)
             .frame(height: 32)
@@ -397,5 +398,15 @@ struct AlignedTextField: UIViewRepresentable {
         init(_ p: AlignedTextField) { parent = p }
         @objc func changed(_ f: UITextField) { parent.text = f.text ?? "" }
         func textFieldShouldReturn(_ f: UITextField) -> Bool { parent.onSubmit(); f.resignFirstResponder(); return true }
+    }
+}
+
+
+/// نصوصٌ بخطّ المساهمات (IBM Plex) داخل ورقةٍ أو قائمة — تقرؤه الشرائح
+private struct UsePostFontKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    var usePostFont: Bool {
+        get { self[UsePostFontKey.self] }
+        set { self[UsePostFontKey.self] = newValue }
     }
 }

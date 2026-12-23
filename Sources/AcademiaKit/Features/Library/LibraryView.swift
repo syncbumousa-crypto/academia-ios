@@ -103,6 +103,7 @@ struct LibraryView: View {
             .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $showFilter) {
                 FilterSheet(store: store, filter: $filter)
+                    .environment(\.usePostFont, true)      // نصوصها بخطّ المساهمات (IBM Plex)
                     .presentationDetents([.medium, .large])
                     .presentationBackground { FilterSheetGround() }
                     .themed(.community(community))
@@ -224,7 +225,6 @@ struct FilterSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    FilterSkinPicker()
                     group(L("عدد الساعات", "Credit hours")) {
                         // كالنسخة الأولى بشرائحها، لكن على خطٍّ واحدٍ يُمرَّر
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -249,11 +249,11 @@ struct FilterSheet: View {
                     }
                     if let level = filter.level, level != .pyp {
                         group(L("التخصص", "Major")) {
-                            TextField(L("ابحث…", "Search…"), text: $majorQuery).fieldAlignment().font(.plex(.subheadline)).fieldAlignment()
+                            TextField(L("ابحث…", "Search…"), text: $majorQuery).fieldAlignment().font(.postText(size: 14)).fieldAlignment()
                                 .padding(.horizontal, 12).frame(height: 38).background(Capsule().fill(theme.ink.opacity(0.06)))
                             let majors = store.majors(for: level).filter { ArabicSearch.matches(majorQuery, in: $0.ar + " " + ($0.en ?? "")) }
                             if majors.isEmpty {
-                                Text(L("لا تخصّص بهذا الاسم", "No major by that name")).font(.plex(.footnote)).foregroundStyle(theme.inkSoft)
+                                Text(L("لا تخصّص بهذا الاسم", "No major by that name")).font(.postText(size: 13)).foregroundStyle(theme.inkSoft)
                             }
                             FlowChips(majors.map { t -> FlowChips.Item in
                                 (t.name, store.facetCount(filter, .major) { $0.major = t.id }, filter.major == t.id,
@@ -292,67 +292,24 @@ struct FilterSheet: View {
 
     private func group<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.plex(.subheadline, weight: .bold)).foregroundStyle(theme.inkSoft)
+            Text(title).font(.postText(size: 14, weight: .bold)).foregroundStyle(theme.inkSoft)
             content()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-/// جلود ورقة التصنيفات — كلّها مبنيّةٌ على النسخة الأولى (زجاجٌ رقيقٌ فوق الصفحة)، تُجرَّب من أعلى الورقة
-enum FilterSkin: String, CaseIterable, Identifiable {
-    case ultraThin, thin, regular, tinted, smoked, frosted
-    var id: String { rawValue }
-    var title: L10n.Pair {
-        switch self {
-        case .ultraThin: .init("الأولى", "Original")
-        case .thin: .init("أكثف", "Thicker")
-        case .regular: .init("كثيف", "Dense")
-        case .tinted: .init("بلون المجتمع", "Tinted")
-        case .smoked: .init("مدخّن", "Smoked")
-        case .frosted: .init("ثلجي", "Frosted")
-        }
-    }
-}
-
+/// أرض ورقة التصنيفات: زجاجٌ مضبَّب بصبغة المجتمع (بتروليّ المسلخ) — يُرى ما خلفه غائمًا
 private struct FilterSheetGround: View {
     @Environment(\.theme) private var theme
-    @AppStorage("filterSkin") private var raw = FilterSkin.ultraThin.rawValue
     var body: some View {
-        let skin = FilterSkin(rawValue: raw) ?? .ultraThin
         ZStack {
-            switch skin {
-            case .ultraThin: Rectangle().fill(.ultraThinMaterial)
-            case .thin: Rectangle().fill(.thinMaterial)
-            case .regular: Rectangle().fill(.regularMaterial)
-            case .tinted:
-                Rectangle().fill(.ultraThinMaterial)
-                theme.mark.opacity(theme.isDark ? 0.10 : 0.08)
-            case .smoked:
-                Rectangle().fill(.ultraThinMaterial)
-                Color.black.opacity(theme.isDark ? 0.28 : 0.10)
-            case .frosted:
-                Rectangle().fill(.ultraThinMaterial)
-                Color.white.opacity(theme.isDark ? 0.06 : 0.35)
-            }
+            Rectangle().fill(.ultraThinMaterial)
+            LinearGradient(colors: [theme.tint.opacity(theme.isDark ? 0.42 : 0.16), theme.tint.opacity(theme.isDark ? 0.30 : 0.10)],
+                           startPoint: .top, endPoint: .bottom)
+            theme.bg.opacity(theme.isDark ? 0.28 : 0.12)
         }
         .ignoresSafeArea()
-    }
-}
-
-/// أزرار تجربة جلد الورقة (أعلاها)
-private struct FilterSkinPicker: View {
-    @AppStorage("filterSkin") private var raw = FilterSkin.ultraThin.rawValue
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(FilterSkin.allCases) { k in
-                    Chip(title: k.title.now, selected: raw == k.rawValue) { withAnimation(.smooth(duration: 0.3)) { raw = k.rawValue } }
-                }
-            }
-            .padding(.horizontal, 20)
-        }
-        .padding(.horizontal, -20)
     }
 }
 
