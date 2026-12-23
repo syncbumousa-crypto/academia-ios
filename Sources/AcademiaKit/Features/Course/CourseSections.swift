@@ -94,6 +94,9 @@ struct CourseSections: View {
 
     private var wide: Bool { hSize == .regular }
 
+    /// الأقسام من «المادة» إلى «المصادر» بهويّةٍ محايدة (حبر الصفحة) كالموقع — و«الميدان» وحده بألوان ساحاته
+    private func tabColor(_ t: CourseTab) -> Color { t == .maydan ? Theme.color(t) : theme.ink }
+
     // MARK: أشكالٌ أخرى للدخول إلى الأقسام (للتجربة)
 
     private func pick(_ t: CourseTab) { withAnimation(Motion.morph) { selected = selected == t ? nil : t } }
@@ -102,7 +105,7 @@ struct CourseSections: View {
             if t == .maydan { Image(systemName: on ? "square.grid.2x2.fill" : "square.grid.2x2").font(.system(size: size * 0.85, weight: .semibold)) }
             else { SiteIcon(name: t.siteIcon, filled: on, size: size) }
         }
-        .foregroundStyle(Theme.color(t))
+        .foregroundStyle(tabColor(t))
     }
     private var groupsDoor: some View {
         Button { showGroups = true } label: {
@@ -125,11 +128,11 @@ struct CourseSections: View {
                             icon(t, on: on, size: 17)
                             Text(t.title(community).now).font(.plex(.footnote, weight: .bold)).foregroundStyle(on ? theme.ink : theme.inkSoft)
                             if n > 0 { Text(verbatim: "\(n)").font(.plex(size: 10, weight: .bold)).monospacedDigit()
-                                .padding(.horizontal, 5).frame(height: 16).background(Capsule().fill(Theme.color(t).opacity(0.25))) }
+                                .padding(.horizontal, 5).frame(height: 16).background(Capsule().fill(tabColor(t).opacity(0.25))) }
                         }
                         .padding(.horizontal, 14).frame(height: 40)
-                        .background(Capsule().fill(on ? Theme.color(t).opacity(0.22) : theme.ink.opacity(0.06)))
-                        .overlay(Capsule().strokeBorder(on ? Theme.color(t).opacity(0.6) : .clear, lineWidth: 1.2))
+                        .background(Capsule().fill(on ? tabColor(t).opacity(0.22) : theme.ink.opacity(0.06)))
+                        .overlay(Capsule().strokeBorder(on ? tabColor(t).opacity(0.6) : .clear, lineWidth: 1.2))
                     }
                     .buttonStyle(.plain)
                 }
@@ -154,7 +157,7 @@ struct CourseSections: View {
                         .padding(.horizontal, on ? 12 : 9).frame(height: 38)
                         .frame(maxWidth: on ? nil : .infinity)
                         .background {
-                            if on { Capsule().fill(Theme.color(t).opacity(0.24)).matchedGeometryEffect(id: "gb", in: ns) }
+                            if on { Capsule().fill(tabColor(t).opacity(0.24)).matchedGeometryEffect(id: "gb", in: ns) }
                         }
                     }
                     .buttonStyle(.plain)
@@ -183,7 +186,7 @@ struct CourseSections: View {
                                 }
                                 ZStack {
                                     Capsule().fill(.clear).frame(height: 3)
-                                    if on { Capsule().fill(Theme.color(t)).frame(height: 3).matchedGeometryEffect(id: "ul2", in: ns) }
+                                    if on { Capsule().fill(tabColor(t)).frame(height: 3).matchedGeometryEffect(id: "ul2", in: ns) }
                                 }
                             }
                             .padding(.top, 8)
@@ -210,8 +213,8 @@ struct CourseSections: View {
                             Group { if faces.isEmpty { Color.clear } else { FacesStack(faces: faces, size: 16) } }.frame(height: 18)
                         }
                         .frame(maxWidth: .infinity).padding(.vertical, 10)
-                        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(on ? Theme.color(t).opacity(0.2) : theme.ink.opacity(0.05)))
-                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(on ? Theme.color(t).opacity(0.55) : .clear, lineWidth: 1.2))
+                        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(on ? tabColor(t).opacity(0.2) : theme.ink.opacity(0.05)))
+                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(on ? tabColor(t).opacity(0.55) : .clear, lineWidth: 1.2))
                     }
                     .buttonStyle(.plain)
                 }
@@ -236,8 +239,8 @@ struct CourseSections: View {
                             ZStack(alignment: .topTrailing) {
                                 icon(t, on: on, size: 22)
                                     .frame(width: 56, height: 56)
-                                    .background(Circle().fill(Theme.color(t).opacity(on ? 0.28 : 0.14)))
-                                    .overlay(Circle().strokeBorder(Theme.color(t).opacity(on ? 0.9 : 0), lineWidth: 2).padding(-4))
+                                    .background(Circle().fill(tabColor(t).opacity(on ? 0.28 : 0.14)))
+                                    .overlay(Circle().strokeBorder(tabColor(t).opacity(on ? 0.9 : 0), lineWidth: 2).padding(-4))
                                 if n > 0 { Text(verbatim: "\(n)").font(.plex(size: 10, weight: .bold)).monospacedDigit().foregroundStyle(theme.onAccent)
                                     .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18).background(Capsule().fill(theme.pill)).offset(x: 4, y: -4) }
                             }
@@ -287,7 +290,7 @@ struct CourseSections: View {
                     MaydanGlyph(active: on)
                 } else {
                     SiteIcon(name: t.siteIcon, filled: on, size: spread ? 24 : 22)
-                        .foregroundStyle(Theme.color(t))
+                        .foregroundStyle(tabColor(t))
                         .frame(height: 26)
                     Text(t.title(community).now).font(.plex(spread ? .footnote : .caption, weight: on ? .bold : .semibold))
                         .foregroundStyle(on ? theme.ink : theme.inkSoft).lineLimit(1).minimumScaleFactor(0.8)
@@ -306,10 +309,10 @@ struct CourseSections: View {
                 // كلّ قسمٍ لسانٌ مدوَّر الأعلى نازلٌ إلى الخطّ، و«الميدان» أبرزُها لونًا
                 UnevenRoundedRectangle(cornerRadii: .init(topLeading: 16, bottomLeading: 0, bottomTrailing: 0, topTrailing: 16),
                                        style: .continuous)
-                    .fill(on ? Theme.color(t).opacity(theme.isDark ? 0.18 : 0.16)
-                             : (field ? Theme.color(t).opacity(theme.isDark ? 0.12 : 0.13) : theme.ink.opacity(0.05)))
+                    .fill(on ? tabColor(t).opacity(theme.isDark ? 0.18 : 0.16)
+                             : (field ? tabColor(t).opacity(theme.isDark ? 0.12 : 0.13) : theme.ink.opacity(0.05)))
                     .overlay(alignment: .bottom) {
-                        if on { Capsule().fill(Theme.color(t)).frame(height: 3).padding(.horizontal, 12).matchedGeometryEffect(id: "ul", in: ns) }
+                        if on { Capsule().fill(tabColor(t)).frame(height: 3).padding(.horizontal, 12).matchedGeometryEffect(id: "ul", in: ns) }
                     }
             }
         }
