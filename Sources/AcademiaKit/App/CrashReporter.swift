@@ -31,7 +31,12 @@ enum CrashReporter {
 
         var parts: [String] = []
         if let c = try? String(contentsOf: crashURL, encoding: .utf8), !c.isEmpty { parts.append(c) }
-        if crashedBefore || !parts.isEmpty {
+        let prevLog = (try? String(contentsOf: prevLogURL, encoding: .utf8)) ?? ""
+        let fatalInLog = prevLog.contains("Fatal error") || prevLog.contains("fatal error")
+        // إيقاف Playgrounds يقتل التطبيق بلا خلفيّة — فلا يُعدّ طيحةً ما لم يكن دليل:
+        // ملفّ إشارة/استثناء، أو «Fatal error» في السجلّ، أو توقّفٌ قبل اكتمال الإقلاع
+        let real = !parts.isEmpty || fatalInLog || (crashedBefore && lastStep != "ready" && lastStep != "—")
+        if real {
             parts.insert("آخر خطوة: \(lastStep)", at: 0)
             if let log = try? String(contentsOf: prevLogURL, encoding: .utf8) {
                 let tail = log.split(separator: "\n", omittingEmptySubsequences: false).suffix(60).joined(separator: "\n")
@@ -112,5 +117,35 @@ struct CrashReportSheet: View {
                 }
             }
         }
+    }
+}
+
+/// شاشة البوّابة: التقرير بملء الشاشة، وزرّ نسخ، و«متابعة» تفتح التطبيق
+struct CrashGate: View {
+    let report: String
+    var proceed: () -> Void
+    @State private var copied = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("التطبيق طاح في المرّة الماضية").font(.title2.bold())
+            Text("انسخ التقرير وأرسله، ثم اضغط «متابعة».").font(.subheadline).foregroundStyle(.secondary)
+            ScrollView {
+                Text(report)
+                    .font(.system(.caption, design: .monospaced))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .environment(\.layoutDirection, .leftToRight)
+                    .padding(10)
+            }
+            .background(RoundedRectangle(cornerRadius: 12).fill(Color.gray.opacity(0.15)))
+            HStack(spacing: 12) {
+                Button(copied ? "نُسخ ✓" : "انسخ التقرير") { UIPasteboard.general.string = report; copied = true }
+                    .buttonStyle(.borderedProminent)
+                Button("متابعة", action: proceed).buttonStyle(.bordered)
+            }
+        }
+        .padding(24)
+        .environment(\.layoutDirection, .rightToLeft)
     }
 }

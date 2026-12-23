@@ -41,8 +41,21 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
     @State private var showCrash = false
     @State private var crashText = ""
+    /// إن طاح التطبيق في المرّة الماضية: يُعرض التقرير **وحده** أولًا — لا يُرسم شيءٌ قد يطيح ثانيةً قبله
+    @State private var gate: String? = CrashReporter.lastReport
 
     var body: some View {
+        if let r = gate {
+            CrashGate(report: r) {
+                CrashReporter.clearReport()
+                gate = nil
+            }
+        } else {
+            content
+        }
+    }
+
+    private var content: some View {
         ZStack {
             switch model.space {
             case .hub:
@@ -57,8 +70,6 @@ struct RootView: View {
             }
         }
         .animation(.smooth(duration: 0.42), value: model.space)
-        .sheet(isPresented: $showCrash) { CrashReportSheet(report: crashText) }
-        .onAppear { if let r = CrashReporter.lastReport { crashText = r; showCrash = true } }
         .sheet(isPresented: Binding(get: { model.session.pendingRecoveryCode != nil }, set: { if !$0 { model.session.pendingRecoveryCode = nil } })) {
             RecoveryCodeSheet(code: model.session.pendingRecoveryCode ?? "")
                 .themed(model.space)

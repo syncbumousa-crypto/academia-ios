@@ -48,6 +48,8 @@ final class AppModel {
         case .community(let c): space = .community(c)
         case .lastPlace: space = LocalPrefs.get("space", as: Space.self) ?? .hub
         }
+        // بعد طيحةٍ: ابدأ من الأساس (المكان المحفوظ قد يكون سببها)
+        if CrashReporter.lastReport != nil { space = .hub }
         Typeface.current = Typeface.forSpace(space)
     }
 
