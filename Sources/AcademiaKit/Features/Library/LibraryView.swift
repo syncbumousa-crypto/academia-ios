@@ -128,8 +128,16 @@ struct LibraryView: View {
                 Capsule().fill(theme.border).frame(width: 1, height: 22)
                     .transition(.opacity)
             }
-            Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .medium)).foregroundStyle(theme.inkSoft)
-            TextField(L("ابحث عن مادة…", "Search courses…"), text: $filter.query)
+            // أيقونة البحث وعدد المواد معًا، بلا عبارةٍ دالّة — والحقل بعدهما يملأ الباقي
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .medium)).foregroundStyle(theme.inkSoft)
+                Text(countText)
+                    .font(.plex(.caption, weight: .bold)).monospacedDigit().foregroundStyle(theme.inkSoft)
+                    .lineLimit(1).fixedSize()
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { searching = true }
+            TextField("", text: $filter.query)
                 .font(.plex(size: 16, weight: .medium))
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.characters)
@@ -137,9 +145,7 @@ struct LibraryView: View {
                 .submitLabel(.search)
                 .fieldAlignment()
                 .frame(maxWidth: .infinity)
-            Text(countText)
-                .font(.plex(.caption, weight: .bold)).monospacedDigit().foregroundStyle(theme.inkSoft)
-                .lineLimit(1).fixedSize()
+                .accessibilityLabel(L("ابحث عن مادة", "Search courses"))
             if searching {
                 Button { filter.query = ""; searching = false } label: {
                     Image(systemName: "xmark.circle.fill").font(.system(size: 17)).foregroundStyle(theme.inkSoft)
