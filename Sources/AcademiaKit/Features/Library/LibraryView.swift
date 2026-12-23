@@ -258,9 +258,17 @@ struct FilterSheet: View {
                         .padding(.horizontal, -20)
                     }
                     if let level = filter.level, level != .pyp {
-                        group(L("التخصص", "Major")) {
-                            TextField(L("ابحث…", "Search…"), text: $majorQuery).fieldAlignment().font(.postText(size: 14)).fieldAlignment()
-                                .padding(.horizontal, 12).frame(height: 38).background(Capsule().fill(theme.ink.opacity(0.06)))
+                        VStack(alignment: .leading, spacing: 10) {
+                            // العنوان ومربّع البحث على سطرٍ واحد
+                            HStack(spacing: 10) {
+                                Text(L("التخصص", "Major")).font(.postText(size: 14, weight: .bold)).foregroundStyle(theme.inkSoft)
+                                    .fixedSize()
+                                HStack(spacing: 6) {
+                                    Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .semibold)).foregroundStyle(theme.inkSoft)
+                                    TextField(L("ابحث…", "Search…"), text: $majorQuery).font(.postText(size: 14)).fieldAlignment()
+                                }
+                                .padding(.horizontal, 12).frame(height: 34).background(Capsule().fill(theme.ink.opacity(0.06)))
+                            }
                             let majors = store.majors(for: level).filter { ArabicSearch.matches(majorQuery, in: $0.ar + " " + ($0.en ?? "")) }
                             if majors.isEmpty {
                                 Text(L("لا تخصّص بهذا الاسم", "No major by that name")).font(.postText(size: 13)).foregroundStyle(theme.inkSoft)
@@ -280,10 +288,18 @@ struct FilterSheet: View {
                             .frame(height: 36)
                             .padding(.horizontal, -20)
                             group(L("نوعية المواد", "Course type")) {
-                                FlowChips(CourseKind.allCases.map { k -> FlowChips.Item in
-                                    (k.label.now, store.facetCount(filter, .kind) { $0.kinds = [k] }, filter.kinds.contains(k),
-                                     { if filter.kinds.contains(k) { filter.kinds.remove(k) } else { filter.kinds.insert(k) } })
-                                })
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 8) {
+                                        ForEach(CourseKind.allCases, id: \.self) { k in
+                                            Chip(title: k.label.now, count: store.facetCount(filter, .kind) { $0.kinds = [k] },
+                                                 selected: filter.kinds.contains(k)) {
+                                                if filter.kinds.contains(k) { filter.kinds.remove(k) } else { filter.kinds.insert(k) }
+                                            }
+                                        }
+                                    }
+                                    .padding(.horizontal, 20)
+                                }
+                                .padding(.horizontal, -20)
                             }
                         }
                     }
