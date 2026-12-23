@@ -4,6 +4,7 @@ import SwiftUI
 /// ثم المتن بحسب القسم. مطويّة افتراضيًّا وتتوسّع.
 struct PostCard: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.horizontalSizeClass) private var hSize
     @Environment(\.theme) private var theme
     let post: Post
     let store: CourseStore
@@ -52,15 +53,18 @@ struct PostCard: View {
                 }
                 meta
                 InfoPeek(data: d, expanded: $expanded)
-                reactRow
+                reactRow(completeness: compact ? d.completeness : nil)
                 if let error { Text(error).font(.plex(.caption)).foregroundStyle(Theme.danger) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 8) {
-                CompletenessDot(value: d.completeness)
-                menu(vertical: true)
+            // الآيباد: عمود الطرف (دائرة الاكتمال والنقاط) كالموقع — والآيفون: النصّ يمتدّ إلى الطرف، وهما في سطريهما
+            if !compact {
+                HStack(spacing: 8) {
+                    CompletenessDot(value: d.completeness)
+                    menu(vertical: true)
+                }
+                .padding(.top, 8)
             }
-            .padding(.top, 8)
         }
         .padding(.vertical, 10)
         .padding(.horizontal, 4)
@@ -87,11 +91,15 @@ struct PostCard: View {
                 }
                 .buttonStyle(.plain)
             }
+            // على الآيفون: النقاط الثلاث أفقيّةً صغيرةً بعد الوقت
+            if compact { menu(vertical: false, small: true) }
         }
     }
 
-    /// إبهاما مفيد/غير مفيد: أيقونةٌ مباشرة بلا مربّع وعددها جنبها
-    private var reactRow: some View {
+    private var compact: Bool { hSize == .compact }
+
+    /// إبهاما مفيد/غير مفيد: أيقونةٌ مباشرة بلا مربّع وعددها جنبها (ودائرة الاكتمال بعدهما على الآيفون)
+    private func reactRow(completeness: Double?) -> some View {
         HStack(spacing: 18) {
             Button {
                 guard model.session.isSignedIn else { showAccount = true; return }
@@ -117,11 +125,12 @@ struct PostCard: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(L("غير مفيد", "Not helpful"))
+            if let completeness { CompletenessDot(value: completeness) }
         }
         .padding(.top, 3)
     }
 
-    private func menu(vertical: Bool) -> some View {
+    private func menu(vertical: Bool, small: Bool = false) -> some View {
         Menu {
             if isMine {
                 Button(role: .destructive) { confirmDelete = true } label: { Label(L("حذف مشاركتي", "Delete my contribution"), systemImage: "trash") }
@@ -130,9 +139,10 @@ struct PostCard: View {
                     .disabled(reported)
             }
         } label: {
-            Image(systemName: vertical ? "ellipsis" : "ellipsis").font(.system(size: 16, weight: .bold))
+            Image(systemName: "ellipsis").font(.system(size: small ? 12 : 16, weight: .bold))
                 .rotationEffect(.degrees(vertical ? 90 : 0))
-                .foregroundStyle(theme.inkSoft).frame(width: 28, height: 32)
+                .foregroundStyle(theme.inkSoft).frame(width: small ? 24 : 28, height: small ? 20 : 32)
+                .contentShape(Rectangle())
         }
         .accessibilityLabel(L("خيارات", "Options"))
     }
