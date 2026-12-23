@@ -274,12 +274,14 @@ struct BookSkeletonReel: View {
                         Capsule().fill(theme.ink.opacity(0.06)).frame(width: w * 0.24, height: 8)
                     }
                     .frame(width: 132)
+                    .environment(\.layoutDirection, dir)
                     .scaleEffect(CGFloat(1.2 - Double(abs(d)) * 0.22))
                     .offset(x: CGFloat(Double(d) * Live.dbl("reel.gap", 160) * sign))
                 }
             }
         }
         .frame(maxWidth: .infinity)
+        .environment(\.layoutDirection, .leftToRight)
         .frame(height: Live.num("reel.height", 296))
         .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.12),
                                      .init(color: .black, location: 0.88), .init(color: .clear, location: 1)],
@@ -320,7 +322,7 @@ extension View {
 // مسرحٌ لا تمرير: موضعٌ كسريّ `c`، وكل كتابٍ على بُعد (i − c)·GAP من المنتصف —
 // ما بعده يسارًا بالعربي ويمينًا بالإنجليزي. المقياس ١٫٢ − ٠٫٢٢·min(|d|، ٢):
 // البطل أكبر بوضوح، والجيران أصغر، والأبعد يستقرّ. لا دوران ولا بهتان.
-// البطل يعتدل (٩° بدل ٢٦°)، ويطفو، وتحته انعكاسٌ باهت؛ وحزمة المعمل تتفتّح في المنتصف وتدفع جيرانها.
+// البطل يعتدل (٩° بدل ٢٦°) ويطفو؛ وحزمة المعمل تتفتّح في المنتصف وتدفع جيرانها.
 
 struct CoverFlowReel: View {
     @Environment(\.theme) private var theme
@@ -343,7 +345,7 @@ struct CoverFlowReel: View {
 
     var body: some View {
         let centerIdx = Int(c.rounded())
-        let lo = max(0, centerIdx - 5), hi = min(courses.count - 1, centerIdx + 5)
+        let lo = max(0, centerIdx - 3), hi = min(courses.count - 1, centerIdx + 3)
         VStack(spacing: 0) {
             GeometryReader { g in
                 ZStack {
@@ -361,6 +363,9 @@ struct CoverFlowReel: View {
                                          .init(color: .black, location: 0.88), .init(color: .clear, location: 1)],
                                  startPoint: .leading, endPoint: .trailing))
             .simultaneousGesture(drag)
+            // المسرح والسحب يساريّا الإحداثيات دائمًا، والاتّجاه يُحسب صراحةً:
+            // بالعربي يبدأ الأوّل في المنتصف وما بعده يسارًا، والمحتوى يتبع الإصبع
+            .environment(\.layoutDirection, .leftToRight)
 
             // العدّاد تحت المنتصف
             if !courses.isEmpty {
@@ -375,7 +380,8 @@ struct CoverFlowReel: View {
             }
         }
         .onAppear { sync() }
-        .onChange(of: courses.map(\.code)) { _, _ in sync() }
+        .onChange(of: courses.count) { _, _ in sync() }
+        .onChange(of: courses.first?.code) { _, _ in sync() }
         .sensoryFeedback(.selection, trigger: centerIdx)
     }
 
@@ -406,16 +412,6 @@ struct CoverFlowReel: View {
                                width: bw * 0.94, tilt: tilt, open: near)
                 } else {
                     BookCover(course: course, imageURL: coverURL(course), width: bw, tilt: tilt)
-                        .background(alignment: .top) {
-                            // انعكاسٌ أرضيّ باهت تحت غلاف البطل وحده
-                            BookCover(course: course, imageURL: coverURL(course), width: bw, tilt: tilt)
-                                .scaleEffect(x: 1, y: -1)
-                                .mask(LinearGradient(stops: [.init(color: .white.opacity(0.28), location: 0), .init(color: .clear, location: 0.3)],
-                                                     startPoint: .top, endPoint: .bottom))
-                                .offset(y: bw / 0.7 + 1)
-                                .opacity(near)
-                                .allowsHitTesting(false)
-                        }
                 }
             }
             VStack(spacing: 1) {
@@ -424,6 +420,7 @@ struct CoverFlowReel: View {
             }
         }
         .frame(width: 132)
+        .environment(\.layoutDirection, dir)
         .modifier(ReelBob(active: isCenter))
         .scaleEffect(CGFloat(1.2 - ad * 0.22))
         .offset(x: CGFloat((d * gap + push(for: i)) * sign))
