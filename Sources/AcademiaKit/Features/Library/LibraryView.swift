@@ -84,7 +84,7 @@ struct LibraryView: View {
             Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .medium)).foregroundStyle(theme.inkSoft)
             TextField(L("ابحث عن مادة…", "Search courses…"), text: $filter.query)
                 .font(.plex(size: 17, weight: .medium))
-                .multilineTextAlignment(.leading)
+                .fieldAlignment()
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.characters)
             Text(countText)
@@ -159,7 +159,7 @@ struct FilterSheet: View {
                     }
                     if let level = filter.level, level != .pyp {
                         group(L("التخصص", "Major")) {
-                            TextField(L("ابحث…", "Search…"), text: $majorQuery).font(.plex(.subheadline))
+                            TextField(L("ابحث…", "Search…"), text: $majorQuery).font(.plex(.subheadline)).fieldAlignment()
                                 .padding(.horizontal, 12).frame(height: 38).background(Capsule().fill(theme.ink.opacity(0.06)))
                             let majors = store.majors(for: level).filter { ArabicSearch.matches(majorQuery, in: $0.ar + " " + ($0.en ?? "")) }
                             if majors.isEmpty {

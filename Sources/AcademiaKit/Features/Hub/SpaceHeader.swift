@@ -37,9 +37,7 @@ struct SpaceHeader: View {
             }
             .accessibilityLabel(L("بدّل المجتمع", "Switch community"))
             Spacer()
-            Button { showAccount = true } label: { ProfileDisc(user: model.session.user) }
-                .buttonStyle(.plain)
-                .accessibilityLabel(model.session.isSignedIn ? L("حسابي والإعدادات", "Account & settings") : L("تسجيل الدخول", "Sign in"))
+            // الحساب صار تبويبًا في الشريط — فلا قرصَ هنا
         }
         .padding(.horizontal, 18)
         .padding(.top, 6)

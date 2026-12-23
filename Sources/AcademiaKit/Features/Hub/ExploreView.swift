@@ -85,6 +85,7 @@ struct ExploreView: View {
             Image(systemName: "magnifyingglass").foregroundStyle(theme.inkSoft)
             TextField(L("ابحث عن مجتمع…", "Search communities…"), text: $query)
                 .font(.plex(.body))
+                .fieldAlignment()
                 .submitLabel(.go)
                 .onSubmit { if let c = openCards.first { model.enter(c) } }
             if !query.isEmpty {

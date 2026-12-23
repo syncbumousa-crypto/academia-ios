@@ -340,3 +340,11 @@ struct AccountTabLabel: View {
         .onChange(of: model.session.isSignedIn) { _, s in avatar.update(s ? model.session.user?.img : nil) }
     }
 }
+
+extension View {
+    /// حقول الكتابة: UIKit يحاذي «طبيعيًّا» بلغة الجهاز، فـ`.leading` يقع يسارًا حتى في واجهةٍ عربيّة.
+    /// والمقابل (`.trailing`) يُترجَم إلى عكس الطبيعيّ — فيقع يمينًا. فبالعربي نطلبه صراحةً
+    func fieldAlignment() -> some View {
+        multilineTextAlignment(L10n.current == .ar ? .trailing : .leading)
+    }
+}
