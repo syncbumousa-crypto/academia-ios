@@ -18,9 +18,6 @@ struct CommunityShell: View {
             Tab(L("الركن", "Nook"), systemImage: "bookmark", value: Tab_.nook) {
                 NookView(community: community, showAccount: $showAccount)
             }
-            Tab(L("الاختبارات", "Exams"), systemImage: "checkmark.rectangle.portrait", value: Tab_.exams) {
-                PastExamsView(community: community, showAccount: $showAccount)
-            }
             if community.hasChatsTab {
                 Tab(L("المحادثات", "Chats"), systemImage: "bubble.left", value: Tab_.chats) {
                     ChatsView(community: community, showAccount: $showAccount)
