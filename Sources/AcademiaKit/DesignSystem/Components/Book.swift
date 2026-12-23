@@ -72,46 +72,51 @@ struct BookCover: View {
     @State private var imgFailed = false
     @State private var breathe = false
 
+    private var kind: BadgeKind? { course.badgeKind }
     /// شبحٌ ما دام غلافه المصوَّر لم يكتمل (كـ`bk--imgwait`)؛ وإن سقط عاد المرسوم
-    private var ghost: Bool {
-        !course.isTraining && (loading || (imageURL != nil && !imgIn && !imgFailed))
-    }
+    private var ghost: Bool { kind == nil && (loading || (imageURL != nil && !imgIn && !imgFailed)) }
     private var ghostColor: Color {
         let c = theme.isDark ? Color(red: 127/255, green: 192/255, blue: 199/255) : Color(red: 44/255, green: 94/255, blue: 101/255)
         return c.opacity(theme.isDark ? (breathe ? 0.06 : 0.2) : (breathe ? 0.08 : 0.22))
     }
 
-    private var h: CGFloat { width / 0.7 }
-    private var t: CGFloat { max(4, width * Live.num("book.thickness", 0.12)) }
-    private var r: CGFloat { max(1.5, width * 0.03) }
+    /// ‎k‎ = مقياس الموقع: كتابه بقامة ‎150‎
+    private var h: CGFloat { kind == nil ? width / 0.7 : width / 0.68 }
+    private var k: CGFloat { h / 150 }
+    private var t: CGFloat { kind == nil ? max(4, width * Live.num("book.thickness", 0.12)) : 5 * k }
+    private var r: CGFloat { kind == nil ? max(1.5, 3 * k) : 11 * k }
 
     var body: some View {
         let rtl = dir == .rightToLeft
         let g = BookGeometry(w: width, h: h, t: t, tilt: tilt, rtl: rtl)
+        let edge = kind.map { BadgeStyle($0, dark: theme.isDark).edge }
         ZStack(alignment: .topLeading) {
             if tilt != 0 {
+                // الغلاف الخلفي
                 UnevenRoundedRectangle(cornerRadii: corners(rtl: !rtl), style: .continuous)
-                    .fill(ghost ? ghostColor : Color(hex: 0x10242b))
+                    .fill(ghost ? ghostColor : (edge ?? Color(hex: 0x10242b)))
+                    .mask { if kind != nil { BadgeHole().fill(style: FillStyle(eoFill: true)) } else { Rectangle() } }
                     .frame(width: width, height: h)
                     .projectionEffect(g.backCover)
-                if ghost {
-                    Rectangle().fill(ghostColor).frame(width: t, height: h - 2).projectionEffect(g.pages)
-                } else {
-                LinearGradient(stops: [
-                    .init(color: Color(hex: 0xe3ddcd), location: 0), .init(color: Color(hex: 0xf6f2e7), location: 0.12),
-                    .init(color: Color(hex: 0xe7e1d1), location: 0.25), .init(color: Color(hex: 0xf6f2e7), location: 0.38),
-                    .init(color: Color(hex: 0xe7e1d1), location: 0.5), .init(color: Color(hex: 0xf6f2e7), location: 0.63),
-                    .init(color: Color(hex: 0xe7e1d1), location: 0.75), .init(color: Color(hex: 0xf4efe3), location: 0.88),
-                    .init(color: Color(hex: 0xe3ddcd), location: 1)], startPoint: .leading, endPoint: .trailing)
-                    .overlay(LinearGradient(colors: [.black.opacity(0.18), .clear], startPoint: rtl ? .trailing : .leading, endPoint: rtl ? .leading : .trailing))
-                    .frame(width: t, height: h - 2)
-                    .projectionEffect(g.pages)
+                // كتلة الصفحات (وللبطاقة حافّةٌ بلون ظهرها)
+                Group {
+                    if ghost { Rectangle().fill(ghostColor) }
+                    else if let edge { Rectangle().fill(edge) }
+                    else { pagesFill(rtl: rtl) }
                 }
+                .frame(width: t, height: kind == nil ? h - 2 : h - 22 * k)
+                .offset(y: kind == nil ? 0 : 10 * k)
+                .projectionEffect(g.pages)
             }
-            face(rtl: rtl)
-                .frame(width: width, height: h)
-                .clipShape(UnevenRoundedRectangle(cornerRadii: corners(rtl: rtl), style: .continuous))
-                .projectionEffect(g.front)
+            ZStack(alignment: .top) {
+                face(rtl: rtl)
+                    .frame(width: width, height: h)
+                    .clipShape(UnevenRoundedRectangle(cornerRadii: corners(rtl: rtl), style: .continuous))
+                    .mask { if kind != nil { BadgeHole().fill(style: FillStyle(eoFill: true)) } else { Rectangle() } }
+                if kind != nil { BadgeClip(k: k).offset(y: -15 * k) }
+            }
+            .frame(width: width, height: h, alignment: .top)
+            .projectionEffect(g.front)
         }
         .frame(width: width, height: h, alignment: .topLeading)
         .environment(\.layoutDirection, .leftToRight)      // الهندسة يساريّةٌ ثابتة
@@ -128,21 +133,33 @@ struct BookCover: View {
         withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) { breathe = true }
     }
 
-    /// زوايا جهة الفتح مدوّرة، وجهة الكعب شبه حادّة
+    /// زوايا جهة الفتح مدوّرة، وجهة الكعب شبه حادّة (والبطاقة مدوّرةٌ كلّها)
     private func corners(rtl: Bool) -> RectangleCornerRadii {
-        rtl ? .init(topLeading: r, bottomLeading: r, bottomTrailing: 1, topTrailing: 1)
-            : .init(topLeading: 1, bottomLeading: 1, bottomTrailing: r, topTrailing: r)
+        if kind != nil { return .init(topLeading: r, bottomLeading: r, bottomTrailing: r, topTrailing: r) }
+        return rtl ? .init(topLeading: r, bottomLeading: r, bottomTrailing: 1, topTrailing: 1)
+                   : .init(topLeading: 1, bottomLeading: 1, bottomTrailing: r, topTrailing: r)
+    }
+
+    private func pagesFill(rtl: Bool) -> some View {
+        LinearGradient(stops: [
+            .init(color: Color(hex: 0xe3ddcd), location: 0), .init(color: Color(hex: 0xf6f2e7), location: 0.12),
+            .init(color: Color(hex: 0xe7e1d1), location: 0.25), .init(color: Color(hex: 0xf6f2e7), location: 0.38),
+            .init(color: Color(hex: 0xe7e1d1), location: 0.5), .init(color: Color(hex: 0xf6f2e7), location: 0.63),
+            .init(color: Color(hex: 0xe7e1d1), location: 0.75), .init(color: Color(hex: 0xf4efe3), location: 0.88),
+            .init(color: Color(hex: 0xe3ddcd), location: 1)], startPoint: .leading, endPoint: .trailing)
     }
 
     @ViewBuilder private func face(rtl: Bool) -> some View {
         ZStack {
-            if course.isTraining { badge } else if !ghost { drawn }
-            if ghost {
+            if let kind { BadgeFace(course: course, kind: kind, k: k, dark: theme.isDark) }
+            else if ghost {
                 // الشبح: لونٌ باهتٌ يخفّ ويقوى، لا كتابةَ عليه، وحلقةٌ صغيرةٌ تدور في وسطه
                 ghostColor
-                GhostRing(size: max(10, width * 0.16), isDark: theme.isDark)
+                GhostRing(size: 16 * k, isDark: theme.isDark)
+            } else {
+                DrawnFace(course: course, k: k)
             }
-            if let imageURL, !course.isTraining {
+            if let imageURL, kind == nil {
                 AsyncImage(url: imageURL) { phase in
                     switch phase {
                     // لا تُرى الصورة وهي تصل: تظهر دفعةً حين تكتمل، بتلاشٍ قصير
@@ -156,47 +173,174 @@ struct BookCover: View {
                 }
                 .frame(width: width, height: h)
             }
-            // ظلّ الكعب ولمعته
-            if !ghost {
-            LinearGradient(stops: [.init(color: .black.opacity(0.32), location: 0), .init(color: .white.opacity(0.10), location: 0.35),
-                                   .init(color: .black.opacity(0.06), location: 0.6), .init(color: .clear, location: 1)],
-                           startPoint: rtl ? .trailing : .leading, endPoint: rtl ? .leading : .trailing)
-                .frame(width: width * 0.1)
-                .frame(maxWidth: .infinity, alignment: rtl ? .trailing : .leading)
-            }
             if let activity, !ghost { BookRibbon(activity: activity, bookWidth: width) }
         }
     }
+}
 
-    /// الكتاب المرسوم: يُرى ريثما تصل الصورة، ويبقى إن لم تصل
-    private var drawn: some View {
+/// الغلاف المرسوم للمواد بلا صورة (كـ`.bk--ph .bkface`): بتروليّ الهويّة لكلّ المواد،
+/// اسم القسم فوق ورقم المادة تحته بخطّ KFUPM Display، وإطارٌ داخليّ رقيق
+private struct DrawnFace: View {
+    let course: Course
+    let k: CGFloat
+    var body: some View {
+        let ar = L10n.current == .ar
         ZStack {
-            LinearGradient(colors: [theme.bookFrom, theme.bookTo], startPoint: .topLeading, endPoint: .bottomTrailing)
-            VStack(spacing: width * 0.03) {
-                Text(course.dept).font(.plex(size: width * 0.12, weight: .semibold)).foregroundStyle(.white.opacity(0.75))
-                Text(course.number).font(.display(size: width * 0.26, weight: .bold)).foregroundStyle(.white)
-                Rectangle().fill(theme.bookBand.opacity(0.9)).frame(height: max(1.5, width * 0.025)).padding(.horizontal, width * 0.2)
-                if L10n.current == .ar, width > 70 {
-                    Text(course.displayName).font(.plex(size: width * 0.095, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
-                        .lineLimit(2).multilineTextAlignment(.center)
-                        .environment(\.layoutDirection, .rightToLeft)
-                }
+            LinearGradient(colors: [Color(hex: 0x3a6f76), Color(hex: 0x22454b)], startPoint: UnitPoint(x: 0.25, y: 0), endPoint: UnitPoint(x: 0.75, y: 1))
+            VStack(spacing: 4 * k) {
+                Text(course.deptLabel)
+                    .font(.custom("KFUPM-Bold", size: (ar ? 14 : 15) * k))
+                    .tracking(ar ? 0 : 0.75 * k)
+                    .lineSpacing(ar ? 2 * k : 0)
+                    .multilineTextAlignment(.center)
+                    .opacity(0.9)
+                    .environment(\.layoutDirection, ar ? .rightToLeft : .leftToRight)
+                Text(course.number)
+                    .font(.custom("KFUPM-Bold", size: 27 * k))
             }
-            .padding(width * 0.08)
+            .foregroundStyle(Color(hex: 0xeef3f3))
+            .padding(8 * k)
+        }
+        .overlay(Rectangle().strokeBorder(.white.opacity(0.06), lineWidth: 1))
+    }
+}
+
+/// ألوان بطاقة الموظّف (كـ`.bk--b-s · c · g`)
+private struct BadgeStyle {
+    var body: [Color], band: Color, edge: Color, num: Color, sub: Color, wm: Color, wmOpacity: Double, ring: Color?
+    init(_ kind: BadgeKind, dark: Bool) {
+        switch kind {
+        case .summer:
+            body = [Color(hex: 0x3a6f76), Color(hex: 0x22454b)]; band = dark ? Color(hex: 0xe1c172) : Color(hex: 0x1c3f45)
+            edge = Color(hex: 0x10242b); num = Color(hex: 0xe1c172); sub = Color(hex: 0xeef3f3); wm = Color(hex: 0xe1c172)
+            wmOpacity = dark ? 0.16 : 0.14; ring = dark ? nil : Color(red: 225/255, green: 193/255, blue: 114/255).opacity(0.65)
+        case .coop:
+            body = [Color(hex: 0x3a6f76), Color(hex: 0x22454b)]; band = dark ? Color(hex: 0xcfd8dc) : Color(hex: 0x1c3f45)
+            edge = Color(hex: 0x10242b); num = Color(hex: 0xcfd8dc); sub = Color(hex: 0xeef3f3); wm = Color(hex: 0xcfd8dc)
+            wmOpacity = dark ? 0.16 : 0.14; ring = dark ? nil : Color(red: 207/255, green: 216/255, blue: 220/255).opacity(0.65)
+        case .grad:
+            body = [Color(hex: 0x2b2b2b), Color(hex: 0x0a0a0a)]; band = Color(hex: 0x0a0a0a)
+            edge = .black; num = Color(hex: 0xe1c172); sub = Color(hex: 0xe1c172); wm = Color(hex: 0xc9a25c)
+            wmOpacity = 0.26; ring = dark ? nil : Color(red: 201/255, green: 162/255, blue: 92/255).opacity(0.7)
         }
     }
+}
 
-    private var badge: some View {
-        ZStack {
-            LinearGradient(colors: [Color(hex: 0x3a6f76), Color(hex: 0x22454b)], startPoint: .topLeading, endPoint: .bottomTrailing)
-            VStack(spacing: width * 0.05) {
-                Capsule().fill(.black.opacity(0.3)).frame(width: width * 0.3, height: width * 0.05)
-                Circle().fill(.white.opacity(0.15)).frame(width: width * 0.36)
-                    .overlay(Image(systemName: "person.fill").font(.system(size: width * 0.16)).foregroundStyle(.white.opacity(0.7)))
-                Text(course.number).font(.display(size: width * 0.2, weight: .bold)).foregroundStyle(Color(hex: 0xe1c172))
-                Text(L("تدريب", "Training")).font(.plex(size: width * 0.1, weight: .semibold)).foregroundStyle(.white.opacity(0.8))
+/// وجه البطاقة: شريطٌ علويّ، وعلامةٌ مائيّة (شمس · كوكب · قبّعة تخرّج)، والقسم والرقم، ولمعةٌ للتخرّج
+private struct BadgeFace: View {
+    let course: Course
+    let kind: BadgeKind
+    let k: CGFloat
+    let dark: Bool
+    var body: some View {
+        let st = BadgeStyle(kind, dark: dark)
+        let ar = L10n.current == .ar
+        GeometryReader { g in
+            let w = g.size.width, h = g.size.height
+            ZStack(alignment: .topLeading) {
+                LinearGradient(colors: st.body, startPoint: UnitPoint(x: 0.25, y: 0), endPoint: UnitPoint(x: 0.75, y: 1))
+                Rectangle().fill(st.band).frame(width: w, height: h * 0.24)
+                BadgeMark(kind: kind)
+                    .fill(st.wm, style: FillStyle(eoFill: false))
+                    .opacity(st.wmOpacity)
+                    .frame(width: w * wmWidth, height: w * wmWidth)
+                    .offset(x: w * wmLeft, y: wmTop(w: w, h: h))
+                if kind == .grad {
+                    LinearGradient(stops: [.init(color: .clear, location: 0.30), .init(color: Color(red: 1, green: 236/255, blue: 170/255).opacity(0.16), location: 0.46),
+                                           .init(color: .white.opacity(0.06), location: 0.49), .init(color: .clear, location: 0.64)],
+                                   startPoint: UnitPoint(x: 0, y: 0.2), endPoint: UnitPoint(x: 1, y: 0.8))
+                        .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.38), .init(color: .clear, location: 0.62)],
+                                             startPoint: .bottom, endPoint: .top))
+                }
+                VStack(spacing: 4 * k) {
+                    Text(course.deptLabel)
+                        .font(.custom("KFUPM-Bold", size: (ar ? 14 : 15) * k))
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(st.sub)
+                        .environment(\.layoutDirection, ar ? .rightToLeft : .leftToRight)
+                    Text(course.number).font(.custom("KFUPM-Bold", size: 27 * k)).foregroundStyle(st.num)
+                }
+                .padding(.horizontal, 8 * k)
+                .frame(width: w)
+                .padding(.top, h * 0.29 + 8 * k)
+                if let ring = st.ring {
+                    RoundedRectangle(cornerRadius: 11 * k, style: .continuous).strokeBorder(ring, lineWidth: 1.5)
+                }
             }
         }
+    }
+    private var wmWidth: CGFloat { kind == .summer ? 0.86 : (kind == .coop ? 1.0 : 0.92) }
+    private var wmLeft: CGFloat { kind == .summer ? -0.43 : (kind == .coop ? -0.64 : -0.46) }
+    private func wmTop(w: CGFloat, h: CGFloat) -> CGFloat {
+        switch kind {
+        case .summer: return h * 0.33
+        case .coop: return h * 0.28
+        case .grad: return h * (1 - 0.06) - w * 0.92 * 0.6   // ‎bottom: 6%‎ (الرسم يشغل أعلى ‎60%‎ من مربّعه تقريبًا)
+        }
+    }
+}
+
+/// علامات البطاقة المائيّة بإحداثيّات ‎100×100‎ كالموقع
+private struct BadgeMark: Shape {
+    let kind: BadgeKind
+    func path(in rect: CGRect) -> Path {
+        let s = rect.width / 100
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * s, y: rect.minY + y * s) }
+        var path = Path()
+        switch kind {
+        case .summer:
+            path.addEllipse(in: CGRect(origin: p(31, 31), size: CGSize(width: 38 * s, height: 38 * s)))
+            for i in 0..<8 {
+                let a = Double(i) * .pi / 4
+                var ray = Path()
+                ray.move(to: p(50 + cos(a) * 32, 50 + sin(a) * 32)); ray.addLine(to: p(50 + cos(a) * 40, 50 + sin(a) * 40))
+                path.addPath(ray.strokedPath(StrokeStyle(lineWidth: 12 * s, lineCap: .round)))
+            }
+        case .coop:
+            path.addEllipse(in: CGRect(origin: p(23, 23), size: CGSize(width: 54 * s, height: 54 * s)))
+            var ring = Path()
+            ring.addEllipse(in: CGRect(origin: p(4, 37), size: CGSize(width: 92 * s, height: 26 * s)))
+            let rot = CGAffineTransform(translationX: -p(50, 50).x, y: -p(50, 50).y)
+                .concatenating(CGAffineTransform(rotationAngle: -22 * .pi / 180))
+                .concatenating(CGAffineTransform(translationX: p(50, 50).x, y: p(50, 50).y))
+            path.addPath(ring.strokedPath(StrokeStyle(lineWidth: 7 * s, lineCap: .round)).applying(rot))
+        case .grad:
+            path.move(to: p(50, 24)); path.addLine(to: p(92, 42)); path.addLine(to: p(50, 60)); path.addLine(to: p(8, 42)); path.closeSubpath()
+            var tassel = Path()
+            tassel.move(to: p(50, 42)); tassel.addLine(to: p(82, 50)); tassel.addLine(to: p(82, 68))
+            path.addPath(tassel.strokedPath(StrokeStyle(lineWidth: 4 * s, lineCap: .round)))
+            path.addEllipse(in: CGRect(origin: p(77, 67), size: CGSize(width: 10 * s, height: 10 * s)))
+        }
+        return path
+    }
+}
+
+/// ثقب المشبك في أعلى البطاقة: يُرى ما خلفها من خلاله (‎27…41 × 6.7…11.4‎ من ‎68×100‎)
+private struct BadgeHole: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path(rect)
+        let sx = rect.width / 68, sy = rect.height / 100
+        p.addRoundedRect(in: CGRect(x: 24.65 * sx, y: 6.7 * sy, width: 18.7 * sx, height: 4.7 * sy),
+                         cornerSize: CGSize(width: 2.35 * sy, height: 2.35 * sy))
+        return p
+    }
+}
+
+/// المشبك المعدنيّ فوق البطاقة
+private struct BadgeClip: View {
+    let k: CGFloat
+    var body: some View {
+        ZStack(alignment: .top) {
+            UnevenRoundedRectangle(cornerRadii: .init(topLeading: 8 * k, bottomLeading: 0, bottomTrailing: 0, topTrailing: 8 * k))
+                .stroke(Color(hex: 0xb4b2a9), lineWidth: 3.5 * k)
+                .frame(width: 16 * k - 3.5 * k, height: 26 * k)
+                .mask(Rectangle().frame(width: 20 * k, height: 26 * k).offset(y: -1.75 * k))
+            RoundedRectangle(cornerRadius: 3 * k).fill(Color(hex: 0x888780))
+                .frame(width: 34 * k, height: 9 * k)
+                .offset(y: -9 * k)
+        }
+        .frame(width: 34 * k, height: 26 * k, alignment: .top)
+        .allowsHitTesting(false)
     }
 }
 

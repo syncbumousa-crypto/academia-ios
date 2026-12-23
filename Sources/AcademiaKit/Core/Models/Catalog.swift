@@ -55,6 +55,8 @@ enum CourseKind: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+enum BadgeKind: Equatable { case summer, coop, grad }
+
 struct Course: Codable, Hashable, Identifiable, Sendable {
     var code: String          // "ACCT 300"
     var ar: String            // «محاسبة 300»
@@ -96,8 +98,34 @@ struct Course: Codable, Hashable, Identifiable, Sendable {
     var number: String { code.split(separator: " ").last.map(String.init) ?? code }
     var dept: String { code.split(separator: " ").first.map(String.init) ?? code }
 
-    /// مقرّرات التدريب ومشاريع التخرّج تُرسم بطاقةَ موظّف لا كتابًا
-    var isTraining: Bool { ["399", "398"].contains(number) }
+    /// مقرّرات التدريب ومشاريع التخرّج تُرسم بطاقةَ موظّف لا كتابًا (كـ`badgeKind` في الموقع):
+    /// الكتالوج يقول نوعها إن عرفه (`kinds`)، وإلا أرقام جامعة الملك فهد: ‎399‎ صيفيّ · ‎398‎ تعاونيّ · قائمة مشاريع التخرّج
+    var badgeKind: BadgeKind? {
+        let v = kinds.values
+        if v.contains("project") { return .grad }
+        if v.contains("training") { return .summer }
+        if !kinds.isEmpty { return nil }
+        if number == "399" { return .summer }
+        if number == "398" { return .coop }
+        return Course.gradProjects.contains(code) ? .grad : nil
+    }
+    var isTraining: Bool { badgeKind != nil }
+
+    /// اسم القسم على الغلاف المرسوم: «محاسبة» بالعربي (كـ`bookFace`)، والرمز بالإنجليزي
+    var deptLabel: String {
+        guard L10n.current == .ar else { return dept }
+        if let a = Course.deptAr[dept] { return a }
+        let first = ar.split(separator: " ").first.map(String.init) ?? ""
+        if !first.isEmpty, first.unicodeScalars.allSatisfy({ (0x0600...0x06FF).contains($0.value) }) { return first }
+        return dept
+    }
+
+    static let deptAr: [String: String] = [
+        "ENGL": "انجليزي", "IAS": "اسلامي", "PE": "لياقة", "MATH": "رياضيات", "STAT": "احصاء", "ICS": "حاسب", "GS": "عام",
+        "ISE": "صناعية", "COE": "هندسة حاسب", "ACCT": "محاسبة", "ECON": "اقتصاد", "BUS": "أعمال", "FIN": "مالية", "MKT": "تسويق",
+        "MGT": "إدارة", "OM": "عمليات", "MIS": "نظم", "CGS": "مهارات", "SWE": "برمجيات", "HRM": "موارد", "ENTR": "ريادة",
+    ]
+    static let gradProjects: Set<String> = Set("ACCT 477|ACCT 478|ACF 411|ACF 412|AE 411|AE 412|ARE 411|ARE 412|AS 411|AS 412|BAI 411|BAI 412|BIOE 411|BIOE 412|CE 410|CE 412|CHE 411|CHE 412|CIE 411|CIE 413|COE 411|COE 412|DATA 411|DATA 412|DSMM 411|DSMM 412|EE 411|EE 412|ENTR 411|ENTR 412|ESE 411|ESE 412|FFE 411|FFE 412|FIN 477|FIN 478|GEOL 411|GEOL 412|GEOP 411|GEOP 412|ICS 413|ICS 414|ISE 411|ISE 412|MATH 413|MATH 414|ME 411|ME 412|MINE 411|MINE 412|MIS 477|MIS 478|MSE 411|MSE 412|OSC 411|OSC 412|PETE 411|PETE 412|PHYS 411|PHYS 412|SWE 413|SWE 414|".split(separator: "|").map(String.init))
 
     func kind(for tag: String) -> CourseKind? { kinds[tag].flatMap(CourseKind.init(rawValue:)) }
 }
