@@ -21,6 +21,7 @@ struct LibraryView: View {
     @State private var lastToggle = Date.distantPast
     @FocusState private var searching: Bool
     @State private var fab: ContributeFab?
+    @AppStorage("activeSkin") private var activeSkinRaw = ActiveSkin.tint.rawValue
 
     var body: some View {
         let store = model.catalog(community)
@@ -47,6 +48,8 @@ struct LibraryView: View {
                                           centered: $centered, labPicks: $labPicks,
                                           coversPending: store.loading && store.covers.isEmpty)
                             .choreo(.shelf, 2)
+
+                            if !Live.hidden("library.activeLab") { ActiveSkinPicker().choreo(.chips, 3) }
 
                             if let code = centered ?? list.first?.code, let course = store.course(code) {
                                 CourseSections(community: community, course: course, inline: true, showAccount: $showAccount,
@@ -186,26 +189,131 @@ struct LibraryView: View {
         .animation(.spring(response: 0.42, dampingFraction: 0.82), value: searching)
     }
 
-    private func activeFilters(_ store: CatalogStore) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(Array(filter.hours).sorted(), id: \.self) { h in pill("\(h) " + L("ساعات", "hours")) { filter.hours.remove(h) } }
-                if let l = filter.level { pill(l.label.now) { filter.level = nil; filter.major = nil } }
-                if let m = filter.major { pill(store.tag(m)?.name ?? m) { filter.major = nil } }
-                ForEach(Array(filter.kinds), id: \.self) { k in pill(k.label.now) { filter.kinds.remove(k) } }
-                if let a = filter.activity { pill(a.label.now) { filter.activity = nil } }
+    /// الفلاتر المختارة تحت كبسولة البحث — بأحد أشكالٍ تُجرَّب من تحت الكتب
+    private func activeItems(_ store: CatalogStore) -> [(label: String, kind: String, remove: () -> Void)] {
+        var out: [(label: String, kind: String, remove: () -> Void)] = []
+        for h in filter.hours.sorted() { out.append(("\(h) " + L("ساعات", "hours"), L("الساعات", "Hours"), { filter.hours.remove(h) })) }
+        if let l = filter.level { out.append((l.label.now, L("البرنامج", "Programme"), { filter.level = nil; filter.major = nil })) }
+        if let m = filter.major { out.append((store.tag(m)?.name ?? m, L("التخصص", "Major"), { filter.major = nil })) }
+        for k in filter.kinds { out.append((k.label.now, L("النوعية", "Type"), { filter.kinds.remove(k) })) }
+        if let a = filter.activity { out.append((a.label.now, L("النشاط", "Activity"), { filter.activity = nil })) }
+        return out
+    }
+
+    private func clearAll() { let q = filter.query; withAnimation(Motion.micro) { filter = CourseFilter(); filter.query = q } }
+
+    @ViewBuilder private func activeFilters(_ store: CatalogStore) -> some View {
+        let items = activeItems(store)
+        let skin = ActiveSkin(rawValue: activeSkinRaw) ?? .tint
+        switch skin {
+        case .tint, .glass, .outline:
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(Array(items.enumerated()), id: \.offset) { _, it in pill(it.label, skin: skin, remove: it.remove) }
+                }
+                .padding(.horizontal, 18).padding(.vertical, 4)
             }
-            .padding(.horizontal, 18)
+        case .labeled:
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(Array(items.enumerated()), id: \.offset) { _, it in
+                        Button { withAnimation(Motion.micro) { it.remove() } } label: {
+                            HStack(spacing: 5) {
+                                Text(it.kind).font(.postText(size: 11, weight: .semibold)).opacity(0.7)
+                                Text(it.label).font(.postText(size: 12, weight: .bold))
+                                Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).opacity(0.7)
+                            }
+                            .foregroundStyle(Color(hex: 0x14233f))
+                            .padding(.horizontal, 10).frame(height: 28)
+                            .background(Capsule().fill(Color(hex: 0xe1c172)))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 18)
+            }
+        case .inline:
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(Array(items.enumerated()), id: \.offset) { k, it in
+                        if k > 0 { Text(verbatim: "·").foregroundStyle(theme.inkSoft) }
+                        Button { withAnimation(Motion.micro) { it.remove() } } label: {
+                            HStack(spacing: 3) {
+                                Text(it.label).font(.postText(size: 13, weight: .bold)).foregroundStyle(theme.ink)
+                                Image(systemName: "xmark.circle.fill").font(.system(size: 11)).foregroundStyle(theme.inkSoft)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Button(L("مسح الكل", "Clear all"), action: clearAll)
+                        .font(.postText(size: 12, weight: .bold)).foregroundStyle(theme.isDark ? theme.accentA : theme.gold)
+                        .padding(.leading, 6)
+                }
+                .padding(.horizontal, 22)
+            }
+        case .grouped:
+            HStack(spacing: 0) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 0) {
+                        ForEach(Array(items.enumerated()), id: \.offset) { k, it in
+                            if k > 0 { Capsule().fill(theme.border).frame(width: 1, height: 16) }
+                            Button { withAnimation(Motion.micro) { it.remove() } } label: {
+                                HStack(spacing: 4) {
+                                    Text(it.label).font(.postText(size: 12, weight: .bold))
+                                    Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).opacity(0.6)
+                                }
+                                .foregroundStyle(theme.ink).padding(.horizontal, 10).frame(height: 32)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                Button(action: clearAll) {
+                    Image(systemName: "xmark.circle.fill").font(.system(size: 16)).foregroundStyle(theme.inkSoft).frame(width: 34, height: 32)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 6)
+            .modifier(FloatingGlassCapsule())
+            .padding(.horizontal, 22)
+        case .summary:
+            HStack(spacing: 8) {
+                Button { showFilter = true } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "line.3.horizontal.decrease").font(.system(size: 11, weight: .bold))
+                        Text(L("\(items.count) فلاتر مفعّلة", "\(items.count) filters on")).font(.postText(size: 12, weight: .bold))
+                    }
+                    .foregroundStyle(theme.onAccent)
+                    .padding(.horizontal, 12).frame(height: 28)
+                    .background(Capsule().fill(theme.pill))
+                }
+                .buttonStyle(.plain)
+                Text(items.map(\.label).joined(separator: " · ")).font(.postText(size: 12)).foregroundStyle(theme.inkSoft).lineLimit(1)
+                Spacer(minLength: 0)
+                Button(L("مسح", "Clear"), action: clearAll).font(.postText(size: 12, weight: .bold)).foregroundStyle(theme.inkSoft)
+            }
+            .padding(.horizontal, 22)
         }
     }
 
-    private func pill(_ t: String, remove: @escaping () -> Void) -> some View {
-        Button(action: remove) {
+    private func pill(_ t: String, skin: ActiveSkin, remove: @escaping () -> Void) -> some View {
+        Button { withAnimation(Motion.micro) { remove() } } label: {
             HStack(spacing: 4) { Text(t); Image(systemName: "xmark").font(.system(size: 9, weight: .bold)) }
-                .font(.plex(.caption, weight: .bold))
+                .font(.postText(size: 12, weight: .bold))
                 .padding(.horizontal, 10).frame(height: 28)
-                .background(Capsule().fill(theme.tint.opacity(0.18)))
-                .foregroundStyle(theme.ink)
+                .foregroundStyle(skin == .outline ? (theme.isDark ? Color(hex: 0xe1c172) : theme.gold) : theme.ink)
+                .background {
+                    switch skin {
+                    case .glass: Capsule().fill(.ultraThinMaterial).overlay(Capsule().fill(theme.surface.opacity(0.4)))
+                    case .outline: Capsule().fill(.clear)
+                    default: Capsule().fill(theme.tint.opacity(0.18))
+                    }
+                }
+                .overlay {
+                    if skin == .outline { Capsule().strokeBorder(theme.isDark ? Color(hex: 0xe1c172) : theme.gold, lineWidth: 1.2) }
+                    if skin == .glass { Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 1) }
+                }
+                .shadow(color: skin == .glass ? .black.opacity(0.25) : .clear, radius: 6, y: 3)
         }
         .buttonStyle(.plain)
     }
@@ -499,5 +607,43 @@ struct FloatingGlassCapsule: ViewModifier {
             .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(theme.isDark ? 0.16 : 0.6), .white.opacity(0.02)],
                                                        startPoint: .top, endPoint: .bottom), lineWidth: 1))
             .shadow(color: .black.opacity(theme.isDark ? 0.5 : 0.16), radius: 18, y: 8)
+    }
+}
+
+
+/// أشكال الفلاتر المختارة تحت كبسولة البحث — تُجرَّب من تحت الكتب
+enum ActiveSkin: String, CaseIterable, Identifiable {
+    case tint, glass, outline, labeled, inline, grouped, summary
+    var id: String { rawValue }
+    var title: L10n.Pair {
+        switch self {
+        case .tint: .init("كبسولات ملوّنة", "Tinted pills")
+        case .glass: .init("كبسولات زجاج", "Glass pills")
+        case .outline: .init("إطار ذهبي", "Gold outline")
+        case .labeled: .init("بعناوينها", "Labeled")
+        case .inline: .init("نصّ متّصل", "Inline text")
+        case .grouped: .init("كبسولة واحدة", "One capsule")
+        case .summary: .init("ملخّص", "Summary")
+        }
+    }
+}
+
+struct ActiveSkinPicker: View {
+    @Environment(\.theme) private var theme
+    @AppStorage("activeSkin") private var raw = ActiveSkin.tint.rawValue
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(L("شكل الفلاتر المختارة تحت البحث — جرّب (اختر فلاتر أوّلًا)", "Active filters style — try one (pick filters first)"))
+                .font(.plex(.caption, weight: .bold)).foregroundStyle(theme.inkSoft).padding(.horizontal, 20)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(ActiveSkin.allCases) { k in
+                        Chip(title: k.title.now, selected: raw == k.rawValue) { withAnimation(.smooth(duration: 0.3)) { raw = k.rawValue } }
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        }
+        .padding(.vertical, 6)
     }
 }
