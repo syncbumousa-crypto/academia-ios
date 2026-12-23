@@ -292,3 +292,51 @@ extension PackArea {
         }
     }
 }
+
+/// صورة الحساب لأيقونة تبويب «حسابي»: الشريط لا يرسم صورًا بعيدة، فتُنزَّل مرّةً وتُقصّ دائرةً بقدّ الأيقونة
+@MainActor
+@Observable
+final class AccountAvatar {
+    static let shared = AccountAvatar()
+    private(set) var image: UIImage?
+    private var loadedFor: String?
+
+    func update(_ img: String?) {
+        guard img != loadedFor else { return }
+        loadedFor = img
+        guard let img, !img.hasPrefix("data:"), let url = APIClient.assetURL(img) else { image = nil; return }
+        Task {
+            guard let (data, _) = try? await URLSession.shared.data(from: url), let raw = UIImage(data: data) else { return }
+            guard loadedFor == img else { return }
+            let side: CGFloat = 28
+            let r = UIGraphicsImageRenderer(size: CGSize(width: side, height: side))
+            let round = r.image { _ in
+                UIBezierPath(ovalIn: CGRect(x: 0, y: 0, width: side, height: side)).addClip()
+                let s = max(side / raw.size.width, side / raw.size.height)
+                let w = raw.size.width * s, h = raw.size.height * s
+                raw.draw(in: CGRect(x: (side - w) / 2, y: (side - h) / 2, width: w, height: h))
+            }
+            image = round.withRenderingMode(.alwaysOriginal)
+        }
+    }
+}
+
+/// أيقونة تبويب «حسابي»: صورة صاحب الحساب إن كان له حسابٌ وصورة، وإلا الأيقونة المجرّدة
+struct AccountTabLabel: View {
+    @Environment(AppModel.self) private var model
+    var body: some View {
+        let avatar = AccountAvatar.shared
+        Label {
+            Text(L("حسابي", "Account"))
+        } icon: {
+            if model.session.isSignedIn, let img = avatar.image {
+                Image(uiImage: img).renderingMode(.original)
+            } else {
+                Image(systemName: "person.crop.circle")
+            }
+        }
+        .onAppear { avatar.update(model.session.isSignedIn ? model.session.user?.img : nil) }
+        .onChange(of: model.session.user?.img) { _, v in avatar.update(model.session.isSignedIn ? v : nil) }
+        .onChange(of: model.session.isSignedIn) { _, s in avatar.update(s ? model.session.user?.img : nil) }
+    }
+}

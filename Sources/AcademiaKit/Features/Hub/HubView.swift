@@ -11,9 +11,11 @@ struct HubView: View {
     var body: some View {
         TabView(selection: $tab) {
             // الحساب تبويبٌ مع أخواته، أيقونةً مجرّدةً بلا إطار — أوّلها فيقع يمينًا بالعربي
-            Tab(L("حسابي", "Account"), systemImage: "person.crop.circle", value: HubTab.account) {
+            Tab(value: HubTab.account) {
                 AccountSheet()
                     .modifier(ContentTint())
+            } label: {
+                AccountTabLabel()
             }
             Tab(L("استكشاف", "Explore"), systemImage: "safari", value: HubTab.explore) {
                 ExploreView(showAccount: $showAccount)

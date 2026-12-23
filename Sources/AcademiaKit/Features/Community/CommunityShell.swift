@@ -13,9 +13,11 @@ struct CommunityShell: View {
     var body: some View {
         TabView(selection: $tab) {
             // الحساب تبويبٌ مع أخواته، أيقونةً مجرّدةً بلا إطار — أوّلها فيقع يمينًا بالعربي
-            Tab(L("حسابي", "Account"), systemImage: "person.crop.circle", value: Tab_.account) {
+            Tab(value: Tab_.account) {
                 AccountSheet()
                     .modifier(ContentTint())
+            } label: {
+                AccountTabLabel()
             }
             Tab(L("المكتبة", "Library"), systemImage: "book", value: Tab_.library) {
                 LibraryView(community: community, showAccount: $showAccount)
