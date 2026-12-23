@@ -32,15 +32,7 @@ struct PostCard: View {
     private var infoRow: some View {
         let d = InfoData(post.data)
         return HStack(alignment: .top, spacing: 10) {
-            ZStack(alignment: .bottomTrailing) {
-                AvatarView(name: post.u?.name, img: post.u?.img, size: 40)
-                if post.isImported {
-                    Image(systemName: "arrow.down.left").font(.system(size: 7, weight: .black)).foregroundStyle(.white)
-                        .frame(width: 15, height: 15).background(Circle().fill(Color(hex: 0x2c5e65)))
-                        .overlay(Circle().strokeBorder(theme.bg, lineWidth: 1.5))
-                        .offset(x: 3, y: 2)
-                }
-            }
+            PostAvatar(post: post, size: 40)
             VStack(alignment: .leading, spacing: 6) {
                 if post.isPinned {
                     HStack(spacing: 3) {
@@ -747,5 +739,75 @@ struct DoctorFiltersSheet: View {
             HStack(spacing: 8) { content() }.padding(.horizontal, 20)
         }
         .padding(.horizontal, -20)
+    }
+}
+
+
+/// صورة الكاتب كالموقع: صورته تملأ الدائرة، ومن لا صورة له شخصٌ مسطّحٌ يقف على قاع الدائرة مقصوصًا من تحت (‎FLAT_AVATAR‎)؛
+/// والمنقولة تلبس علامة مصدرها (STKFUPM · تيليقرام) على زاوية الدائرة السفلى من جهة النهاية (‎.imp-mark‎)
+struct PostAvatar: View {
+    @Environment(\.theme) private var theme
+    let post: Post
+    var size: CGFloat = 40
+
+    private var source: String? {
+        if let s = post.data?["imp"]?["src"]?.string { return s }
+        return (post.uid ?? "").hasPrefix("stk-") ? "stkfupm" : nil
+    }
+
+    var body: some View {
+        ZStack {
+            Circle().fill(theme.ink.opacity(theme.isDark ? 0.10 : 0.08))
+            if let img = post.u?.img, !img.hasPrefix("data:"), let url = APIClient.assetURL(img) {
+                RemoteImage(url: url) { flat }
+            } else {
+                flat
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+        .overlay(alignment: .bottomTrailing) {
+            if let source { ImportMark(source: source, size: size * 0.36).offset(x: 2, y: 2) }
+        }
+    }
+
+    /// الشخص المسطّح: رأسٌ وكتفان، يقف على القاع فيُقصّ من تحت
+    private var flat: some View {
+        Image(systemName: "person.fill")
+            .resizable().scaledToFit()
+            .foregroundStyle(theme.inkSoft.opacity(0.75))
+            .frame(width: size * 0.78, height: size * 0.78)
+            .offset(y: size * 0.16)
+            .frame(width: size, height: size)
+    }
+}
+
+/// علامة المصدر: مربّعٌ مدوّرٌ بلونه يُقصّ منه شعاره (STKFUPM)، أو ممتلئٌ بشعارٍ أبيض (تيليقرام)
+struct ImportMark: View {
+    @Environment(\.theme) private var theme
+    let source: String
+    let size: CGFloat
+    var body: some View {
+        let solid = source == "telegram"
+        let color = solid ? Color(hex: 0x2aabee) : Color(hex: 0x2b8f97)
+        let card = theme.isDark ? Color(hex: 0x131b20) : theme.surface
+        let logo = Image(source == "telegram" ? "imp-telegram" : "imp-stkfupm", bundle: .app).renderingMode(.template)
+            .resizable().scaledToFit().frame(width: size * (solid ? 1 : 0.7), height: size * (solid ? 1 : 0.7))
+        ZStack {
+            RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).fill(card)
+            if solid {
+                RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).fill(color)
+                logo.foregroundStyle(.white).padding(size * 0.12)
+            } else {
+                ZStack {
+                    RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).fill(color)
+                    logo.foregroundStyle(.black).blendMode(.destinationOut)
+                }
+                .compositingGroup()
+            }
+        }
+        .frame(width: size, height: size)
+        .background(RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).fill(card).padding(-1.5))
+        .accessibilityLabel(source == "telegram" ? L("منقولة من قروب تيليقرام", "Imported from a Telegram group") : L("منقولة من مجتمع STKFUPM", "Imported from the STKFUPM community"))
     }
 }
