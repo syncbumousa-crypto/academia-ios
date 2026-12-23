@@ -4,6 +4,7 @@ import SwiftUI
 /// وتحته مساهمات القسم المختار. كلّ الأزرار موسّعة من البداية (أيقونة واسم ووجوه)، والمختار بلونه وخطّه.
 struct CourseSections: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.layoutDirection) private var dir
     @Environment(\.theme) private var theme
     let community: Community
     let course: Course
@@ -70,13 +71,13 @@ struct CourseSections: View {
                         .glass(Circle())
                 }
                 .buttonStyle(.plain)
-                .padding(.bottom, 12)
+                .padding(.bottom, 24)
                 .accessibilityLabel(L("المجموعات", "Groups"))
 
-                ForEach(tabs) { t in tabButton(t).padding(.bottom, t == .maydan ? 0 : 8) }
+                ForEach(tabs) { t in tabButton(t) }
             }
             .padding(.horizontal, 16)
-            .padding(.top, 4)
+            .padding(.top, 10)
         }
     }
 
@@ -96,25 +97,37 @@ struct CourseSections: View {
                 }
                 Text(t.title(community).now).font(.plex(.caption, weight: on ? .bold : .semibold))
                     .foregroundStyle(on ? theme.ink : theme.inkSoft).lineLimit(1)
-                if !faces.isEmpty { FacesStack(faces: faces, size: 14) }
+                // وجوه المساهمين تحت الأيقونة والاسم في كلّ قسم (ومكانها محفوظٌ وإن خلت، فتصطفّ الأسماء)
+                if faces.isEmpty { Color.clear.frame(height: 14) } else { FacesStack(faces: faces, size: 14) }
             }
             .padding(.horizontal, 12)
             .frame(minWidth: 64)
-            .frame(height: t == .maydan ? 84 : 72)
-            .padding(.bottom, t == .maydan ? 4 : 0)
+            .frame(height: t == .maydan ? 92 : 84)
+            .padding(.bottom, 2)
             .background {
                 // «الميدان» لسانٌ مدوَّر الأعلى نازلٌ إلى الخطّ (كالموقع)، وسائر الأقسام بطاقاتٌ فوقه
-                UnevenRoundedRectangle(cornerRadii: t == .maydan
-                                       ? .init(topLeading: 16, bottomLeading: 0, bottomTrailing: 0, topTrailing: 16)
-                                       : .init(topLeading: 14, bottomLeading: 14, bottomTrailing: 14, topTrailing: 14),
+                // كلّ قسمٍ لسانٌ مدوَّر الأعلى نازلٌ إلى الخطّ، و«الميدان» أبرزُها لونًا
+                UnevenRoundedRectangle(cornerRadii: .init(topLeading: 16, bottomLeading: 0, bottomTrailing: 0, topTrailing: 16),
                                        style: .continuous)
-                    .fill(on ? Theme.color(t).opacity(theme.isDark ? 0.18 : 0.16) : theme.ink.opacity(t == .maydan ? 0.07 : 0.05))
+                    .fill(on ? Theme.color(t).opacity(theme.isDark ? 0.18 : 0.16)
+                             : (t == .maydan ? Theme.color(t).opacity(theme.isDark ? 0.12 : 0.13) : theme.ink.opacity(0.05)))
                     .overlay(alignment: .bottom) {
                         if on { Capsule().fill(Theme.color(t)).frame(height: 3).padding(.horizontal, 12).matchedGeometryEffect(id: "ul", in: ns) }
                     }
             }
         }
         .buttonStyle(.plain)
+        .overlay(alignment: dir == .rightToLeft ? .topTrailing : .topLeading) {
+            // شارة «دورات» على زاوية «الميدان» العليا اليسرى
+            if t == .maydan {
+                Text(L("دورات", "Courses")).font(.plex(size: 9, weight: .bold)).foregroundStyle(theme.onAccent)
+                    .padding(.horizontal, 6).frame(height: 15).background(Capsule().fill(theme.pill))
+                    .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
+                    .rotationEffect(.degrees(-12))
+                    .offset(x: -8, y: -7)
+                    .allowsHitTesting(false)
+            }
+        }
         .accessibilityLabel(t.title(community).now)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -210,11 +223,6 @@ struct MaydanGlyph: View {
                     .frame(width: 20, height: 22)
                     .background(RoundedRectangle(cornerRadius: 5).fill(Theme.color(a).opacity(0.16)))
             }
-        }
-        .overlay(alignment: .topLeading) {
-            Text(L("دورات", "Courses")).font(.plex(size: 8, weight: .bold)).foregroundStyle(theme.onAccent)
-                .padding(.horizontal, 4).frame(height: 12).background(Capsule().fill(theme.pill))
-                .rotationEffect(.degrees(-12)).offset(x: -6, y: -10)
         }
         .accessibilityHidden(true)
     }
