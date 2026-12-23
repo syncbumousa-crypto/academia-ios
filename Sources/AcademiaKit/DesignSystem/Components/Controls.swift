@@ -92,7 +92,8 @@ struct Chip: View {
     var action: () -> Void
 
     /// الجلد لا يُطبَّق إلا داخل الورقة (حيث خطّ المساهمات) — وخارجها الذهبيّ المعتاد
-    private var skin: ChipSkin { forcedSkin ?? (postFont ? (ChipSkin(rawValue: skinRaw) ?? .gold) : .gold) }
+    /// داخل ورقة الفلاتر: «ذهبيّ ناعم» مقرَّر — وخارجها الذهبيّ الممتلئ المعتاد
+    private var skin: ChipSkin { forcedSkin ?? (postFont ? .softGold : .gold) }
 
     var body: some View {
         Button(action: action) {

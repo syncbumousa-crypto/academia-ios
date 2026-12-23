@@ -49,8 +49,6 @@ struct LibraryView: View {
                                           coversPending: store.loading && store.covers.isEmpty)
                             .choreo(.shelf, 2)
 
-                            if !Live.hidden("library.activeLab") { ActiveSkinPicker().choreo(.chips, 3) }
-
                             if let code = centered ?? list.first?.code, let course = store.course(code) {
                                 CourseSections(community: community, course: course, inline: true, showAccount: $showAccount,
                                                labChoice: Binding(get: { labPicks[code] ?? false }, set: { labPicks[code] = $0 }))
@@ -204,7 +202,7 @@ struct LibraryView: View {
 
     @ViewBuilder private func activeFilters(_ store: CatalogStore) -> some View {
         let items = activeItems(store)
-        let skin = ActiveSkin(rawValue: activeSkinRaw) ?? .tint
+        let skin: ActiveSkin = .glass      // مقرَّر: كبسولات زجاج بنصٍّ باهت
         switch skin {
         case .tint, .glass, .outline:
             ScrollView(.horizontal, showsIndicators: false) {
@@ -301,7 +299,7 @@ struct LibraryView: View {
             HStack(spacing: 4) { Text(t); Image(systemName: "xmark").font(.system(size: 9, weight: .bold)) }
                 .font(.postText(size: 12, weight: .bold))
                 .padding(.horizontal, 10).frame(height: 28)
-                .foregroundStyle(skin == .outline ? (theme.isDark ? Color(hex: 0xe1c172) : theme.gold) : theme.ink)
+                .foregroundStyle(skin == .outline ? (theme.isDark ? Color(hex: 0xe1c172) : theme.gold) : (skin == .glass ? theme.inkSoft.opacity(0.85) : theme.ink))
                 .background {
                     switch skin {
                     case .glass: Capsule().fill(.ultraThinMaterial).overlay(Capsule().fill(theme.surface.opacity(0.4)))
@@ -333,7 +331,16 @@ struct FilterSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    FilterSkinPicker()
+                    // العنوان نصٌّ على الورقة مباشرةً (لا زرّ)، و«مسح» في الطرف الآخر
+                    HStack {
+                        Text(L("الفلاتر", "Filters")).font(.postText(size: 20, weight: .bold)).foregroundStyle(theme.ink)
+                        Spacer()
+                        Button(L("مسح", "Clear")) { let q = filter.query; filter = CourseFilter(); filter.query = q }
+                            .font(.postText(size: 15, weight: .semibold))
+                            .foregroundStyle(filter.activeCount == 0 ? theme.inkSoft.opacity(0.5) : (theme.isDark ? Color(hex: 0xe1c172) : theme.gold))
+                            .disabled(filter.activeCount == 0)
+                    }
+                    .padding(.top, 6)
                     group(L("عدد الساعات", "Credit hours")) {
                         // كالنسخة الأولى بشرائحها، لكن على خطٍّ واحدٍ يُمرَّر
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -426,18 +433,7 @@ struct FilterSheet: View {
             .containerBackground(.clear, for: .navigation)
             .toolbarBackground(.hidden, for: .navigationBar)
             .navigationBarTitleDisplayMode(.inline)
-
-            .toolbar {
-                // العنوان في البداية (يمينًا بالعربي)، و«مسح» في النهاية مكان «تم» — والورقة تُغلق بسحبها
-                ToolbarItem(placement: .topBarLeading) {
-                    Text(L("الفلاتر", "Filters")).font(.postText(size: 18, weight: .bold)).foregroundStyle(theme.ink)
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(L("مسح", "Clear")) { let q = filter.query; filter = CourseFilter(); filter.query = q }
-                        .font(.postText(size: 15, weight: .semibold))
-                        .disabled(filter.activeCount == 0)
-                }
-            }
+            .toolbar(.hidden, for: .navigationBar)
         }
     }
 
