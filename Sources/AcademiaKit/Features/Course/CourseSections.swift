@@ -540,12 +540,18 @@ struct ContributeFabKey: PreferenceKey {
 
 /// جلود زرّ الإضافة — تُجرَّب من تحت الكتب
 enum FabSkin: String, CaseIterable, Identifiable {
-    case liquidGold, glass, ink, ring, community, soft
+    case liquidGold, glass, glassGold, glassCommunity, glassSmoke, glassClear, glassFrost, ink, ring, community, soft
     var id: String { rawValue }
+    var isGlass: Bool { [.glass, .glassGold, .glassCommunity, .glassSmoke, .glassClear, .glassFrost].contains(self) }
     var title: L10n.Pair {
         switch self {
         case .liquidGold: .init("ذهب سائل", "Liquid gold")
         case .glass: .init("زجاج", "Glass")
+        case .glassGold: .init("زجاج ذهبي", "Gold glass")
+        case .glassCommunity: .init("زجاج المجتمع", "Community glass")
+        case .glassSmoke: .init("زجاج مدخّن", "Smoked glass")
+        case .glassClear: .init("زجاج صافٍ", "Clear glass")
+        case .glassFrost: .init("زجاج ثلجي", "Frosted glass")
         case .ink: .init("حبر", "Ink")
         case .ring: .init("حلقة", "Ring")
         case .community: .init("لون المجتمع", "Community")
@@ -580,6 +586,31 @@ struct ContributeFabButton: View {
                             Circle().fill(.ultraThinMaterial)
                             Circle().fill(theme.surface.opacity(theme.isDark ? 0.55 : 0.65))
                         }
+                    case .glassGold:
+                        ZStack {
+                            Circle().fill(.ultraThinMaterial)
+                            Circle().fill(LinearGradient(colors: [Color(hex: 0xf3dfa6).opacity(0.55), Color(hex: 0xc9a25c).opacity(0.45)], startPoint: .top, endPoint: .bottom))
+                        }
+                    case .glassCommunity:
+                        ZStack {
+                            Circle().fill(.ultraThinMaterial)
+                            Circle().fill(LinearGradient(colors: [theme.mark.opacity(0.5), theme.mark.opacity(0.22)], startPoint: .top, endPoint: .bottom))
+                        }
+                    case .glassSmoke:
+                        ZStack {
+                            Circle().fill(.ultraThinMaterial)
+                            Circle().fill(Color.black.opacity(theme.isDark ? 0.45 : 0.3))
+                        }
+                    case .glassClear:
+                        ZStack {
+                            Circle().fill(.ultraThinMaterial).opacity(0.6)
+                            Circle().fill(RadialGradient(colors: [.white.opacity(0.0), .white.opacity(0.18)], center: .center, startRadius: d * 0.2, endRadius: d * 0.55))
+                        }
+                    case .glassFrost:
+                        ZStack {
+                            Circle().fill(.thickMaterial)
+                            Circle().fill(Color.white.opacity(theme.isDark ? 0.12 : 0.4))
+                        }
                     case .ink:
                         Circle().fill(theme.ink)
                     case .ring:
@@ -592,7 +623,7 @@ struct ContributeFabButton: View {
                     }
                 }
                 .overlay {
-                    if skin == .liquidGold || skin == .glass || skin == .community {
+                    if skin == .liquidGold || skin.isGlass || skin == .community {
                         Circle().strokeBorder(LinearGradient(colors: [.white.opacity(0.75), .white.opacity(0.08), .white.opacity(0.3)],
                                                              startPoint: .top, endPoint: .bottom), lineWidth: 1)
                     }
@@ -608,13 +639,14 @@ struct ContributeFabButton: View {
     /// الرمز: وفي جلد الزجاج زجاجٌ هو أيضًا — بلّورٌ أبيض متدرّج، بحافّةٍ مضيئةٍ من أعلاه وظلٍّ رقيقٍ تحته
     @ViewBuilder private func glyph(_ skin: FabSkin, d: CGFloat) -> some View {
         let sym = Image(systemName: fab.disabled ? "checkmark" : "plus")
-        if skin == .glass {
+        if skin.isGlass {
+            let tint: Color = skin == .glassGold ? Color(hex: 0xfff3cf) : (skin == .glassFrost && !theme.isDark ? Color(hex: 0x2c5e65) : .white)
             ZStack {
                 sym.font(.system(size: d * 0.46, weight: .heavy))
                     .foregroundStyle(.black.opacity(theme.isDark ? 0.35 : 0.18))
                     .offset(y: 1).blur(radius: 1.2)
                 sym.font(.system(size: d * 0.46, weight: .heavy))
-                    .foregroundStyle(LinearGradient(colors: [.white.opacity(0.95), .white.opacity(0.5), .white.opacity(0.75)],
+                    .foregroundStyle(LinearGradient(colors: [tint.opacity(0.95), tint.opacity(0.5), tint.opacity(0.75)],
                                                     startPoint: .top, endPoint: .bottom))
                 sym.font(.system(size: d * 0.46, weight: .heavy))
                     .foregroundStyle(.ultraThinMaterial)
@@ -632,7 +664,7 @@ struct ContributeFabButton: View {
     private func fg(_ s: FabSkin) -> Color {
         switch s {
         case .liquidGold: theme.onAccent
-        case .glass, .ring, .soft: theme.isDark ? theme.accentA : theme.gold
+        case .glass, .glassGold, .glassCommunity, .glassSmoke, .glassClear, .glassFrost, .ring, .soft: theme.isDark ? theme.accentA : theme.gold
         case .ink: theme.bg
         case .community: .white
         }
