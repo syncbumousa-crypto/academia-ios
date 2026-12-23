@@ -367,17 +367,6 @@ struct CoverFlowReel: View {
             // بالعربي يبدأ الأوّل في المنتصف وما بعده يسارًا، والمحتوى يتبع الإصبع
             .environment(\.layoutDirection, .leftToRight)
 
-            // العدّاد تحت المنتصف
-            if !courses.isEmpty {
-                HStack(spacing: 2) {
-                    Text("\(centerIdx + 1)").fontWeight(.heavy)
-                    Text("/").opacity(0.6)
-                    Text("\(courses.count)").fontWeight(.bold).opacity(0.72)
-                }
-                .font(.plex(size: 11.5, weight: .heavy)).monospacedDigit()
-                .foregroundStyle(theme.inkSoft)
-                .offset(y: -14)
-            }
         }
         .onAppear { sync() }
         .onChange(of: courses.count) { _, _ in sync() }
