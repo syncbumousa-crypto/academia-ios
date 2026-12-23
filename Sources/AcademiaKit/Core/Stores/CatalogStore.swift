@@ -54,6 +54,11 @@ final class CatalogStore {
         if let s = covers[code] { return APIClient.assetURL(s) }
         return nil
     }
+    /// غلاف كتاب المعمل: مفتاحه «CODE::معمل» كالموقع (`actCode`)
+    func labCoverURL(_ code: String) -> URL? {
+        if let s = covers["\(code)::معمل"] { return APIClient.assetURL(s) }
+        return nil
+    }
 }
 
 // MARK: - البحث والتصنيفات (كما `marketView` + `facets()`)

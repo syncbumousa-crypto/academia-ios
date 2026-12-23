@@ -282,21 +282,34 @@ struct AcademicShelf: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 16) {
                     if withCovers.isEmpty {
-                        ForEach(0..<5, id: \.self) { _ in
-                            RoundedRectangle(cornerRadius: 4).fill(theme.ink.opacity(0.06)).frame(width: 96, height: 136)
+                        ForEach(0..<5, id: \.self) { k in
+                            VStack(alignment: .leading, spacing: 6) {
+                                BookSkeleton(width: 88)
+                                Capsule().fill(theme.ink.opacity(0.08)).frame(width: 70, height: 9)
+                                Capsule().fill(theme.ink.opacity(0.06)).frame(width: 40, height: 7)
+                            }
+                            .frame(width: 104)
+                            .choreo(.book, k)
                         }
                     }
                     ForEach(Array(withCovers.prefix(40).enumerated()), id: \.element.id) { k, c in
                         Button { model.enter(.maslakh) } label: {
                             VStack(alignment: .leading, spacing: 6) {
-                                BookCover(course: c, imageURL: store.coverURL(c.code), width: 96, tilt: 0)
+                                Group {
+                                    if c.lab {
+                                        BookBundle(course: c, lectureURL: store.coverURL(c.code), labURL: store.labCoverURL(c.code) ?? store.coverURL(c.code), width: 80)
+                                    } else {
+                                        BookCover(course: c, imageURL: store.coverURL(c.code), width: 88)
+                                    }
+                                }
+                                .frame(height: 136, alignment: .bottom)
                                 Text(c.displayName).font(.plex(.footnote, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1)
                                 HStack(spacing: 4) {
                                     Circle().fill(Community.maslakh.gradientB).frame(width: 8, height: 8)
                                     Text(Community.maslakh.name.now).font(.plex(.caption2)).foregroundStyle(theme.inkSoft)
                                 }
                             }
-                            .frame(width: 100)
+                            .frame(width: 112)
                         }
                         .buttonStyle(.plain)
                         .choreo(.book, k)

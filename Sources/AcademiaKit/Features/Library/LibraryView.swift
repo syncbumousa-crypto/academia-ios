@@ -29,7 +29,7 @@ struct LibraryView: View {
 
                         if store.courses.isEmpty {
                             if store.loading || store.error == nil {
-                                ProgressView().padding(60).choreo(.block, 2)
+                                BookSkeletonReel().frame(height: 260).choreo(.shelf, 2)
                             } else {
                                 EmptyHint(symbol: "wifi.exclamationmark", title: store.error ?? "",
                                           action: (L("أعد المحاولة", "Retry"), { Task { await store.refresh() } }))
@@ -38,7 +38,7 @@ struct LibraryView: View {
                             EmptyHint(symbol: "magnifyingglass", title: L("لا مادة بهذا الاسم", "No course matches"),
                                       subtitle: L("جرّب رمز المادة مثل ACCT أو اسمها العربي", "Try a code like ACCT or the Arabic name"))
                         } else {
-                            CoverFlowReel(courses: list, coverURL: { store.coverURL($0.code) }, centered: $centered) { c in
+                            CoverFlowReel(courses: list, coverURL: { store.coverURL($0.code) }, labCoverURL: { store.labCoverURL($0.code) }, centered: $centered) { c in
                                 path.append(CourseRoute(code: c.code))
                             }
                             .frame(height: 260)
