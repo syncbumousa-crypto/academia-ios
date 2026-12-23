@@ -62,6 +62,7 @@ struct RootView: View {
             case .hub:
                 HubView()
                     .themed(.hub)
+                    .modifier(PortalDepth(active: model.portal.map { $0.phase != .card } ?? false))
                     .transition(model.transitionStyle.transition(entering: model.entering, rtl: dir == .rightToLeft))
             case .community(let c):
                 CommunityShell(community: c)
@@ -70,6 +71,7 @@ struct RootView: View {
                     .transition(model.transitionStyle.transition(entering: model.entering, rtl: dir == .rightToLeft))
             }
         }
+        .overlay { if let p = model.portal { PortalOverlay(state: p) } }
         .sheet(isPresented: Binding(get: { model.session.pendingRecoveryCode != nil }, set: { if !$0 { model.session.pendingRecoveryCode = nil } })) {
             RecoveryCodeSheet(code: model.session.pendingRecoveryCode ?? "")
                 .themed(model.space)

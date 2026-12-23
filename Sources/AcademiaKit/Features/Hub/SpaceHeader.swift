@@ -33,6 +33,7 @@ struct SpaceHeader: View {
                     Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).foregroundStyle(theme.inkSoft)
                 }
                 .contentShape(Rectangle())
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.headerFrame = $0 }
             }
             .accessibilityLabel(L("بدّل المجتمع", "Switch community"))
             Spacer()

@@ -165,6 +165,7 @@ struct CommunityDeck: View {
                     CommunityCard(community: c, isMine: model.myCommunities.contains(c),
                                   onEnter: { model.enter(c) }, onToggleMine: { model.toggleMine(c) })
                         .id(c.id)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.cardFrames[c] = $0 }
                         .onTapGesture {
                             if focused == c.id { model.enter(c) } else { withAnimation(Motion.settle) { focused = c.id } }
                         }

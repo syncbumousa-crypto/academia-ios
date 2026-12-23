@@ -33,6 +33,11 @@ final class AppModel {
     }
     /// اتجاه آخر انتقال: داخلٌ إلى مجتمع أم خارجٌ إلى الأساس
     private(set) var entering = true
+    /// «البوّابة» الجارية الآن (إن وُجدت)
+    var portal: PortalState?
+    /// مواضع أوراق المجتمعات في «استكشاف» والعنوان — لتنطلق البوّابة منها وتعود إليها
+    @ObservationIgnored var cardFrames: [Community: CGRect] = [:]
+    @ObservationIgnored var headerFrame = CGRect(x: 40, y: 50, width: 160, height: 40)
 
     let session = SessionStore()
     let icons = AppIconManager()
@@ -47,7 +52,7 @@ final class AppModel {
         L10n.current = lang
         language = lang
         appearance = LocalPrefs.get("appearance", as: Appearance.self) ?? .dark
-        transitionStyle = LocalPrefs.get("transition", as: SpaceTransition.self) ?? .dissolve
+        transitionStyle = LocalPrefs.get("transition", as: SpaceTransition.self) ?? .portal
         let launch = LocalPrefs.get("launch", as: LaunchDestination.self) ?? .lastPlace
         launchDestination = launch
         myCommunities = LocalPrefs.get("coms", as: [Community].self) ?? []
@@ -75,15 +80,20 @@ final class AppModel {
     }
 
     func enter(_ c: Community) {
-        guard space != .community(c) else { return }
+        guard space != .community(c), portal == nil else { return }
         entering = true
+        if transitionStyle == .portal { PortalDirector.enter(c, model: self); return }
         withAnimation(transitionStyle.animation) { space = .community(c) }
     }
     func leaveToHub() {
-        guard space != .hub else { return }
+        guard space != .hub, portal == nil else { return }
         entering = false
+        if transitionStyle == .portal { PortalDirector.leave(model: self); return }
         withAnimation(transitionStyle.animation) { space = .hub }
     }
+
+    /// تبديل المكان بلا انتقالٍ معلن — البوّابة تتولّى الحركة
+    func setSpaceSilently(_ s: Space) { space = s }
 
     func toggleMine(_ c: Community) {
         if let i = myCommunities.firstIndex(of: c) { myCommunities.remove(at: i) } else { myCommunities.append(c) }

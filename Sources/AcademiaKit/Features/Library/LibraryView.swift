@@ -22,8 +22,10 @@ struct LibraryView: View {
                 ScrollView {
                     VStack(spacing: 0) {
                         SpaceHeader(title: community.brand.now, showAccount: $showAccount)
+                            .staggerIn(0)
                         searchLine(count: list.count, store: store)
                             .padding(.horizontal, 18)
+                            .staggerIn(1)
                         if !filter.isEmpty && filter.activeCount > 0 { activeFilters(store).padding(.top, 8) }
 
                         if store.courses.isEmpty {
@@ -41,6 +43,7 @@ struct LibraryView: View {
                                 path.append(CourseRoute(code: c.code))
                             }
                             .frame(height: 260)
+                            .staggerIn(2)
 
                             if let code = centered ?? list.first?.code, let course = store.course(code) {
                                 CourseSections(community: community, course: course, inline: true, showAccount: $showAccount)
