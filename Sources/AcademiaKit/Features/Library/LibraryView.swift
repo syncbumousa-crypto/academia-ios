@@ -324,7 +324,7 @@ struct FilterSheet: View {
 
 /// جلود ورقة التصنيفات — كلّها زجاجٌ مضبَّبٌ على صبغة المجتمع (بتروليّ المسلخ)، تُجرَّب من أعلى الورقة
 enum FilterSkin: String, CaseIterable, Identifiable {
-    case soft, deep, fade, frost, ink, glow
+    case soft, deep, fade, frost, ink, inkDeep, inkDeepest, glow
     var id: String { rawValue }
     var title: L10n.Pair {
         switch self {
@@ -333,6 +333,8 @@ enum FilterSkin: String, CaseIterable, Identifiable {
         case .fade: .init("متدرّج", "Fading")
         case .frost: .init("ثلجيّ بتروليّ", "Petrol frost")
         case .ink: .init("ليليّ", "Night")
+        case .inkDeep: .init("ليليّ أغمق", "Deeper night")
+        case .inkDeepest: .init("ليليّ حالك", "Darkest night")
         case .glow: .init("بتوهّج ذهبي", "Gold glow")
         }
     }
@@ -365,6 +367,14 @@ private struct FilterSheetGround: View {
                 Rectangle().fill(.ultraThinMaterial)
                 Color(hex: 0x10242b).opacity(dark ? 0.38 : 0.0)
                 t.opacity(dark ? 0.14 : 0.16)
+            case .inkDeep:
+                Rectangle().fill(.ultraThinMaterial)
+                Color(hex: 0x10242b).opacity(dark ? 0.58 : 0.22)
+                t.opacity(dark ? 0.12 : 0.14)
+            case .inkDeepest:
+                Rectangle().fill(.ultraThinMaterial)
+                Color(hex: 0x0a1a1f).opacity(dark ? 0.74 : 0.36)
+                t.opacity(dark ? 0.10 : 0.12)
             case .glow:
                 Rectangle().fill(.ultraThinMaterial)
                 t.opacity(dark ? 0.4 : 0.15)
