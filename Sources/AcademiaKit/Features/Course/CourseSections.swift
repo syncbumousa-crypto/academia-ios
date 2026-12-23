@@ -173,8 +173,8 @@ struct CourseSections: View {
                 HStack(spacing: 4) { Image(systemName: "plus"); Text(L("ساهم", "Contribute")) }
                     .font(.plex(.caption, weight: .bold))
                     .padding(.horizontal, 12).frame(height: 32)
-                    .background(Capsule().fill(theme.isDark ? AnyShapeStyle(Theme.pillGold) : AnyShapeStyle(Theme.sunPlus)))
-                    .foregroundStyle(Theme.pillInk)
+                    .background(Capsule().fill(theme.isDark ? AnyShapeStyle(theme.pill) : AnyShapeStyle(Theme.sunPlus)))
+                    .foregroundStyle(theme.onAccent)
             }
             .buttonStyle(.plain)
             .disabled(mine)
@@ -204,8 +204,8 @@ struct MaydanGlyph: View {
             }
         }
         .overlay(alignment: .topLeading) {
-            Text(L("دورات", "Courses")).font(.plex(size: 8, weight: .bold)).foregroundStyle(Theme.pillInk)
-                .padding(.horizontal, 4).frame(height: 12).background(Capsule().fill(Theme.pillGold))
+            Text(L("دورات", "Courses")).font(.plex(size: 8, weight: .bold)).foregroundStyle(theme.onAccent)
+                .padding(.horizontal, 4).frame(height: 12).background(Capsule().fill(theme.pill))
                 .rotationEffect(.degrees(-12)).offset(x: -6, y: -10)
         }
         .accessibilityHidden(true)

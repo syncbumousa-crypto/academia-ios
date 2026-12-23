@@ -34,6 +34,16 @@ struct Theme: Equatable {
     var isDark: Bool
     /// رقم مراجعة الطبقة الحيّة — يتبدّل فيُعاد الرسم
     var rev: Int = 0
+    /// لون «المختار» (الكبسولة، الزرّ الرئيسيّ، قرص الحساب) ونصّه:
+    /// المجتمعات ذهبٌ بحبرٍ كحليّ؛ والأساس «أكاديميا» **أبيض وأسود** — الحبر خلفيةً والخلفية حبرًا (الجلد المسطّح)
+    var accentA: Color = Color(hex: 0xf3dfa6)
+    var accentB: Color = Color(hex: 0xd8b56a)
+    var onAccent: Color = Color(hex: 0x14233f)
+    /// لون العلامة (النجمة والثعلب): ذهبيّ في داكن المجتمعات، وأبيض/أسود في الأساس
+    var markColor: Color? = nil
+
+    var pill: LinearGradient { LinearGradient(colors: [accentA, accentB], startPoint: .top, endPoint: .bottom) }
+    var mark: Color { markColor ?? (isDark ? Color(hex: 0xe1c172) : tint) }
 
     // ثوابت مشتركة
     static let pillGold = LinearGradient(colors: [Color(hex: 0xf3dfa6), Color(hex: 0xd8b56a)], startPoint: .top, endPoint: .bottom)
@@ -74,6 +84,8 @@ struct Theme: Equatable {
         t.border = c("border", border); t.placeholder = c("placeholder", placeholder); t.glass = c("glass", glass)
         t.bookFrom = c("bookFrom", bookFrom); t.bookTo = c("bookTo", bookTo); t.bookBand = c("bookBand", bookBand)
         t.glowA = c("glowA", glowA); t.glowB = c("glowB", glowB)
+        t.accentA = c("accentA", accentA); t.accentB = c("accentB", accentB); t.onAccent = c("onAccent", onAccent)
+        if markColor != nil || Live.t.colors?.keys.contains(where: { $0.hasSuffix(".mark") }) == true { t.markColor = c("mark", mark) }
         t.glassMix = Live.dbl("\(space).\(scheme).glassMix", Live.dbl("all.glassMix", glassMix))
         return t
     }
@@ -83,12 +95,14 @@ struct Theme: Equatable {
                                 tintText: Color(hex: 0x37352f), gold: Color(hex: 0x9b8d74), bg: .white, surface: .white, border: Color(hex: 0xe9e9e7),
                                 placeholder: Color(hex: 0xa5a29c), glass: Color(hex: 0xf1f0ee), glassMix: 0.54,
                                 bookFrom: Color(hex: 0x3a6f76), bookTo: Color(hex: 0x22454b), bookBand: Color(hex: 0x1c3f45),
-                                glowA: Color(hex: 0x37352f, alpha: 0.10), glowB: Color(hex: 0x9b8d74, alpha: 0.14), isDark: false)
+                                glowA: Color(hex: 0x37352f, alpha: 0.08), glowB: Color(hex: 0x37352f, alpha: 0.04), isDark: false,
+                                accentA: Color(hex: 0x37352f), accentB: Color(hex: 0x37352f), onAccent: .white, markColor: Color(hex: 0x37352f))
     static let hubDark = Theme(ink: Color(hex: 0xe6e6e4), inkSoft: Color(hex: 0x9b9a97), tint: Color(hex: 0xe6e6e4), tintSoft: Color(hex: 0x252525),
-                               tintText: Color(hex: 0xe6e6e4), gold: Color(hex: 0xe1c172), bg: Color(hex: 0x191919), surface: Color(hex: 0x202020), border: Color(hex: 0x2f2f2f),
+                               tintText: Color(hex: 0xe6e6e4), gold: Color(hex: 0xb9ab8e), bg: Color(hex: 0x191919), surface: Color(hex: 0x202020), border: Color(hex: 0x2f2f2f),
                                placeholder: Color(hex: 0x6f6f6c), glass: Color(hex: 0x252525), glassMix: 0.63,
                                bookFrom: Color(hex: 0x3a6f76), bookTo: Color(hex: 0x22454b), bookBand: Color(hex: 0x1c3f45),
-                               glowA: Color(hex: 0x3a3a38, alpha: 0.9), glowB: Color(hex: 0xe1c172, alpha: 0.10), isDark: true)
+                               glowA: Color(hex: 0x3a3a38, alpha: 0.7), glowB: Color(hex: 0xffffff, alpha: 0.04), isDark: true,
+                               accentA: Color(hex: 0xe6e6e4), accentB: Color(hex: 0xe6e6e4), onAccent: Color(hex: 0x191919), markColor: .white)
 
     // MARK: المسلخ (بترولي KFUPM)
     static let maslakhLight = Theme(ink: Color(hex: 0x14233f), inkSoft: Color(hex: 0x5d6b82), tint: Color(hex: 0x2c5e65), tintSoft: Color(hex: 0xe7eff0),

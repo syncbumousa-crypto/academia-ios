@@ -265,8 +265,8 @@ struct NodeTreeArea: View {
                 Image(systemName: "play.fill")
             }
             .padding(.horizontal, 16).frame(height: 56)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(theme.isDark ? AnyShapeStyle(Theme.pillGold) : AnyShapeStyle(theme.tint)))
-            .foregroundStyle(theme.isDark ? Theme.pillInk : .white)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(theme.isDark ? AnyShapeStyle(theme.pill) : AnyShapeStyle(theme.tint)))
+            .foregroundStyle(theme.isDark ? theme.onAccent : .white)
         }
         .buttonStyle(PressScale())
         .disabled(n == 0)

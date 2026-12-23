@@ -18,14 +18,14 @@ struct GoldSegment<T: Hashable>: View {
                 } label: {
                     Text(item.1)
                         .font(.plex(size: 13, weight: on ? .bold : .semibold))
-                        .foregroundStyle(on ? Theme.pillInk : (theme.isDark ? Color(hex: 0xa9c0c4) : Color(hex: 0x5d6b82)))
+                        .foregroundStyle(on ? theme.onAccent : (theme.isDark ? Color(hex: 0xa9c0c4) : Color(hex: 0x5d6b82)))
                         .lineLimit(1)
                         .padding(.horizontal, 14)
                         .frame(height: 32)
                         .frame(maxWidth: .infinity)
                         .background {
                             if on {
-                                Capsule().fill(Theme.pillGold)
+                                Capsule().fill(theme.pill)
                                     .shadow(color: .black.opacity(0.18), radius: 4, y: 2)
                                     .matchedGeometryEffect(id: "pill", in: ns)
                             }
@@ -48,19 +48,19 @@ struct ProfileDisc: View {
     var size: CGFloat = 36
     var body: some View {
         ZStack {
-            Circle().fill(Theme.avatarGold)
+            Circle().fill(theme.pill)
             if let u = user, let url = APIClient.assetURL(u.img) {
-                RemoteImage(url: url) { Image(systemName: "person.fill").foregroundStyle(Theme.pillInk) }
+                RemoteImage(url: url) { Image(systemName: "person.fill").foregroundStyle(theme.onAccent) }
                     .clipShape(Circle())
                     .padding(2)
             } else if let u = user {
-                Text(String(u.name.prefix(1))).font(.plex(size: size * 0.42, weight: .bold)).foregroundStyle(Theme.pillInk)
+                Text(String(u.name.prefix(1))).font(.plex(size: size * 0.42, weight: .bold)).foregroundStyle(theme.onAccent)
             } else {
-                Image(systemName: "person").font(.system(size: size * 0.42, weight: .semibold)).foregroundStyle(Theme.pillInk)
+                Image(systemName: "person").font(.system(size: size * 0.42, weight: .semibold)).foregroundStyle(theme.onAccent)
             }
         }
         .frame(width: size, height: size)
-        .overlay(Circle().strokeBorder(theme.isDark ? Color(hex: 0xe1c172, alpha: 0.5) : Color(hex: 0xc9a25c, alpha: 0.55), lineWidth: 1.5).padding(-2.5))
+        .overlay(Circle().strokeBorder(theme.accentB.opacity(0.55), lineWidth: 1.5).padding(-2.5))
     }
 }
 
@@ -80,8 +80,8 @@ struct Chip: View {
             }
             .padding(.horizontal, 12)
             .frame(height: 32)
-            .foregroundStyle(selected ? (theme.isDark ? Theme.pillInk : .white) : theme.ink)
-            .background(Capsule().fill(selected ? AnyShapeStyle(theme.isDark ? AnyShapeStyle(Theme.pillGold) : AnyShapeStyle(theme.tint)) : AnyShapeStyle(theme.ink.opacity(0.07))))
+            .foregroundStyle(selected ? (theme.isDark ? theme.onAccent : .white) : theme.ink)
+            .background(Capsule().fill(selected ? AnyShapeStyle(theme.isDark ? AnyShapeStyle(theme.pill) : AnyShapeStyle(theme.tint)) : AnyShapeStyle(theme.ink.opacity(0.07))))
         }
         .buttonStyle(.plain)
         .disabled(count == 0 && !selected)
@@ -191,8 +191,8 @@ struct EmptyHint: View {
                 Button(action.title, action: action.run)
                     .font(.plex(.subheadline, weight: .bold))
                     .padding(.horizontal, 18).frame(height: 40)
-                    .background(Capsule().fill(Theme.pillGold))
-                    .foregroundStyle(Theme.pillInk)
+                    .background(Capsule().fill(theme.pill))
+                    .foregroundStyle(theme.onAccent)
                     .padding(.top, 4)
             }
         }
@@ -240,8 +240,8 @@ struct MemberGateBanner: View {
             Button(L("أنشئ حسابك", "Create account"), action: onJoin)
                 .font(.plex(.footnote, weight: .bold))
                 .padding(.horizontal, 12).frame(height: 32)
-                .background(Capsule().fill(Theme.pillGold))
-                .foregroundStyle(Theme.pillInk)
+                .background(Capsule().fill(theme.pill))
+                .foregroundStyle(theme.onAccent)
         }
         .padding(12)
         .glassRounded(18)

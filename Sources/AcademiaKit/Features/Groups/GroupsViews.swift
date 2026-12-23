@@ -121,8 +121,8 @@ struct GroupRow: View {
             Spacer()
             if group.isMember {
                 if let u = group.unread?.value, u > 0 {
-                    Text("\(u)").font(.plex(.caption2, weight: .bold)).foregroundStyle(Theme.pillInk)
-                        .padding(.horizontal, 7).frame(minWidth: 20, minHeight: 20).background(Capsule().fill(Theme.pillGold))
+                    Text("\(u)").font(.plex(.caption2, weight: .bold)).foregroundStyle(theme.onAccent)
+                        .padding(.horizontal, 7).frame(minWidth: 20, minHeight: 20).background(Capsule().fill(theme.pill))
                 }
             } else if group.isPending {
                 Text(L("بانتظار الموافقة", "Pending")).font(.plex(.caption2, weight: .bold)).foregroundStyle(theme.inkSoft)
@@ -231,12 +231,12 @@ struct ChatView: View {
                 if m.deleted?.bool == true {
                     Text(L("حُذفت الرسالة", "Message deleted")).italic().font(.plex(.footnote)).foregroundStyle(theme.inkSoft)
                 } else if let t = m.txt, !t.isEmpty {
-                    Text(t).font(.plex(.callout, weight: .regular)).foregroundStyle(mine ? Theme.pillInk : theme.ink)
+                    Text(t).font(.plex(.callout, weight: .regular)).foregroundStyle(mine ? theme.onAccent : theme.ink)
                 }
-                Text(m.date?.formatted(date: .omitted, time: .shortened) ?? "").font(.plex(size: 10)).foregroundStyle(mine ? Theme.pillInk.opacity(0.6) : theme.inkSoft)
+                Text(m.date?.formatted(date: .omitted, time: .shortened) ?? "").font(.plex(size: 10)).foregroundStyle(mine ? theme.onAccent.opacity(0.6) : theme.inkSoft)
             }
             .padding(10)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(mine ? AnyShapeStyle(Theme.pillGold) : AnyShapeStyle(theme.surface)))
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(mine ? AnyShapeStyle(theme.pill) : AnyShapeStyle(theme.surface)))
             if !mine { Spacer(minLength: 50) }
         }
     }
@@ -255,8 +255,8 @@ struct ChatView: View {
                 TextField(L("اكتب رسالة…", "Write a message…"), text: $text, axis: .vertical).font(.plex(.body)).lineLimit(1...5)
                     .padding(.horizontal, 14).padding(.vertical, 10).glassRounded(20)
                 Button { Task { await send() } } label: {
-                    Image(systemName: "arrow.up").font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.pillInk)
-                        .frame(width: 42, height: 42).background(Circle().fill(Theme.pillGold))
+                    Image(systemName: "arrow.up").font(.system(size: 16, weight: .bold)).foregroundStyle(theme.onAccent)
+                        .frame(width: 42, height: 42).background(Circle().fill(theme.pill))
                 }
                 .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }

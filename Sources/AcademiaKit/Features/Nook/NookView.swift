@@ -80,7 +80,7 @@ struct NookView: View {
             HStack(spacing: 10) {
                 Button(L("إنشاء حساب", "Create account")) { showAccount = true }
                     .font(.plex(.subheadline, weight: .bold)).padding(.horizontal, 18).frame(height: 44)
-                    .background(Capsule().fill(Theme.pillGold)).foregroundStyle(Theme.pillInk)
+                    .background(Capsule().fill(theme.pill)).foregroundStyle(theme.onAccent)
                 Button(L("تسجيل الدخول", "Sign in")) { showAccount = true }
                     .font(.plex(.subheadline, weight: .bold)).padding(.horizontal, 18).frame(height: 44)
                     .glassCapsule().foregroundStyle(theme.ink)
@@ -109,13 +109,13 @@ struct NookView: View {
                                 }
                             }
                             if on, let p = t.progress {
-                                ProgressView(value: p).tint(Theme.pillInk.opacity(0.7)).frame(width: 90)
+                                ProgressView(value: p).tint(theme.onAccent.opacity(0.7)).frame(width: 90)
                             }
                         }
                         .padding(.horizontal, 14).frame(height: on ? 50 : 40)
-                        .foregroundStyle(on ? Theme.pillInk : theme.ink)
+                        .foregroundStyle(on ? theme.onAccent : theme.ink)
                         .background {
-                            if on { Capsule().fill(Theme.pillGold) } else { Capsule().fill(.clear) }
+                            if on { Capsule().fill(theme.pill) } else { Capsule().fill(.clear) }
                         }
                         .glassCapsule()
                     }
@@ -144,7 +144,7 @@ struct NookView: View {
                 Button { selectedTerm = term.name; showMarket = true } label: {
                     Label(L("إضافة مادة", "Add course"), systemImage: "plus")
                         .font(.plex(.footnote, weight: .bold)).padding(.horizontal, 12).frame(height: 34)
-                        .background(Capsule().fill(Theme.sunPlus)).foregroundStyle(Theme.pillInk)
+                        .background(Capsule().fill(Theme.sunPlus)).foregroundStyle(theme.onAccent)
                 }
                 .buttonStyle(.plain)
             }

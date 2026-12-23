@@ -79,8 +79,8 @@ struct UpdateButton: View {
             Label(L("حدّث", "Update"), systemImage: "arrow.triangle.2.circlepath")
                 .font(.plex(compact ? .footnote : .subheadline, weight: .bold))
                 .padding(.horizontal, 14).frame(height: compact ? 34 : 44)
-                .background(Capsule().fill(Theme.pillGold))
-                .foregroundStyle(Theme.pillInk)
+                .background(Capsule().fill(theme.pill))
+                .foregroundStyle(theme.onAccent)
         }
         .buttonStyle(.plain)
         .sheet(isPresented: $showHelp) { ShortcutHelpSheet() }
@@ -94,6 +94,7 @@ struct UpdateButton: View {
 
 /// طريقة إعداد الاختصار — مرّة واحدة
 struct ShortcutHelpSheet: View {
+    @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
     @State private var copied = false
 
@@ -128,7 +129,7 @@ struct ShortcutHelpSheet: View {
 
     private func step(_ n: Int, _ t: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
-            Text("\(n)").font(.headline).frame(width: 26, height: 26).background(Circle().fill(Theme.pillGold)).foregroundStyle(Theme.pillInk)
+            Text("\(n)").font(.headline).frame(width: 26, height: 26).background(Circle().fill(theme.pill)).foregroundStyle(theme.onAccent)
             Text(t).font(.subheadline)
         }
     }

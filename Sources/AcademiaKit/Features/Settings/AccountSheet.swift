@@ -29,7 +29,7 @@ struct AuthView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
-                    AcademiaMark(size: 54).foregroundStyle(theme.isDark ? Color(hex: 0xe1c172) : theme.tint).padding(.top, 20)
+                    AcademiaMark(size: 54).foregroundStyle(theme.mark).padding(.top, 20)
                     Text(title).font(.plex(.title)).foregroundStyle(theme.ink)
                     VStack(spacing: 12) {
                         if mode == .join { field(L("الاسم", "Name"), text: $name, content: .name) }
@@ -48,11 +48,11 @@ struct AuthView: View {
                     }
                     Button { Task { await submit() } } label: {
                         ZStack {
-                            if busy { ProgressView().tint(Theme.pillInk) } else { Text(cta).font(.plex(.headline)) }
+                            if busy { ProgressView().tint(theme.onAccent) } else { Text(cta).font(.plex(.headline)) }
                         }
                         .frame(maxWidth: .infinity).frame(height: 52)
-                        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.pillGold))
-                        .foregroundStyle(Theme.pillInk)
+                        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(theme.pill))
+                        .foregroundStyle(theme.onAccent)
                     }
                     .buttonStyle(PressScale())
                     .disabled(busy)
@@ -159,7 +159,7 @@ struct RecoveryCodeSheet: View {
             .font(.plex(.subheadline, weight: .bold)).foregroundStyle(theme.ink)
             Button { model.session.pendingRecoveryCode = nil } label: {
                 Text(L("حفظته", "I saved it")).font(.plex(.headline)).frame(maxWidth: .infinity).frame(height: 52)
-                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.pillGold)).foregroundStyle(Theme.pillInk)
+                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(theme.pill)).foregroundStyle(theme.onAccent)
             }
         }
         .padding(24)

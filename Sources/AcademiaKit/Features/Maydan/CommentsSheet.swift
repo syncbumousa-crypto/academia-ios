@@ -125,8 +125,8 @@ struct CommentsSheet: View {
                             catch { self.error = (error as? LocalizedError)?.errorDescription; text = t }
                         }
                     } label: {
-                        Image(systemName: "arrow.up").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.pillInk)
-                            .frame(width: 40, height: 40).background(Circle().fill(Theme.pillGold))
+                        Image(systemName: "arrow.up").font(.system(size: 15, weight: .bold)).foregroundStyle(theme.onAccent)
+                            .frame(width: 40, height: 40).background(Circle().fill(theme.pill))
                     }
                 }
                 .padding(.horizontal, 12).padding(.vertical, 8)

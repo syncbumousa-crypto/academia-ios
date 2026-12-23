@@ -196,8 +196,8 @@ struct StudySessionView: View {
         Button(action: action) {
             Text(t).font(.plex(.headline))
                 .frame(maxWidth: .infinity).frame(height: 54)
-                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(color.map { AnyShapeStyle($0) } ?? AnyShapeStyle(Theme.pillGold)))
-                .foregroundStyle(color == nil ? Theme.pillInk : .white)
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(color.map { AnyShapeStyle($0) } ?? AnyShapeStyle(theme.pill)))
+                .foregroundStyle(color == nil ? theme.onAccent : .white)
         }
         .buttonStyle(PressScale())
         .padding(.horizontal, 16)

@@ -85,11 +85,11 @@ struct LibraryView: View {
             Button { showFilter = true } label: {
                 ZStack(alignment: .topTrailing) {
                     Image(systemName: "line.3.horizontal.decrease").font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(theme.isDark ? Color(hex: 0xe1c172) : Color(hex: 0xa8842e))
+                        .foregroundStyle(theme.isDark ? theme.accentA : theme.gold)
                         .frame(width: 40, height: 40)
                     if filter.activeCount > 0 {
-                        Text("\(filter.activeCount)").font(.plex(size: 10, weight: .bold)).foregroundStyle(Theme.pillInk)
-                            .frame(width: 16, height: 16).background(Circle().fill(Theme.pillGold))
+                        Text("\(filter.activeCount)").font(.plex(size: 10, weight: .bold)).foregroundStyle(theme.onAccent)
+                            .frame(width: 16, height: 16).background(Circle().fill(theme.pill))
                     }
                 }
             }

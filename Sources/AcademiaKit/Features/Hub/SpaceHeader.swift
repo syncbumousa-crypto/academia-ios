@@ -28,7 +28,7 @@ struct SpaceHeader: View {
                 }
             } label: {
                 HStack(spacing: 8) {
-                    AcademiaMark(size: 26).foregroundStyle(theme.isDark ? Color(hex: 0xe1c172) : theme.tint)
+                    AcademiaMark(size: 26).foregroundStyle(theme.mark)
                     Text(title).font(.display(size: 20, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1)
                     Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).foregroundStyle(theme.inkSoft)
                 }
