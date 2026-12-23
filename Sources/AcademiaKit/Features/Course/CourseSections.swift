@@ -45,6 +45,11 @@ struct CourseSections: View {
             content
         }
         .task(id: course.key(lab: isLab)) { await store.load() }
+        // زرّ «ساهم» دائرةٌ طافية في زاوية الشاشة — يُعلَن للصفحة التي تحمل هذه الأقسام
+        .preference(key: ContributeFabKey.self, value: selected.map { tab in
+            let mine = tab != .maydan && tab.sections.contains { store.mine($0, me: me) != nil }
+            return ContributeFab(id: "\(course.code)|\(tab.rawValue)|\(isLab)", disabled: mine) { contribute(tab) }
+        })
         .sheet(isPresented: $showGroups) {
             GroupsSheet(community: community, course: course, showAccount: $showAccount)
                 .presentationDetents([.medium, .large])
@@ -203,18 +208,6 @@ struct CourseSections: View {
                     .padding(.horizontal, 10).frame(height: 30).background(Capsule().fill(theme.ink.opacity(0.06)))
             }
             Spacer()
-            let mine = tab != .maydan && tab.sections.contains { store.mine($0, me: me) != nil }
-            Button { contribute(tab) } label: {
-                HStack(spacing: 4) { Image(systemName: "plus"); Text(L("ساهم", "Contribute")) }
-                    .font(.plex(.caption, weight: .bold))
-                    .padding(.horizontal, 12).frame(height: 32)
-                    .background(Capsule().fill(theme.isDark ? AnyShapeStyle(theme.pill) : AnyShapeStyle(Theme.sunPlus)))
-                    .foregroundStyle(theme.onAccent)
-            }
-            .buttonStyle(.plain)
-            .disabled(mine)
-            .opacity(mine ? 0.45 : 1)
-            .accessibilityHint(mine ? L("لديك مساهمة بالفعل", "You already have a contribution") : "")
         }
         .padding(.horizontal, 16)
     }
@@ -353,5 +346,39 @@ struct CourseView: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
+    }
+}
+
+
+/// زرّ «ساهم» الطافي: يعلنه القسم المختار، وترسمه الصفحة في زاويتها
+struct ContributeFab: Equatable {
+    let id: String
+    let disabled: Bool
+    let action: () -> Void
+    static func == (a: Self, b: Self) -> Bool { a.id == b.id && a.disabled == b.disabled }
+}
+
+struct ContributeFabKey: PreferenceKey {
+    static var defaultValue: ContributeFab? { nil }
+    static func reduce(value: inout ContributeFab?, nextValue: () -> ContributeFab?) { value = nextValue() ?? value }
+}
+
+/// دائرةٌ فيها «+» في الزاوية السفلى اليمنى
+struct ContributeFabButton: View {
+    @Environment(\.theme) private var theme
+    let fab: ContributeFab
+    var body: some View {
+        Button(action: fab.action) {
+            Image(systemName: "plus").font(.system(size: 22, weight: .bold))
+                .foregroundStyle(theme.onAccent)
+                .frame(width: 56, height: 56)
+                .background(Circle().fill(theme.isDark ? AnyShapeStyle(theme.pill) : AnyShapeStyle(Theme.sunPlus)))
+                .shadow(color: .black.opacity(0.3), radius: 12, y: 6)
+        }
+        .pressable()
+        .disabled(fab.disabled)
+        .opacity(fab.disabled ? 0.45 : 1)
+        .accessibilityLabel(L("ساهم", "Contribute"))
+        .accessibilityHint(fab.disabled ? L("لديك مساهمة بالفعل", "You already have a contribution") : "")
     }
 }

@@ -20,6 +20,7 @@ struct LibraryView: View {
     @State private var mastH: CGFloat = 120
     @State private var lastToggle = Date.distantPast
     @FocusState private var searching: Bool
+    @State private var fab: ContributeFab?
 
     var body: some View {
         let store = model.catalog(community)
@@ -85,6 +86,15 @@ struct LibraryView: View {
                     .opacity(chromeHidden ? 0 : 1)
             }
             .toolbar(chromeHidden ? .hidden : .visible, for: .tabBar)
+            .onPreferenceChange(ContributeFabKey.self) { fab = $0 }
+            .overlay(alignment: .bottomLeading) {     // الزاوية السفلى اليمنى بالعربي
+                if let fab {
+                    ContributeFabButton(fab: fab)
+                        .padding(.leading, 20).padding(.bottom, 16)
+                        .transition(.scale(scale: 0.5).combined(with: .opacity))
+                }
+            }
+            .animation(.spring(response: 0.4, dampingFraction: 0.75), value: fab)
             .navigationDestination(for: CourseRoute.self) { r in
                 if let c = store.course(r.code) {
                     CourseView(community: community, course: c, showAccount: $showAccount)
