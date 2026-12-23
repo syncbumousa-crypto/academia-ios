@@ -64,8 +64,22 @@ struct BookCover: View {
     var imageURL: URL?
     var width: CGFloat = 110
     var tilt: Double = Live.dbl("book.tilt", 26)
+    /// قائمة الأغلفة لم تصل بعد (كـ`bk--wait`) — الكتاب شبحٌ يتنفّس حتى تُعرف
     var loading = false
     var activity: BookActivity? = nil
+
+    @State private var imgIn = false
+    @State private var imgFailed = false
+    @State private var breathe = false
+
+    /// شبحٌ ما دام غلافه المصوَّر لم يكتمل (كـ`bk--imgwait`)؛ وإن سقط عاد المرسوم
+    private var ghost: Bool {
+        !course.isTraining && (loading || (imageURL != nil && !imgIn && !imgFailed))
+    }
+    private var ghostColor: Color {
+        let c = theme.isDark ? Color(red: 127/255, green: 192/255, blue: 199/255) : Color(red: 44/255, green: 94/255, blue: 101/255)
+        return c.opacity(theme.isDark ? (breathe ? 0.06 : 0.2) : (breathe ? 0.08 : 0.22))
+    }
 
     private var h: CGFloat { width / 0.7 }
     private var t: CGFloat { max(4, width * Live.num("book.thickness", 0.12)) }
@@ -77,9 +91,12 @@ struct BookCover: View {
         ZStack(alignment: .topLeading) {
             if tilt != 0 {
                 UnevenRoundedRectangle(cornerRadii: corners(rtl: !rtl), style: .continuous)
-                    .fill(Color(hex: 0x10242b))
+                    .fill(ghost ? ghostColor : Color(hex: 0x10242b))
                     .frame(width: width, height: h)
                     .projectionEffect(g.backCover)
+                if ghost {
+                    Rectangle().fill(ghostColor).frame(width: t, height: h - 2).projectionEffect(g.pages)
+                } else {
                 LinearGradient(stops: [
                     .init(color: Color(hex: 0xe3ddcd), location: 0), .init(color: Color(hex: 0xf6f2e7), location: 0.12),
                     .init(color: Color(hex: 0xe7e1d1), location: 0.25), .init(color: Color(hex: 0xf6f2e7), location: 0.38),
@@ -89,6 +106,7 @@ struct BookCover: View {
                     .overlay(LinearGradient(colors: [.black.opacity(0.18), .clear], startPoint: rtl ? .trailing : .leading, endPoint: rtl ? .leading : .trailing))
                     .frame(width: t, height: h - 2)
                     .projectionEffect(g.pages)
+                }
             }
             face(rtl: rtl)
                 .frame(width: width, height: h)
@@ -97,9 +115,17 @@ struct BookCover: View {
         }
         .frame(width: width, height: h, alignment: .topLeading)
         .environment(\.layoutDirection, .leftToRight)      // الهندسة يساريّةٌ ثابتة
-        .shadow(color: .black.opacity(theme.isDark ? 0.5 : 0.3), radius: width * 0.1, x: 0, y: width * 0.08)
+        .shadow(color: .black.opacity(ghost ? 0 : (theme.isDark ? 0.5 : 0.3)), radius: width * 0.1, x: 0, y: width * 0.08)
+        .onChange(of: imageURL) { _, _ in imgIn = false; imgFailed = false }
+        .onAppear { if ghost { startBreathing() } }
+        .onChange(of: ghost) { _, g in if g { startBreathing() } else { breathe = false } }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(course.displayName)\(activity.map { " · " + $0.label.now } ?? "")")
+    }
+
+    private func startBreathing() {
+        breathe = false
+        withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) { breathe = true }
     }
 
     /// زوايا جهة الفتح مدوّرة، وجهة الكعب شبه حادّة
@@ -110,25 +136,35 @@ struct BookCover: View {
 
     @ViewBuilder private func face(rtl: Bool) -> some View {
         ZStack {
-            if course.isTraining { badge } else { drawn }
+            if course.isTraining { badge } else if !ghost { drawn }
+            if ghost {
+                // الشبح: لونٌ باهتٌ يخفّ ويقوى، لا كتابةَ عليه، وحلقةٌ صغيرةٌ تدور في وسطه
+                ghostColor
+                GhostRing(size: max(10, width * 0.16), isDark: theme.isDark)
+            }
             if let imageURL, !course.isTraining {
-                AsyncImage(url: imageURL, transaction: Transaction(animation: .easeOut(duration: 0.25))) { phase in
+                AsyncImage(url: imageURL) { phase in
                     switch phase {
-                    case .success(let img): img.resizable().aspectRatio(contentMode: .fill)
-                    case .empty: Color.white.opacity(0.001).shimmer(active: true)
+                    // لا تُرى الصورة وهي تصل: تظهر دفعةً حين تكتمل، بتلاشٍ قصير
+                    case .success(let img):
+                        img.resizable().aspectRatio(contentMode: .fill)
+                            .opacity(imgIn ? 1 : 0)
+                            .onAppear { withAnimation(.easeOut(duration: 0.22)) { imgIn = true } }
+                    case .failure: Color.clear.onAppear { imgFailed = true }
                     default: Color.clear
                     }
                 }
                 .frame(width: width, height: h)
             }
-            if loading { Color.clear.shimmer(active: true) }
             // ظلّ الكعب ولمعته
+            if !ghost {
             LinearGradient(stops: [.init(color: .black.opacity(0.32), location: 0), .init(color: .white.opacity(0.10), location: 0.35),
                                    .init(color: .black.opacity(0.06), location: 0.6), .init(color: .clear, location: 1)],
                            startPoint: rtl ? .trailing : .leading, endPoint: rtl ? .leading : .trailing)
                 .frame(width: width * 0.1)
                 .frame(maxWidth: .infinity, alignment: rtl ? .trailing : .leading)
-            if let activity { BookRibbon(activity: activity, bookWidth: width) }
+            }
+            if let activity, !ghost { BookRibbon(activity: activity, bookWidth: width) }
         }
     }
 
@@ -205,6 +241,7 @@ struct BookBundle: View {
     var tilt: Double = Live.dbl("book.tilt", 26)
     /// التفتّح: ٠ مغلقة متراكبة ← ١ منفصلة معتدلة (كـ`--o` في الموقع)
     var open: Double = 0
+    var loading = false
     /// المختار منهما؛ الآخر يبهت بقدر التفتّح (لا بهتان وهي مغلقة)
     var selected: BookActivity = .lecture
     /// نقرُ أحد الكتابين في الحزمة المتمركزة يختاره
@@ -214,13 +251,13 @@ struct BookBundle: View {
         let s = width / 98
         let o = CGFloat(open)
         ZStack {
-            BookCover(course: course, imageURL: labURL, width: width * (0.95 + 0.05 * o), tilt: tilt, activity: .lab)
+            BookCover(course: course, imageURL: labURL, width: width * (0.95 + 0.05 * o), tilt: tilt, loading: loading, activity: .lab)
                 .modifier(Unpicked(amount: selected == .lab ? 0 : open))
                 .rotationEffect(.degrees(-4 + 4 * open))
                 .offset(x: (-6 - 68 * o) * s, y: (-2 + 2 * o) * s)
                 .onTapGesture { onPick?(.lab) }
                 .allowsHitTesting(onPick != nil)
-            BookCover(course: course, imageURL: lectureURL, width: width, tilt: tilt, activity: .lecture)
+            BookCover(course: course, imageURL: lectureURL, width: width, tilt: tilt, loading: loading, activity: .lecture)
                 .modifier(Unpicked(amount: selected == .lecture ? 0 : open))
                 .rotationEffect(.degrees(7 - 7 * open))
                 .offset(x: (10 + 64 * o) * s, y: (5 - 5 * o) * s)
@@ -245,37 +282,30 @@ private struct Unpicked: ViewModifier {
 
 // MARK: - الهيكل ريثما تُحمَّل الكتب
 
-/// كتابٌ هيكليّ بالهندسة نفسها: سطوحٌ رماديّة ولمعةٌ تمرّ
+/// الحلقة الصغيرة الدائرة في وسط الشبح (كـ`bkGhostRing`)
+struct GhostRing: View {
+    let size: CGFloat
+    let isDark: Bool
+    @State private var spin = false
+    var body: some View {
+        let base = isDark ? Color(red: 127/255, green: 192/255, blue: 199/255) : Color(red: 44/255, green: 94/255, blue: 101/255)
+        ZStack {
+            Circle().stroke(base.opacity(isDark ? 0.2 : 0.22), lineWidth: 2)
+            Circle().trim(from: 0, to: 0.25).stroke(base, style: StrokeStyle(lineWidth: 2, lineCap: .butt))
+                .rotationEffect(.degrees(spin ? 360 : 0))
+        }
+        .frame(width: size, height: size)
+        .onAppear { withAnimation(.linear(duration: 0.8).repeatForever(autoreverses: false)) { spin = true } }
+    }
+}
+
+/// كتابٌ لم تُعرف مادّته بعد (القائمة لم تصل): الشبح نفسه بالهندسة نفسها
 struct BookSkeleton: View {
-    @Environment(\.theme) private var theme
-    @Environment(\.layoutDirection) private var dir
     var width: CGFloat = 104
     var tilt: Double = Live.dbl("book.tilt", 26)
-
     var body: some View {
-        let h = width / 0.7, t = max(4, width * 0.12)
-        let g = BookGeometry(w: width, h: h, t: t, tilt: tilt, rtl: dir == .rightToLeft)
-        ZStack(alignment: .topLeading) {
-            if tilt != 0 {
-                RoundedRectangle(cornerRadius: 3).fill(theme.ink.opacity(0.10)).frame(width: width, height: h).projectionEffect(g.backCover)
-                Rectangle().fill(theme.ink.opacity(0.06)).frame(width: t, height: h - 2).projectionEffect(g.pages)
-            }
-            RoundedRectangle(cornerRadius: 3).fill(theme.ink.opacity(0.08))
-                .overlay {
-                    VStack(spacing: width * 0.06) {
-                        Capsule().fill(theme.ink.opacity(0.08)).frame(width: width * 0.3, height: width * 0.07)
-                        Capsule().fill(theme.ink.opacity(0.10)).frame(width: width * 0.5, height: width * 0.16)
-                        Capsule().fill(theme.ink.opacity(0.07)).frame(width: width * 0.55, height: width * 0.04)
-                    }
-                }
-                .shimmer(active: true)
-                .clipShape(RoundedRectangle(cornerRadius: 3))
-                .frame(width: width, height: h)
-                .projectionEffect(g.front)
-        }
-        .frame(width: width, height: h, alignment: .topLeading)
-        .environment(\.layoutDirection, .leftToRight)
-        .accessibilityHidden(true)
+        BookCover(course: Course(code: " ", ar: ""), imageURL: nil, width: width, tilt: tilt, loading: true)
+            .accessibilityHidden(true)
     }
 }
 
@@ -291,8 +321,6 @@ struct BookSkeletonReel: View {
                 ForEach(k == 0 ? [0] : [-k, k], id: \.self) { d in
                     VStack(spacing: 9) {
                         BookSkeleton(width: w, tilt: d == 0 ? Live.dbl("reel.heroTilt", 9) : Live.dbl("book.tilt", 26))
-                        Capsule().fill(theme.ink.opacity(0.08)).frame(width: w * 0.62, height: 10)
-                        Capsule().fill(theme.ink.opacity(0.06)).frame(width: w * 0.24, height: 8)
                     }
                     .frame(width: 132)
                     .environment(\.layoutDirection, dir)
@@ -355,6 +383,8 @@ struct CoverFlowReel: View {
     @Binding var centered: String?
     /// المختار في حزمة المحاضرة/المعمل (true = المعمل)
     @Binding var labPicks: [String: Bool]
+    /// قائمة الأغلفة لم تصل بعد: الكتب بلا غلافٍ معروف أشباحٌ تتنفّس
+    var coversPending = false
 
     @State private var c: Double = 0
     @State private var dragFrom: Double?
@@ -421,11 +451,12 @@ struct CoverFlowReel: View {
             Group {
                 if course.lab {
                     BookBundle(course: course, lectureURL: coverURL(course), labURL: labCoverURL(course) ?? coverURL(course),
-                               width: bw * 0.94, tilt: tilt, open: near,
+                               width: bw * 0.94, tilt: tilt, open: near, loading: coversPending && coverURL(course) == nil,
                                selected: (labPicks[course.code] ?? false) ? .lab : .lecture,
                                onPick: isCenter ? { a in withAnimation(.easeOut(duration: 0.32)) { labPicks[course.code] = (a == .lab) } } : nil)
                 } else {
-                    BookCover(course: course, imageURL: coverURL(course), width: bw, tilt: tilt)
+                    BookCover(course: course, imageURL: coverURL(course), width: bw, tilt: tilt,
+                              loading: coversPending && coverURL(course) == nil)
                 }
             }
             VStack(spacing: 1) {

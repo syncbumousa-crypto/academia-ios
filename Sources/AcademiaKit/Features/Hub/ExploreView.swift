@@ -285,8 +285,6 @@ struct AcademicShelf: View {
                         ForEach(0..<5, id: \.self) { k in
                             VStack(alignment: .leading, spacing: 6) {
                                 BookSkeleton(width: 88)
-                                Capsule().fill(theme.ink.opacity(0.08)).frame(width: 70, height: 9)
-                                Capsule().fill(theme.ink.opacity(0.06)).frame(width: 40, height: 7)
                             }
                             .frame(width: 104)
                             .choreo(.book, k)

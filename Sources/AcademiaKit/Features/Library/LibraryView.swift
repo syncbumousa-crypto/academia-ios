@@ -41,7 +41,8 @@ struct LibraryView: View {
                                       subtitle: L("جرّب رمز المادة مثل ACCT أو اسمها العربي", "Try a code like ACCT or the Arabic name"))
                         } else {
                             CoverFlowReel(courses: list, coverURL: { store.coverURL($0.code) }, labCoverURL: { store.labCoverURL($0.code) },
-                                          centered: $centered, labPicks: $labPicks)
+                                          centered: $centered, labPicks: $labPicks,
+                                          coversPending: store.loading && store.covers.isEmpty)
                             .choreo(.shelf, 2)
 
                             if let code = centered ?? list.first?.code, let course = store.course(code) {
