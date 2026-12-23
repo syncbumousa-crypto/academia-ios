@@ -3,9 +3,6 @@ import SwiftUI
 /// رأس كل شاشة رئيسية: العلامة واسم المكان (وهو نفسه مبدّل المجتمعات)، وقرص الحساب.
 /// هذا مقابلُ `#side-com` المخفيّ في الموقع — هنا ظاهرٌ دائمًا: منه تخرج إلى «أكاديميا» أو تدخل مجتمعًا آخر.
 struct SpaceHeader: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.theme) private var theme
-    @Environment(\.space) private var space
     var title: String
     @Binding var showAccount: Bool
 
@@ -13,38 +10,50 @@ struct SpaceHeader: View {
         // العلامة والاسم في الوسط، ترويسةً للموقع
         HStack(spacing: 10) {
             Spacer(minLength: 0)
-            Menu {
-                Section(L("أنت الآن في", "You're in")) {
-                    Button {
-                        model.leaveToHub()
-                    } label: {
-                        Label(L("أكاديميا — بلا مجتمع", "Academia — no community"), systemImage: space == .hub ? "checkmark" : "sparkles")
-                    }
-                    ForEach(Community.allCases) { c in
-                        Button {
-                            model.enter(c)
-                        } label: {
-                            Label(c.name.now, systemImage: space == .community(c) ? "checkmark" : "building.columns")
-                        }
-                    }
-                }
-            } label: {
-                HStack(spacing: 8) {
-                    // سهم التبديل على يمين العلامة (أوّلها بالعربي)
-                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).foregroundStyle(theme.inkSoft)
-                    AcademiaMark(size: 26).foregroundStyle(theme.mark)
-                    Text(title).font(.display(size: 20, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1)
-                        .choreo(.name)
-                }
-                .contentShape(Rectangle())
-            }
-            .accessibilityLabel(L("بدّل المجتمع", "Switch community"))
+            SpaceSwitcher(title: title, markSize: 26, titleSize: 20)
             Spacer(minLength: 0)
-            // الحساب صار تبويبًا في الشريط — فلا قرصَ هنا
         }
         .padding(.horizontal, 18)
         .padding(.top, 6)
         .padding(.bottom, 8)
+    }
+}
+
+/// العلامة واسم المكان، وهو نفسه مبدّل المجتمعات (سهمه على يمين العلامة)
+struct SpaceSwitcher: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    @Environment(\.space) private var space
+    var title: String
+    var markSize: CGFloat = 26
+    var titleSize: CGFloat = 20
+
+    var body: some View {
+        Menu {
+            Section(L("أنت الآن في", "You're in")) {
+                Button {
+                    model.leaveToHub()
+                } label: {
+                    Label(L("أكاديميا — بلا مجتمع", "Academia — no community"), systemImage: space == .hub ? "checkmark" : "sparkles")
+                }
+                ForEach(Community.allCases) { c in
+                    Button {
+                        model.enter(c)
+                    } label: {
+                        Label(c.name.now, systemImage: space == .community(c) ? "checkmark" : "building.columns")
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 7) {
+                Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).foregroundStyle(theme.inkSoft)
+                AcademiaMark(size: markSize).foregroundStyle(theme.mark)
+                Text(title).font(.display(size: titleSize, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1).fixedSize()
+                    .choreo(.name)
+            }
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel(L("بدّل المجتمع", "Switch community"))
     }
 }
 

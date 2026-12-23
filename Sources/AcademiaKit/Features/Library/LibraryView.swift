@@ -5,6 +5,7 @@ import SwiftUI
 struct LibraryView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
+    @Environment(\.layoutDirection) private var dir
     let community: Community
     @Binding var showAccount: Bool
 
@@ -18,6 +19,7 @@ struct LibraryView: View {
     @State private var chromeHidden = false
     @State private var mastH: CGFloat = 120
     @State private var lastToggle = Date.distantPast
+    @FocusState private var searching: Bool
 
     var body: some View {
         let store = model.catalog(community)
@@ -66,6 +68,7 @@ struct LibraryView: View {
                     // الصفحة القصيرة (لا قسمَ مفتوح) لا تُخفي شيئًا: كان الإخفاء يغيّر مساحتها فيردّها فيُظهر — فتتلقلق
                     guard new.room > 160 else { if chromeHidden { withAnimation(.smooth(duration: 0.3)) { chromeHidden = false } }; return }
                     // وبعد كلّ تبدّلٍ مهلةٌ قصيرة: تغيّرُ المساحة نفسُه يحرّك الموضع، فلا يُحسب حركةً من المستخدم
+                    guard !searching else { return }   // والكاتب في البحث لا تهرب منه كبسولته
                     guard Date.now.timeIntervalSince(lastToggle) > 0.45 else { return }
                     let d = new.y - old.y
                     let hide: Bool? = new.y < 60 ? false : (d > 6 ? true : (d < -6 ? false : nil))
@@ -100,48 +103,71 @@ struct LibraryView: View {
         }
     }
 
-    /// ترويسة المكتبة: العلامة واسم المجتمع في الوسط، والبحث تحتها — قطعةٌ واحدة طافية
+    /// ترويسة المكتبة: كبسولةٌ زجاجيّة واحدة — العلامة واسم المجتمع ثمّ البحث بعدّاده والتصنيفات.
+    /// ضغطُ البحث يُخرج العلامة والاسم بحركةٍ فيتّسع الحقل كلَّه، والرجوع يعيدهما
     private func masthead(count: Int, store: CatalogStore) -> some View {
-        VStack(spacing: 0) {
-            SpaceHeader(title: community.brand.now, showAccount: $showAccount)
-            searchLine(count: count, store: store)
-                .padding(.horizontal, 18)
+        VStack(spacing: 8) {
+            searchCapsule(count: count)
+                .padding(.horizontal, 14)
                 .choreo(.field, 0)
-            if !filter.isEmpty && filter.activeCount > 0 { activeFilters(store).padding(.top, 8).choreo(.chips, 1) }
+            if !filter.isEmpty && filter.activeCount > 0 { activeFilters(store).choreo(.chips, 1) }
         }
+        .padding(.top, 6)
         .padding(.bottom, 8)
-        // ترويسةٌ مفصولة: أرضٌ صافية بلون الصفحة تمتدّ تحت شريط الحالة، وخطٌّ رفيعٌ يحدّها من تحت
-        .background(theme.bg.ignoresSafeArea(edges: .top))
     }
 
-    private func searchLine(count: Int, store: CatalogStore) -> some View {
+    private func searchCapsule(count: Int) -> some View {
         let results: String = L10n.current == .ar ? "\(count) نتيجة" : "\(count) results"
         let countText: String = filter.isEmpty ? ArabicPlural.courses(count) : results
         return HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .medium)).foregroundStyle(theme.inkSoft)
+            if !searching {
+                SpaceSwitcher(title: community.brand.now, markSize: 22, titleSize: 17)
+                    .transition(.asymmetric(
+                        insertion: .scale(scale: 0.6, anchor: .leading).combined(with: .opacity).combined(with: .offset(x: dir == .rightToLeft ? 24 : -24)),
+                        removal: .scale(scale: 0.5, anchor: .leading).combined(with: .opacity).combined(with: .offset(x: dir == .rightToLeft ? 30 : -30))))
+                Capsule().fill(theme.border).frame(width: 1, height: 22)
+                    .transition(.opacity)
+            }
+            Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .medium)).foregroundStyle(theme.inkSoft)
             TextField(L("ابحث عن مادة…", "Search courses…"), text: $filter.query)
-                .font(.plex(size: 17, weight: .medium))
+                .font(.plex(size: 16, weight: .medium))
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.characters)
+                .focused($searching)
+                .submitLabel(.search)
                 .fieldAlignment()
                 .frame(maxWidth: .infinity)
             Text(countText)
-                .font(.plex(.footnote, weight: .bold)).monospacedDigit().foregroundStyle(theme.inkSoft)
-            Button { showFilter = true } label: {
-                ZStack(alignment: .topTrailing) {
-                    Image(systemName: "line.3.horizontal.decrease").font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(theme.isDark ? theme.accentA : theme.gold)
-                        .frame(width: 40, height: 40)
-                    if filter.activeCount > 0 {
-                        Text("\(filter.activeCount)").font(.plex(size: 10, weight: .bold)).foregroundStyle(theme.onAccent)
-                            .frame(width: 16, height: 16).background(Circle().fill(theme.pill))
+                .font(.plex(.caption, weight: .bold)).monospacedDigit().foregroundStyle(theme.inkSoft)
+                .lineLimit(1).fixedSize()
+            if searching {
+                Button { filter.query = ""; searching = false } label: {
+                    Image(systemName: "xmark.circle.fill").font(.system(size: 17)).foregroundStyle(theme.inkSoft)
+                }
+                .buttonStyle(.plain)
+                .transition(.scale.combined(with: .opacity))
+                .accessibilityLabel(L("إلغاء البحث", "Cancel search"))
+            } else {
+                Button { showFilter = true } label: {
+                    ZStack(alignment: .topTrailing) {
+                        Image(systemName: "line.3.horizontal.decrease").font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(theme.isDark ? theme.accentA : theme.gold)
+                            .frame(width: 34, height: 34)
+                        if filter.activeCount > 0 {
+                            Text(verbatim: "\(filter.activeCount)").font(.plex(size: 10, weight: .bold)).foregroundStyle(theme.onAccent)
+                                .frame(width: 16, height: 16).background(Circle().fill(theme.pill))
+                        }
                     }
                 }
+                .buttonStyle(.plain)
+                .transition(.scale.combined(with: .opacity))
+                .accessibilityLabel(L("تصنيفات", "Filters"))
             }
-            .accessibilityLabel(L("تصنيفات", "Filters"))
         }
-        .frame(height: 48)
-        .overlay(alignment: .bottom) { Rectangle().fill(theme.border).frame(height: 1) }
+        .padding(.leading, 16).padding(.trailing, 10)
+        .frame(height: 54)
+        .glass(Capsule())
+        .animation(.spring(response: 0.42, dampingFraction: 0.82), value: searching)
     }
 
     private func activeFilters(_ store: CatalogStore) -> some View {
