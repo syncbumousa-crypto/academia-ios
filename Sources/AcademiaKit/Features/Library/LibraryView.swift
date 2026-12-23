@@ -29,7 +29,7 @@ struct LibraryView: View {
                 ScreenBackground()
                 ScrollView {
                     VStack(spacing: 0) {
-                        Color.clear.frame(height: mastH)      // مكان الترويسة الطافية فوقه
+                        Color.clear.frame(height: mastH + Live.num("page.top", 14))      // مكان الترويسة الطافية، وهامشٌ فوق المحتوى
 
                         if store.courses.isEmpty {
                             if store.loading || store.error == nil {
@@ -112,7 +112,7 @@ struct LibraryView: View {
                 .choreo(.field, 0)
             if !filter.isEmpty && filter.activeCount > 0 { activeFilters(store).choreo(.chips, 1) }
         }
-        .padding(.top, 6)
+        .padding(.top, Live.num("mast.top", 18))     // الكبسولة أنزل قليلًا عن حافّة الشاشة
         .padding(.bottom, 8)
     }
 
