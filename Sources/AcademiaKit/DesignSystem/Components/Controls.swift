@@ -84,7 +84,7 @@ enum ChipSkin: String, CaseIterable, Identifiable {
 struct Chip: View {
     @Environment(\.theme) private var theme
     @Environment(\.usePostFont) private var postFont
-    @Environment(\.chipSkinOverride) private var override
+    @Environment(\.chipSkinOverride) private var forcedSkin
     @AppStorage("chipSkin") private var skinRaw = ChipSkin.gold.rawValue
     let title: String
     var count: Int? = nil
@@ -92,7 +92,7 @@ struct Chip: View {
     var action: () -> Void
 
     /// الجلد لا يُطبَّق إلا داخل الورقة (حيث خطّ المساهمات) — وخارجها الذهبيّ المعتاد
-    private var skin: ChipSkin { override ?? (postFont ? (ChipSkin(rawValue: skinRaw) ?? .gold) : .gold) }
+    private var skin: ChipSkin { forcedSkin ?? (postFont ? (ChipSkin(rawValue: skinRaw) ?? .gold) : .gold) }
 
     var body: some View {
         Button(action: action) {
