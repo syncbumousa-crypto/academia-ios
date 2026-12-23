@@ -361,7 +361,7 @@ private struct FilterSheetGround: View {
     @Environment(\.theme) private var theme
     @AppStorage("filterSkin2") private var raw = FilterSkin.soft.rawValue
     var body: some View {
-        let skin = FilterSkin(rawValue: raw) ?? .soft
+        let skin: FilterSkin = .inkDeepest     // مقرَّر: «ليليّ حالك»
         let t = theme.tint, dark = theme.isDark
         ZStack {
             switch skin {
@@ -401,19 +401,35 @@ private struct FilterSheetGround: View {
     }
 }
 
-/// أزرار تجربة جلد الورقة (أعلاها)
+/// أزرار تجربة جلد الشريحة المختارة (أعلى الورقة)
 private struct FilterSkinPicker: View {
-    @AppStorage("filterSkin2") private var raw = FilterSkin.soft.rawValue
+    @AppStorage("chipSkin") private var raw = ChipSkin.gold.rawValue
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(FilterSkin.allCases) { k in
-                    Chip(title: k.title.now, selected: raw == k.rawValue) { withAnimation(.smooth(duration: 0.3)) { raw = k.rawValue } }
+        VStack(alignment: .leading, spacing: 6) {
+            Text(L("ثيم الزرّ المختار — جرّب", "Selected chip theme — try one")).font(.postText(size: 12, weight: .bold)).opacity(0.7)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(ChipSkin.allCases) { k in
+                        // كلّ زرٍّ يعرض جلده هو مختارًا — فيُرى الشكل قبل اختياره
+                        ChipPreview(skin: k, on: raw == k.rawValue) { withAnimation(.smooth(duration: 0.3)) { raw = k.rawValue } }
+                    }
                 }
+                .padding(.horizontal, 20)
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, -20)
         }
-        .padding(.horizontal, -20)
+    }
+}
+
+private struct ChipPreview: View {
+    @Environment(\.theme) private var theme
+    let skin: ChipSkin
+    let on: Bool
+    let action: () -> Void
+    var body: some View {
+        Chip(title: skin.title.now, selected: true, action: action)
+            .environment(\.chipSkinOverride, skin)
+            .overlay(Capsule().strokeBorder(on ? theme.ink.opacity(0.7) : .clear, lineWidth: 1.5).padding(-3))
     }
 }
 

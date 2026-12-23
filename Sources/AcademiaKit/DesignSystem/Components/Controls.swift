@@ -65,13 +65,34 @@ struct ProfileDisc: View {
 }
 
 /// شريحة اختيار (تصنيفات، أترام، فلاتر) — العدد بجانبها، والصفرية مطفأة
+/// جلود الشريحة المختارة داخل ورقة التصنيفات — تُجرَّب من أعلاها
+enum ChipSkin: String, CaseIterable, Identifiable {
+    case gold, petrolGlow, outline, glass, softGold, ink
+    var id: String { rawValue }
+    var title: L10n.Pair {
+        switch self {
+        case .gold: .init("ذهبي ممتلئ", "Solid gold")
+        case .petrolGlow: .init("بتروليّ مضيء", "Petrol glow")
+        case .outline: .init("إطار ذهبي", "Gold outline")
+        case .glass: .init("زجاجي", "Glass")
+        case .softGold: .init("ذهبي ناعم", "Soft gold")
+        case .ink: .init("أبيض", "White")
+        }
+    }
+}
+
 struct Chip: View {
     @Environment(\.theme) private var theme
     @Environment(\.usePostFont) private var postFont
+    @Environment(\.chipSkinOverride) private var override
+    @AppStorage("chipSkin") private var skinRaw = ChipSkin.gold.rawValue
     let title: String
     var count: Int? = nil
     var selected: Bool
     var action: () -> Void
+
+    /// الجلد لا يُطبَّق إلا داخل الورقة (حيث خطّ المساهمات) — وخارجها الذهبيّ المعتاد
+    private var skin: ChipSkin { override ?? (postFont ? (ChipSkin(rawValue: skinRaw) ?? .gold) : .gold) }
 
     var body: some View {
         Button(action: action) {
@@ -81,12 +102,47 @@ struct Chip: View {
             }
             .padding(.horizontal, 12)
             .frame(height: 32)
-            .foregroundStyle(selected ? (theme.isDark ? theme.onAccent : .white) : theme.ink)
-            .background(Capsule().fill(selected ? AnyShapeStyle(theme.isDark ? AnyShapeStyle(theme.pill) : AnyShapeStyle(theme.tint)) : AnyShapeStyle(theme.ink.opacity(0.07))))
+            .foregroundStyle(selected ? selectedInk : theme.ink)
+            .background { if selected { selectedFill } else { Capsule().fill(theme.ink.opacity(0.07)) } }
+            .overlay { if selected { selectedEdge } }
+            .shadow(color: selected && skin == .petrolGlow ? theme.tint.opacity(0.7) : .clear, radius: 8)
         }
         .buttonStyle(.plain)
         .disabled(count == 0 && !selected)
         .opacity(count == 0 && !selected ? 0.4 : 1)
+        .animation(.smooth(duration: 0.2), value: selected)
+    }
+
+    private var gold: Color { theme.isDark ? Color(hex: 0xe1c172) : theme.gold }
+
+    private var selectedInk: Color {
+        switch skin {
+        case .gold: theme.isDark ? theme.onAccent : .white
+        case .petrolGlow, .glass: .white
+        case .outline, .softGold: gold
+        case .ink: theme.isDark ? Color(hex: 0x10242b) : .white
+        }
+    }
+
+    @ViewBuilder private var selectedFill: some View {
+        switch skin {
+        case .gold: Capsule().fill(theme.isDark ? AnyShapeStyle(theme.pill) : AnyShapeStyle(theme.tint))
+        case .petrolGlow: Capsule().fill(LinearGradient(colors: [theme.tint.mix(with: .white, by: 0.18), theme.tint], startPoint: .top, endPoint: .bottom))
+        case .outline: Capsule().fill(gold.opacity(0.06))
+        case .glass: Capsule().fill(.white.opacity(0.18))
+        case .softGold: Capsule().fill(gold.opacity(0.2))
+        case .ink: Capsule().fill(theme.isDark ? Color.white : theme.ink)
+        }
+    }
+
+    @ViewBuilder private var selectedEdge: some View {
+        switch skin {
+        case .outline: Capsule().strokeBorder(gold, lineWidth: 1.5)
+        case .glass: Capsule().strokeBorder(LinearGradient(colors: [.white.opacity(0.6), .white.opacity(0.12)], startPoint: .top, endPoint: .bottom), lineWidth: 1)
+        case .softGold: Capsule().strokeBorder(gold.opacity(0.45), lineWidth: 1)
+        case .petrolGlow: Capsule().strokeBorder(.white.opacity(0.22), lineWidth: 1)
+        default: EmptyView()
+        }
     }
 }
 
@@ -408,5 +464,14 @@ extension EnvironmentValues {
     var usePostFont: Bool {
         get { self[UsePostFontKey.self] }
         set { self[UsePostFontKey.self] = newValue }
+    }
+}
+
+private struct ChipSkinOverrideKey: EnvironmentKey { static let defaultValue: ChipSkin? = nil }
+extension EnvironmentValues {
+    /// معاينة جلدٍ بعينه (أزرار التجربة تعرض كلٌّ جلدَه)
+    var chipSkinOverride: ChipSkin? {
+        get { self[ChipSkinOverrideKey.self] }
+        set { self[ChipSkinOverrideKey.self] = newValue }
     }
 }
