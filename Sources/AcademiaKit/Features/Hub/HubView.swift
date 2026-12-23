@@ -6,10 +6,15 @@ struct HubView: View {
     @State private var tab: HubTab = .explore
     @State private var showAccount = false
 
-    enum HubTab: Hashable { case explore, nook, exams, stats }
+    enum HubTab: Hashable { case explore, nook, exams, stats, account }
 
     var body: some View {
         TabView(selection: $tab) {
+            // الحساب تبويبٌ مع أخواته، أيقونةً مجرّدةً بلا إطار — أوّلها فيقع يمينًا بالعربي
+            Tab(L("حسابي", "Account"), systemImage: "person.crop.circle", value: HubTab.account) {
+                AccountSheet()
+                    .modifier(ContentTint())
+            }
             Tab(L("استكشاف", "Explore"), systemImage: "safari", value: HubTab.explore) {
                 ExploreView(showAccount: $showAccount)
                     .modifier(ContentTint())
@@ -30,7 +35,6 @@ struct HubView: View {
         // نفس توجّه المجتمعات: شريطٌ جانبيّ على الآيباد، وشريطٌ سفليّ على الآيفون
         .tabViewStyle(.sidebarAdaptable)
         .modifier(NeutralTabs())
-        .modifier(ProfileCorner(showAccount: $showAccount))
         .sheet(isPresented: $showAccount) {
             AccountSheet().themed(.hub)
         }

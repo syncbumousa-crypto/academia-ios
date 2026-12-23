@@ -8,10 +8,15 @@ struct CommunityShell: View {
     @State private var tab: Tab_ = .library
     @State private var showAccount = false
 
-    enum Tab_: Hashable { case library, nook, exams, chats, stats }
+    enum Tab_: Hashable { case library, nook, exams, chats, stats, account }
 
     var body: some View {
         TabView(selection: $tab) {
+            // الحساب تبويبٌ مع أخواته، أيقونةً مجرّدةً بلا إطار — أوّلها فيقع يمينًا بالعربي
+            Tab(L("حسابي", "Account"), systemImage: "person.crop.circle", value: Tab_.account) {
+                AccountSheet()
+                    .modifier(ContentTint())
+            }
             Tab(L("المكتبة", "Library"), systemImage: "book", value: Tab_.library) {
                 LibraryView(community: community, showAccount: $showAccount)
                     .modifier(ContentTint())
@@ -33,7 +38,6 @@ struct CommunityShell: View {
         }
         .tabViewStyle(.sidebarAdaptable)
         .modifier(NeutralTabs())
-        .modifier(ProfileCorner(showAccount: $showAccount))
         .sheet(isPresented: $showAccount) {
             AccountSheet().themed(.community(community))
         }

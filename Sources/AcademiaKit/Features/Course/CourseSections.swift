@@ -84,33 +84,36 @@ struct CourseSections: View {
     private func tabButton(_ t: CourseTab) -> some View {
         let on = selected == t
         let faces = store.faces(t, me: me)
+        let field = t == .maydan
         return Button {
             withAnimation(Motion.morph) { selected = on ? nil : t }
         } label: {
-            // الأيقونة فوق الاسم والوجوه تحتهما (كأقسام الموقع)
-            VStack(spacing: 4) {
-                if t == .maydan {
+            // الأيقونة فوق الاسم والوجوه تحتهما (كأقسام الموقع)؛ و«الميدان» إطارُ ساحاته واسمه محفورٌ في حافّته
+            VStack(spacing: 5) {
+                if field {
                     MaydanGlyph(active: on)
                 } else {
-                    SiteIcon(name: t.siteIcon, filled: on, size: 20)
+                    SiteIcon(name: t.siteIcon, filled: on, size: 22)
                         .foregroundStyle(Theme.color(t))
+                        .frame(height: 24)
+                    Text(t.title(community).now).font(.plex(.caption, weight: on ? .bold : .semibold))
+                        .foregroundStyle(on ? theme.ink : theme.inkSoft).lineLimit(1).minimumScaleFactor(0.8)
                 }
-                Text(t.title(community).now).font(.plex(.caption, weight: on ? .bold : .semibold))
-                    .foregroundStyle(on ? theme.ink : theme.inkSoft).lineLimit(1)
-                // وجوه المساهمين تحت الأيقونة والاسم في كلّ قسم (ومكانها محفوظٌ وإن خلت، فتصطفّ الأسماء)
-                if faces.isEmpty { Color.clear.frame(height: 14) } else { FacesStack(faces: faces, size: 14) }
+                // وجوه المساهمين تحت كلّ قسم (ومكانها محفوظٌ وإن خلت، فتصطفّ الأقسام)
+                Group {
+                    if faces.isEmpty { Color.clear } else { FacesStack(faces: faces, size: 20) }
+                }
+                .frame(height: 22)
             }
-            .padding(.horizontal, 12)
-            .frame(minWidth: 64)
-            .frame(height: t == .maydan ? 92 : 84)
-            .padding(.bottom, 2)
+            .padding(.horizontal, field ? 8 : 6)
+            .frame(width: field ? nil : Live.num("tabs.width", 92))
+            .frame(height: Live.num("tabs.height", 96))
             .background {
-                // «الميدان» لسانٌ مدوَّر الأعلى نازلٌ إلى الخطّ (كالموقع)، وسائر الأقسام بطاقاتٌ فوقه
                 // كلّ قسمٍ لسانٌ مدوَّر الأعلى نازلٌ إلى الخطّ، و«الميدان» أبرزُها لونًا
                 UnevenRoundedRectangle(cornerRadii: .init(topLeading: 16, bottomLeading: 0, bottomTrailing: 0, topTrailing: 16),
                                        style: .continuous)
                     .fill(on ? Theme.color(t).opacity(theme.isDark ? 0.18 : 0.16)
-                             : (t == .maydan ? Theme.color(t).opacity(theme.isDark ? 0.12 : 0.13) : theme.ink.opacity(0.05)))
+                             : (field ? Theme.color(t).opacity(theme.isDark ? 0.12 : 0.13) : theme.ink.opacity(0.05)))
                     .overlay(alignment: .bottom) {
                         if on { Capsule().fill(Theme.color(t)).frame(height: 3).padding(.horizontal, 12).matchedGeometryEffect(id: "ul", in: ns) }
                     }
@@ -118,13 +121,10 @@ struct CourseSections: View {
         }
         .buttonStyle(.plain)
         .overlay(alignment: dir == .rightToLeft ? .topTrailing : .topLeading) {
-            // شارة «دورات» على زاوية «الميدان» العليا اليسرى
-            if t == .maydan {
-                Text(L("دورات", "Courses")).font(.plex(size: 9, weight: .bold)).foregroundStyle(theme.onAccent)
-                    .padding(.horizontal, 6).frame(height: 15).background(Capsule().fill(theme.pill))
-                    .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
-                    .rotationEffect(.degrees(-12))
-                    .offset(x: -8, y: -7)
+            // بطاقة «دورات» معلّقةٌ على زاوية «الميدان» العليا اليسرى بصريًّا، مائلةً إلى اليسار (كـ`.cm-mf__bdg`)
+            if field {
+                CoursesTag().offset(x: -14, y: -8)
+                    .environment(\.layoutDirection, .leftToRight)   // الإزاحة يسارًا في اللغتين
                     .allowsHitTesting(false)
             }
         }
@@ -215,16 +215,85 @@ struct CourseSections: View {
 struct MaydanGlyph: View {
     @Environment(\.theme) private var theme
     var active: Bool
+    @State private var nameW: CGFloat = 50
+
+    private static let order: [PackArea] = [.videos, .references, .summary, .bank]
+
     var body: some View {
-        HStack(spacing: 3) {
-            ForEach(PackArea.allCases.reversed()) { a in
-                SiteIcon(name: a.siteIcon, filled: active, size: 12)
-                    .foregroundStyle(Theme.color(a))
-                    .frame(width: 20, height: 22)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(Theme.color(a).opacity(0.16)))
+        let line = theme.ink.opacity(0.16)
+        VStack(spacing: 0) {
+            // الساحات الأربع بينها فواصل رفيعة
+            HStack(spacing: 0) {
+                ForEach(Array(Self.order.enumerated()), id: \.offset) { k, a in
+                    if k > 0 { Capsule().fill(theme.ink.opacity(0.22)).frame(width: 2, height: 14).frame(width: 5) }
+                    VStack(spacing: 2) {
+                        SiteIcon(name: a.siteIcon, filled: active, size: 14)
+                        Text(a.title.now).font(.plex(size: 8.5, weight: .bold)).lineLimit(1).fixedSize()
+                    }
+                    .foregroundStyle(theme.isDark ? Theme.color(a) : Theme.color(a).mix(with: Color(hex: 0x14233f), by: 0.32))
+                    .padding(.horizontal, a == .summary ? 8 : 3)
+                    .frame(minWidth: 30)
+                    .frame(height: 36)
+                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Theme.color(a).opacity(0.15)))
+                }
+            }
+            .padding(.horizontal, 3).padding(.top, 3).padding(.bottom, 2)
+            // والاسم محفورٌ في الحافّة السفلى: الإطار مقفلٌ من فوق، ومفتوحٌ من تحت حيث الاسم
+            Text(L("الميدان", "Maydan")).font(.display(size: 14, weight: .bold)).foregroundStyle(theme.ink)
+                .fixedSize()
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { nameW = $0 }
+                .frame(height: 16)
+                .padding(.top, -8)
+        }
+        .overlay {
+            GeometryReader { g in
+                let r: CGFloat = 9, y = g.size.height - 8
+                Path { p in
+                    let gap = (nameW + 10) / 2, mid = g.size.width / 2
+                    p.move(to: CGPoint(x: mid - gap, y: y))
+                    p.addLine(to: CGPoint(x: r, y: y))
+                    p.addQuadCurve(to: CGPoint(x: 0, y: y - r), control: CGPoint(x: 0, y: y))
+                    p.addLine(to: CGPoint(x: 0, y: r))
+                    p.addQuadCurve(to: CGPoint(x: r, y: 0), control: .zero)
+                    p.addLine(to: CGPoint(x: g.size.width - r, y: 0))
+                    p.addQuadCurve(to: CGPoint(x: g.size.width, y: r), control: CGPoint(x: g.size.width, y: 0))
+                    p.addLine(to: CGPoint(x: g.size.width, y: y - r))
+                    p.addQuadCurve(to: CGPoint(x: g.size.width - r, y: y), control: CGPoint(x: g.size.width, y: y))
+                    p.addLine(to: CGPoint(x: mid + gap, y: y))
+                }
+                .stroke(line, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
             }
         }
         .accessibilityHidden(true)
+    }
+}
+
+/// بطاقة السعر الذهبيّة «دورات»: طرفٌ مدبّبٌ وثقب، مائلةٌ ‎16°‎ (كـ`.cm-mf__bdg`)
+struct CoursesTag: View {
+    var body: some View {
+        Text(L("دورات", "Courses"))
+            .font(.display(size: 9.5, weight: .bold))
+            .foregroundStyle(Color(hex: 0x1b2427))
+            .padding(.leading, 15).padding(.trailing, 8).padding(.vertical, 4)
+            .background(TagShape().fill(Color(hex: 0xd4b36a), style: FillStyle(eoFill: true)))
+            .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
+            .rotationEffect(.degrees(-16))
+    }
+}
+
+private struct TagShape: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX + 8, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX - 4, y: r.minY))
+        p.addQuadCurve(to: CGPoint(x: r.maxX, y: r.minY + 4), control: CGPoint(x: r.maxX, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY - 4))
+        p.addQuadCurve(to: CGPoint(x: r.maxX - 4, y: r.maxY), control: CGPoint(x: r.maxX, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.minX + 8, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.minX, y: r.midY))
+        p.closeSubpath()
+        p.addEllipse(in: CGRect(x: r.minX + 6.2, y: r.midY - 2.3, width: 4.6, height: 4.6))   // الثقب
+        return p
     }
 }
 

@@ -123,7 +123,10 @@ struct AvatarView: View {
             }
         }
         .frame(width: size, height: size)
-        .overlay(Circle().strokeBorder(theme.bg, lineWidth: 1.5))
+        .clipShape(Circle())
+        // الحلقة حول الصورة لا فوقها: قرصٌ بلون الأرض خلفها أكبرُ منها، فتكتمل الحلقة من كلّ جهة ولو تراكبت الوجوه
+        .padding(max(1.5, size * 0.08))
+        .background(Circle().fill(theme.bg))
     }
 }
 
