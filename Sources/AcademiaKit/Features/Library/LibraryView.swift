@@ -177,7 +177,7 @@ struct LibraryView: View {
                 }
                 .buttonStyle(.plain)
                 .transition(.scale.combined(with: .opacity))
-                .accessibilityLabel(L("تصنيفات", "Filters"))
+                .accessibilityLabel(L("الفلاتر", "Filters"))
             }
         }
         .padding(.leading, 16).padding(.trailing, 10)
@@ -317,14 +317,18 @@ struct FilterSheet: View {
             // حاوية التنقّل تفرش أرضًا معتمة فوق زجاج الورقة — تُنزع، ويشفّ شريطها، فيُرى ما خلف الورقة غائمًا
             .containerBackground(.clear, for: .navigation)
             .toolbarBackground(.hidden, for: .navigationBar)
-            .navigationTitle(L("تصنيفات", "Filters"))
             .navigationBarTitleDisplayMode(.inline)
 
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L("مسح", "Clear")) { let q = filter.query; filter = CourseFilter(); filter.query = q }.disabled(filter.activeCount == 0)
+                // العنوان في البداية (يمينًا بالعربي)، و«مسح» في النهاية مكان «تم» — والورقة تُغلق بسحبها
+                ToolbarItem(placement: .topBarLeading) {
+                    Text(L("الفلاتر", "Filters")).font(.postText(size: 18, weight: .bold)).foregroundStyle(theme.ink)
                 }
-                ToolbarItem(placement: .confirmationAction) { Button(L("تم", "Done")) { dismiss() }.bold() }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(L("مسح", "Clear")) { let q = filter.query; filter = CourseFilter(); filter.query = q }
+                        .font(.postText(size: 15, weight: .semibold))
+                        .disabled(filter.activeCount == 0)
+                }
             }
         }
     }
