@@ -45,7 +45,7 @@ struct PostCard: View {
                 if post.isPinned {
                     HStack(spacing: 3) {
                         Image(systemName: "pin.fill").font(.system(size: 8, weight: .bold))
-                        Text(L("مثبّتة", "Pinned")).font(.plex(size: 10.5, weight: .heavy))
+                        Text(L("مثبّتة", "Pinned")).font(.postText(size: 10.5, weight: .heavy))
                     }
                     .foregroundStyle(theme.gold)
                     .padding(.horizontal, 7).frame(height: 18)
@@ -78,7 +78,7 @@ struct PostCard: View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(post.authorName).font(.display(size: 15, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1)
             if isMine, let st = post.st, let v = Visibility(rawValue: st), v != .pub {
-                Text(v.title.now).font(.plex(size: 10, weight: .bold)).padding(.horizontal, 6).frame(height: 17)
+                Text(v.title.now).font(.postText(size: 10, weight: .bold)).padding(.horizontal, 6).frame(height: 17)
                     .background(Capsule().fill(theme.gold.opacity(0.2))).foregroundStyle(theme.ink)
             }
             if let date = post.date {
@@ -86,7 +86,7 @@ struct PostCard: View {
                     HStack(spacing: 4) {
                         Circle().strokeBorder(theme.inkSoft, lineWidth: 1).frame(width: 5, height: 5)
                         Text(absoluteDate ? date.formatted(date: .abbreviated, time: .omitted) : date.formatted(.relative(presentation: .named)))
-                            .font(.plex(size: 11, weight: .medium)).foregroundStyle(theme.inkSoft)
+                            .font(.postText(size: 11, weight: .medium)).foregroundStyle(theme.inkSoft)
                     }
                 }
                 .buttonStyle(.plain)
@@ -107,7 +107,7 @@ struct PostCard: View {
             } label: {
                 HStack(spacing: 5) {
                     Image(systemName: post.liked ? "hand.thumbsup.fill" : "hand.thumbsup").font(.system(size: 14, weight: .medium))
-                    Text(verbatim: "\(post.likes ?? 0)").font(.plex(size: 12, weight: .bold)).monospacedDigit()
+                    Text(verbatim: "\(post.likes ?? 0)").font(.postText(size: 12, weight: .bold)).monospacedDigit()
                 }
                 .foregroundStyle(post.liked ? Color(hex: 0x2c5e65).mix(with: .white, by: theme.isDark ? 0.45 : 0) : theme.inkSoft)
             }
@@ -119,7 +119,7 @@ struct PostCard: View {
             Button { store.toggleDislike(post) } label: {
                 HStack(spacing: 5) {
                     Image(systemName: down ? "hand.thumbsdown.fill" : "hand.thumbsdown").font(.system(size: 14, weight: .medium))
-                    Text(verbatim: "\(down ? 1 : 0)").font(.plex(size: 12, weight: .bold)).monospacedDigit()
+                    Text(verbatim: "\(down ? 1 : 0)").font(.postText(size: 12, weight: .bold)).monospacedDigit()
                 }
                 .foregroundStyle(down ? Color(hex: 0xc2596a) : theme.inkSoft)
             }
@@ -571,14 +571,14 @@ struct InfoPeek: View {
                     : base
                 Button { if long { withAnimation(Motion.morph) { expanded.toggle() } } } label: {
                     line
-                        .font(.plex(size: 15, weight: .regular))
+                        .font(.postText(size: 15, weight: .regular))
                         .lineSpacing(5)
                         .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(.plain)
             } else if chips.isEmpty {
-                Text(L("لا توجد معلومات بعد", "No information yet")).font(.plex(size: 14)).foregroundStyle(theme.inkSoft)
+                Text(L("لا توجد معلومات بعد", "No information yet")).font(.postText(size: 14)).foregroundStyle(theme.inkSoft)
             }
         }
     }
@@ -593,8 +593,8 @@ struct InfoPeek: View {
             } else if label == nil {
                 Image(systemName: "book.closed.fill").font(.system(size: 10))
             }
-            if let label { Text(label).font(.plex(size: 11, weight: .semibold)).opacity(0.78) }
-            if !value.isEmpty { Text(value).font(.plex(size: 11, weight: .heavy)).lineLimit(1) }
+            if let label { Text(label).font(.postText(size: 11, weight: .semibold)).opacity(0.78) }
+            if !value.isEmpty { Text(value).font(.postText(size: 11, weight: .heavy)).lineLimit(1) }
         }
         .foregroundStyle(Color(hex: 0x14233f))
         .padding(.horizontal, 10).frame(minHeight: 24)

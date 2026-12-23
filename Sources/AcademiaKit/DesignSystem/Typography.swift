@@ -168,6 +168,11 @@ extension Font {
         return FontFactory.make(name, size: style.size, style: style.uiStyle, swash: tf.swash)
     }
 
+    /// متن المساهمات كالموقع: IBM Plex Sans Arabic دائمًا، أيًّا كانت عائلة المكان (`body` في الموقع)
+    static func postText(size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        FontFactory.make(Typeface.plex.body(weight), size: size * Live.num("font.scale", 1), style: nil, swash: false)
+    }
+
     static func plex(size: CGFloat, weight: Font.Weight = .medium) -> Font {
         let size = size * Live.num("font.scale", 1)
         let tf = Typeface.current
