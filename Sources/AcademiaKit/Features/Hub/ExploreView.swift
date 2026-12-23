@@ -1,0 +1,285 @@
+import SwiftUI
+
+/// «استكشاف»: «مجتمعات — لكل مجتمع أهله ومكتبته.» ثم رزمة أوراق المجتمعات، ثم رفوف الكتب.
+struct ExploreView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    @Binding var showAccount: Bool
+    @State private var query = ""
+    @State private var kind: SoonCommunity.Kind? = nil
+    @State private var mineOnly = false
+    @State private var focused: String? = Community.maslakh.id
+
+    var body: some View {
+        ZStack {
+            ScreenBackground()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    SpaceHeader(title: L("أكاديميا", "Academia"), showAccount: $showAccount)
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(L("مجتمعات", "Communities")).font(.plex(.largeTitle)).foregroundStyle(theme.ink)
+                        Text(L("لكل مجتمع أهله ومكتبته.", "Every community has its people and its library."))
+                            .font(.plex(.subheadline, weight: .medium)).foregroundStyle(theme.inkSoft)
+                    }
+                    .padding(.horizontal, 20)
+
+                    searchBar.padding(.horizontal, 16)
+                    kindChips
+
+                    CommunityDeck(open: openCards, soon: soonCards, focused: $focused)
+
+                    if !model.myCommunities.isEmpty {
+                        Text(L("مجتمعاتي", "My communities")).font(.plex(.title2)).foregroundStyle(theme.ink).padding(.horizontal, 20)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 10) {
+                                ForEach(model.myCommunities) { c in
+                                    Button { model.enter(c) } label: {
+                                        HStack(spacing: 8) {
+                                            Circle().fill(LinearGradient(colors: [c.gradientB, c.gradientA], startPoint: .top, endPoint: .bottom)).frame(width: 14, height: 14)
+                                            Text(c.name.now).font(.plex(.subheadline, weight: .bold))
+                                        }
+                                        .padding(.horizontal, 14).frame(height: 40)
+                                        .glassCapsule()
+                                    }
+                                    .buttonStyle(.plain)
+                                    .foregroundStyle(theme.ink)
+                                }
+                            }
+                            .padding(.horizontal, 16)
+                        }
+                    }
+
+                    AcademicShelf()
+                    ForEach(soonShelves, id: \.self) { s in comingShelf(s) }
+                    Color.clear.frame(height: 30)
+                }
+            }
+            .scrollIndicators(.hidden)
+        }
+    }
+
+    private var searchBar: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass").foregroundStyle(theme.inkSoft)
+            TextField(L("ابحث عن مجتمع…", "Search communities…"), text: $query)
+                .font(.plex(.body))
+                .submitLabel(.go)
+                .onSubmit { if let c = openCards.first { model.enter(c) } }
+            if !query.isEmpty {
+                Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(theme.inkSoft) }
+            }
+        }
+        .padding(.horizontal, 14).frame(height: 46)
+        .glassRounded(16)
+    }
+
+    private var kindChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                Chip(title: L("الكل", "All"), selected: kind == nil && !mineOnly) { kind = nil; mineOnly = false }
+                ForEach(SoonCommunity.Kind.allCases, id: \.self) { k in
+                    Chip(title: k.label.now, selected: kind == k) { kind = (kind == k ? nil : k); mineOnly = false }
+                }
+                Chip(title: L("مجتمعاتي", "Mine"), count: model.myCommunities.count, selected: mineOnly) { mineOnly.toggle(); kind = nil }
+            }
+            .padding(.horizontal, 16)
+        }
+    }
+
+    private var openCards: [Community] {
+        Community.allCases.filter { c in
+            guard kind == nil || kind == .uni else { return false }
+            guard !mineOnly || model.myCommunities.contains(c) else { return false }
+            let alias: String
+            switch c {
+            case .maslakh: alias = "KFUPM البترول"
+            case .mudarraj: alias = "KSU"
+            case .hive: alias = "UoM Manchester"
+            }
+            let words: [String] = [c.name.ar, c.name.en, c.org.ar, c.org.en, c.city.ar, c.city.en, c.brand.ar, c.brand.en, alias]
+            return ArabicSearch.matches(query, in: words.joined(separator: " "))
+        }
+    }
+
+    private var soonCards: [SoonCommunity] {
+        guard !mineOnly else { return [] }
+        return SoonCommunity.samples.filter { s in (kind == nil || kind == s.kind) && ArabicSearch.matches(query, in: s.name.ar + " " + s.name.en) }
+    }
+
+    private var soonShelves: [String] { ["culture", "novels", "islamic"] }
+
+    private func comingShelf(_ id: String) -> some View {
+        let title: String = switch id {
+        case "culture": L("كتب ثقافية", "Culture")
+        case "novels": L("روايات", "Novels")
+        default: L("كتب إسلامية", "Islamic books")
+        }
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text(title).font(.plex(.title2)).foregroundStyle(theme.ink)
+                Text(L("قريبًا", "Soon")).font(.plex(.caption, weight: .bold)).padding(.horizontal, 8).frame(height: 22)
+                    .background(Capsule().fill(theme.ink.opacity(0.08))).foregroundStyle(theme.inkSoft)
+                Spacer()
+            }
+            Text(L("لم يفتح هذا الرف بعد.", "This shelf isn't open yet.")).font(.plex(.footnote, weight: .medium)).foregroundStyle(theme.inkSoft)
+            HStack(spacing: 12) {
+                ForEach(0..<4, id: \.self) { _ in
+                    RoundedRectangle(cornerRadius: 6).strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                        .foregroundStyle(theme.border).frame(width: 72, height: 102)
+                }
+            }
+        }
+        .padding(.horizontal, 20)
+        .opacity(0.8)
+    }
+}
+
+/// رزمة أوراق المجتمعات: الأمامية واسعة، والنقرة الأولى تُقدِّم، والثانية تُدخل
+struct CommunityDeck: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    let open: [Community]
+    let soon: [SoonCommunity]
+    @Binding var focused: String?
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(spacing: 12) {
+                ForEach(open) { c in
+                    CommunityCard(community: c, isMine: model.myCommunities.contains(c),
+                                  onEnter: { model.enter(c) }, onToggleMine: { model.toggleMine(c) })
+                        .id(c.id)
+                        .onTapGesture {
+                            if focused == c.id { model.enter(c) } else { withAnimation(Motion.settle) { focused = c.id } }
+                        }
+                        .scrollTransition(.interactive, axis: .horizontal) { v, p in
+                            v.scaleEffect(p.isIdentity ? 1 : 0.92).opacity(p.isIdentity ? 1 : 0.75)
+                        }
+                }
+                ForEach(soon) { s in
+                    SoonCard(item: s)
+                        .id(s.id)
+                        .scrollTransition(.interactive, axis: .horizontal) { v, p in
+                            v.scaleEffect(p.isIdentity ? 1 : 0.92).opacity(p.isIdentity ? 0.85 : 0.6)
+                        }
+                }
+            }
+            .scrollTargetLayout()
+        }
+        .scrollTargetBehavior(.viewAligned)
+        .scrollPosition(id: $focused, anchor: .center)
+        .safeAreaPadding(.horizontal, 28)
+        .frame(height: 210)
+    }
+}
+
+struct CommunityCard: View {
+    let community: Community
+    var isMine: Bool
+    var onEnter: () -> Void
+    var onToggleMine: () -> Void
+
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            LinearGradient(colors: [community.gradientB, community.gradientA], startPoint: .topLeading, endPoint: .bottomTrailing)
+            // العلامة المائية الكبيرة
+            Image(community.logoAsset, bundle: .app).resizable().scaledToFit().frame(width: 220)
+                .opacity(0.12).offset(x: -60, y: 20).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(community.name.now).font(.plex(size: 30, weight: .bold)).foregroundStyle(.white)
+                        Text("\(community.org.now)، \(community.city.now)").font(.plex(.footnote, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.85)).lineLimit(2)
+                    }
+                    Spacer()
+                    Image(community.logoAsset, bundle: .app).resizable().scaledToFit().frame(width: 54, height: 54)
+                        .padding(8).background(Circle().fill(.white.opacity(0.14)))
+                }
+                Spacer()
+                HStack(spacing: 10) {
+                    Button(action: onEnter) {
+                        Text(L("ادخل", "Enter")).font(.plex(.subheadline, weight: .bold))
+                            .foregroundStyle(community.gradientA)
+                            .padding(.horizontal, 22).frame(height: 38)
+                            .background(Capsule().fill(.white))
+                    }
+                    .pressable()
+                    Button(action: onToggleMine) {
+                        Image(systemName: isMine ? "checkmark" : "plus").font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(.white).frame(width: 38, height: 38)
+                            .background(Circle().strokeBorder(.white.opacity(0.7), lineWidth: 1.2))
+                    }
+                    .pressable()
+                    .accessibilityLabel(isMine ? L("مضاف إلى مجتمعاتي", "Added to my communities") : L("أضف إلى مجتمعاتي", "Add to my communities"))
+                }
+            }
+            .padding(20)
+        }
+        .frame(width: 310, height: 196)
+        .clipShape(RoundedRectangle(cornerRadius: Radius.community, style: .continuous))
+        .shadow(color: .black.opacity(0.45), radius: 16, y: 10)
+        .sensoryFeedback(.success, trigger: isMine)
+    }
+}
+
+struct SoonCard: View {
+    let item: SoonCommunity
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            LinearGradient(colors: [item.b, item.a], startPoint: .topLeading, endPoint: .bottomTrailing)
+                .saturation(0.35).brightness(-0.1)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(item.name.now).font(.plex(size: 22, weight: .bold)).foregroundStyle(.white)
+                Text(item.kind.label.now).font(.plex(.caption, weight: .semibold)).foregroundStyle(.white.opacity(0.7))
+                Spacer()
+                Text(L("قريبًا", "Soon")).font(.plex(.caption, weight: .bold)).padding(.horizontal, 10).frame(height: 24)
+                    .background(Capsule().fill(.white.opacity(0.18))).foregroundStyle(.white)
+            }
+            .padding(18)
+        }
+        .frame(width: 200, height: 196)
+        .clipShape(RoundedRectangle(cornerRadius: Radius.community, style: .continuous))
+    }
+}
+
+/// رفّ «كتب أكاديمية»: كل مادةٍ لها غلاف في المسلخ، وتحتها شريحة مالكها
+struct AcademicShelf: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let store = model.catalog(.maslakh)
+        let withCovers = store.courses.filter { store.coverURL($0.code) != nil }
+        VStack(alignment: .leading, spacing: 10) {
+            Text(L("كتب أكاديمية", "Academic books")).font(.plex(.title2)).foregroundStyle(theme.ink).padding(.horizontal, 20)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 16) {
+                    if withCovers.isEmpty {
+                        ForEach(0..<5, id: \.self) { _ in
+                            RoundedRectangle(cornerRadius: 4).fill(theme.ink.opacity(0.06)).frame(width: 96, height: 136)
+                        }
+                    }
+                    ForEach(withCovers.prefix(40)) { c in
+                        Button { model.enter(.maslakh) } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                BookCover(course: c, imageURL: store.coverURL(c.code), width: 96, tilt: 0)
+                                Text(c.displayName).font(.plex(.footnote, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1)
+                                HStack(spacing: 4) {
+                                    Circle().fill(Community.maslakh.gradientB).frame(width: 8, height: 8)
+                                    Text(Community.maslakh.name.now).font(.plex(.caption2)).foregroundStyle(theme.inkSoft)
+                                }
+                            }
+                            .frame(width: 100)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+        }
+        .task { if store.catalog == nil || store.covers.isEmpty { await store.refresh() } }
+    }
+}

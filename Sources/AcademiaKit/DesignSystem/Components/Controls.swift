@@ -1,0 +1,249 @@
+import SwiftUI
+
+/// المبدّل ذو الكبسولة الذهبية — «المكتبة / الركن / الاختبارات» في رأس الجوال.
+/// المختار تدرّجٌ ذهبيّ ونصّه كحليّ داكن في الجلدين، والكبسولة الواحدة **تنزلق** (لا تُستبدل).
+struct GoldSegment<T: Hashable>: View {
+    @Environment(\.theme) private var theme
+    @Namespace private var ns
+    let items: [(T, String)]
+    @Binding var selection: T
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(items.indices, id: \.self) { i in
+                let item = items[i]
+                let on = item.0 == selection
+                Button {
+                    withAnimation(Motion.morph) { selection = item.0 }
+                } label: {
+                    Text(item.1)
+                        .font(.plex(size: 13, weight: on ? .bold : .semibold))
+                        .foregroundStyle(on ? Theme.pillInk : (theme.isDark ? Color(hex: 0xa9c0c4) : Color(hex: 0x5d6b82)))
+                        .lineLimit(1)
+                        .padding(.horizontal, 14)
+                        .frame(height: 32)
+                        .frame(maxWidth: .infinity)
+                        .background {
+                            if on {
+                                Capsule().fill(Theme.pillGold)
+                                    .shadow(color: .black.opacity(0.18), radius: 4, y: 2)
+                                    .matchedGeometryEffect(id: "pill", in: ns)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(Capsule().fill(theme.isDark ? Color(hex: 0x768a8f, alpha: 0.16) : Color(hex: 0x14233f, alpha: 0.06)))
+    }
+}
+
+/// قرص الملف الشخصي الذهبي (٣٦ نقطة)
+struct ProfileDisc: View {
+    @Environment(\.theme) private var theme
+    var user: PublicUser?
+    var size: CGFloat = 36
+    var body: some View {
+        ZStack {
+            Circle().fill(Theme.avatarGold)
+            if let u = user, let url = APIClient.assetURL(u.img) {
+                RemoteImage(url: url) { Image(systemName: "person.fill").foregroundStyle(Theme.pillInk) }
+                    .clipShape(Circle())
+                    .padding(2)
+            } else if let u = user {
+                Text(String(u.name.prefix(1))).font(.plex(size: size * 0.42, weight: .bold)).foregroundStyle(Theme.pillInk)
+            } else {
+                Image(systemName: "person").font(.system(size: size * 0.42, weight: .semibold)).foregroundStyle(Theme.pillInk)
+            }
+        }
+        .frame(width: size, height: size)
+        .overlay(Circle().strokeBorder(theme.isDark ? Color(hex: 0xe1c172, alpha: 0.5) : Color(hex: 0xc9a25c, alpha: 0.55), lineWidth: 1.5).padding(-2.5))
+    }
+}
+
+/// شريحة اختيار (تصنيفات، أترام، فلاتر) — العدد بجانبها، والصفرية مطفأة
+struct Chip: View {
+    @Environment(\.theme) private var theme
+    let title: String
+    var count: Int? = nil
+    var selected: Bool
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Text(title).font(.plex(.footnote, weight: selected ? .bold : .semibold))
+                if let count { Text("(\(count))").font(.plex(.caption2)).monospacedDigit().opacity(0.7) }
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 32)
+            .foregroundStyle(selected ? (theme.isDark ? Theme.pillInk : .white) : theme.ink)
+            .background(Capsule().fill(selected ? AnyShapeStyle(theme.isDark ? AnyShapeStyle(Theme.pillGold) : AnyShapeStyle(theme.tint)) : AnyShapeStyle(theme.ink.opacity(0.07))))
+        }
+        .buttonStyle(.plain)
+        .disabled(count == 0 && !selected)
+        .opacity(count == 0 && !selected ? 0.4 : 1)
+    }
+}
+
+/// صورة بعيدة بخبءٍ في الذاكرة والقرص (URLCache)
+struct RemoteImage<Placeholder: View>: View {
+    let url: URL?
+    var contentMode: ContentMode = .fill
+    @ViewBuilder var placeholder: () -> Placeholder
+
+    var body: some View {
+        AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.22))) { phase in
+            switch phase {
+            case .success(let img): img.resizable().aspectRatio(contentMode: contentMode)
+            default: placeholder()
+            }
+        }
+    }
+}
+
+/// صورة المساهم: صورته أو حرفه الأول على لونٍ من لوحة المجموعات
+struct AvatarView: View {
+    @Environment(\.theme) private var theme
+    let name: String?
+    let img: String?
+    var size: CGFloat = 32
+
+    var body: some View {
+        let initial = String((name ?? "؟").prefix(1))
+        let color = Theme.folderColors[(name ?? "").unicodeScalars.reduce(0) { $0 &+ Int($1.value) } % Theme.folderColors.count]
+        ZStack {
+            Circle().fill(color.opacity(0.9))
+            Text(initial).font(.plex(size: size * 0.42, weight: .bold)).foregroundStyle(.white)
+            if let url = APIClient.assetURL(img), !(img ?? "").hasPrefix("data:") {
+                RemoteImage(url: url) { Color.clear }.clipShape(Circle())
+            }
+        }
+        .frame(width: size, height: size)
+        .overlay(Circle().strokeBorder(theme.bg, lineWidth: 1.5))
+    }
+}
+
+/// وجوه المساهمين المتراكبة مع «+N» — تحت كل تبويب
+struct FacesStack: View {
+    @Environment(\.theme) private var theme
+    let faces: [PostAuthor]
+    var max: Int = 3
+    var size: CGFloat = 18
+
+    var body: some View {
+        HStack(spacing: -size * 0.35) {
+            ForEach(Array(faces.prefix(max).enumerated()), id: \.offset) { _, f in
+                AvatarView(name: f.name, img: f.img, size: size)
+            }
+            if faces.count > max {
+                Text("+\(faces.count - max)")
+                    .font(.plex(size: size * 0.5, weight: .bold))
+                    .monospacedDigit()
+                    .padding(.horizontal, 5)
+                    .frame(height: size)
+                    .background(Capsule().fill(theme.tint))
+                    .foregroundStyle(.white)
+            }
+        }
+    }
+}
+
+/// صفوف الهيكل أثناء التحميل (دائرة + شريطان)
+struct SkeletonRows: View {
+    @Environment(\.theme) private var theme
+    var count = 3
+    @State private var pulse = false
+    var body: some View {
+        VStack(spacing: 18) {
+            ForEach(0..<count, id: \.self) { i in
+                HStack(spacing: 12) {
+                    Circle().frame(width: 38, height: 38)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Capsule().frame(width: 140 + CGFloat(i * 30), height: 9)
+                        Capsule().frame(maxWidth: .infinity).frame(height: 9)
+                    }
+                }
+                .foregroundStyle(theme.ink.opacity(pulse ? 0.10 : 0.05))
+            }
+        }
+        .onAppear { withAnimation(.easeInOut(duration: 1.4).repeatForever()) { pulse = true } }
+    }
+}
+
+/// حالة فارغة/دعوة — «لا مشاركات بعد — كن أول من يشارك علمه»
+struct EmptyHint: View {
+    @Environment(\.theme) private var theme
+    var symbol: String = "sparkles"
+    let title: String
+    var subtitle: String? = nil
+    var action: (title: String, run: () -> Void)? = nil
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: symbol).font(.system(size: 28, weight: .light)).foregroundStyle(theme.gold)
+            Text(title).font(.plex(.callout)).foregroundStyle(theme.ink).multilineTextAlignment(.center)
+            if let subtitle { Text(subtitle).font(.plex(.footnote, weight: .medium)).foregroundStyle(theme.inkSoft).multilineTextAlignment(.center) }
+            if let action {
+                Button(action.title, action: action.run)
+                    .font(.plex(.subheadline, weight: .bold))
+                    .padding(.horizontal, 18).frame(height: 40)
+                    .background(Capsule().fill(Theme.pillGold))
+                    .foregroundStyle(Theme.pillInk)
+                    .padding(.top, 4)
+            }
+        }
+        .padding(28)
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// الكبسولة الموجّهة: «اختر قسمًا من فوق لتظهر مساهماته»
+struct PickHint: View {
+    @Environment(\.theme) private var theme
+    let text: String
+    var body: some View {
+        ZStack {
+            SkeletonRows(count: 3).blur(radius: 3).opacity(0.7)
+            HStack(spacing: 8) {
+                Image(systemName: "arrow.up").font(.system(size: 13, weight: .bold)).foregroundStyle(theme.tintText)
+                Text(text).font(.plex(.footnote, weight: .semibold)).foregroundStyle(theme.ink)
+            }
+            .padding(.horizontal, 16).frame(height: 44)
+            .glassRounded(14)
+        }
+        .padding(.horizontal)
+    }
+}
+
+/// علامة أكاديميا: النجمة وفي فراغها الثعلب — أصل متّجه `Mark` بلونٍ واحد
+struct AcademiaMark: View {
+    var size: CGFloat = 26
+    var body: some View {
+        Image("Mark", bundle: .app).renderingMode(.template).resizable().scaledToFit().frame(width: size, height: size)
+    }
+}
+
+/// نافذة «للأعضاء» — تُعرض حين يضغط الزائر ما يحتاج حسابًا
+struct MemberGateBanner: View {
+    @Environment(\.theme) private var theme
+    let message: String
+    var onJoin: () -> Void
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "lock.fill").foregroundStyle(theme.gold)
+            Text(message).font(.plex(.footnote, weight: .semibold)).foregroundStyle(theme.ink)
+            Spacer(minLength: 6)
+            Button(L("أنشئ حسابك", "Create account"), action: onJoin)
+                .font(.plex(.footnote, weight: .bold))
+                .padding(.horizontal, 12).frame(height: 32)
+                .background(Capsule().fill(Theme.pillGold))
+                .foregroundStyle(Theme.pillInk)
+        }
+        .padding(12)
+        .glassRounded(18)
+    }
+}

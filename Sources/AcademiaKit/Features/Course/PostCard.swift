@@ -1,0 +1,405 @@
+import SwiftUI
+
+/// بطاقة المساهمة: الصورة والاسم والتاريخ (نسبيّ ⇄ رقميّ)، وشارة «منقولة»، و👍/👎، و⋮،
+/// ثم المتن بحسب القسم. مطويّة افتراضيًّا وتتوسّع.
+struct PostCard: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    let post: Post
+    let store: CourseStore
+    let course: Course
+    let community: Community
+    @Binding var showAccount: Bool
+
+    @State private var expanded = false
+    @State private var absoluteDate = false
+    @State private var reported = false
+    @State private var openPack = false
+    @State private var error: String? = nil
+    @State private var confirmDelete = false
+
+    private var isMine: Bool { post.uid != nil && post.uid == model.session.uid }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            header
+            bodyView
+            footer
+            if let error { Text(error).font(.plex(.caption)).foregroundStyle(Theme.danger) }
+        }
+        .padding(14)
+        .surfaceCard()
+        .overlay(alignment: .topLeading) {
+            if post.isPinned {
+                Image(systemName: "pin.fill").font(.system(size: 11)).foregroundStyle(theme.gold).padding(8)
+            }
+        }
+        .fullScreenCover(isPresented: $openPack) {
+            PackView(post: post, course: course, community: community, store: store)
+                .themed(.community(community))
+        }
+        .confirmationDialog(L("حذف مشاركتي؟", "Delete my contribution?"), isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button(L("حذف", "Delete"), role: .destructive) { Task { do { try await store.delete(post) } catch { self.error = error.localizedDescription } } }
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            AvatarView(name: post.u?.name, img: post.u?.img, size: 36)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(post.authorName).font(.plex(.subheadline, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1)
+                    if post.isImported {
+                        Text(L("منقولة", "Imported")).font(.plex(size: 10, weight: .bold)).padding(.horizontal, 6).frame(height: 18)
+                            .background(Capsule().fill(theme.ink.opacity(0.08))).foregroundStyle(theme.inkSoft)
+                    }
+                    if isMine, let st = post.st, let v = Visibility(rawValue: st), v != .pub {
+                        Text(v.title.now).font(.plex(size: 10, weight: .bold)).padding(.horizontal, 6).frame(height: 18)
+                            .background(Capsule().fill(theme.gold.opacity(0.2))).foregroundStyle(theme.ink)
+                    }
+                }
+                if let d = post.date {
+                    Button { absoluteDate.toggle() } label: {
+                        Text(absoluteDate ? d.formatted(date: .abbreviated, time: .omitted) : d.formatted(.relative(presentation: .named)))
+                            .font(.plex(.caption)).foregroundStyle(theme.inkSoft)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            Spacer()
+            Menu {
+                if isMine {
+                    Button(role: .destructive) { confirmDelete = true } label: { Label(L("حذف مشاركتي", "Delete my contribution"), systemImage: "trash") }
+                } else {
+                    Button { reported = true } label: { Label(reported ? L("تم الإبلاغ ✓", "Reported ✓") : L("إبلاغ", "Report"), systemImage: "flag") }
+                        .disabled(reported)
+                }
+                ShareLink(item: URL(string: "https://acdemia.com/\(community == .maslakh ? "Almaslakh" : community == .mudarraj ? "Almudarraj" : "TheHive")/")!) {
+                    Label(L("مشاركة", "Share"), systemImage: "square.and.arrow.up")
+                }
+            } label: {
+                Image(systemName: "ellipsis").font(.system(size: 15, weight: .bold)).foregroundStyle(theme.inkSoft).frame(width: 32, height: 32)
+            }
+            .accessibilityLabel(L("خيارات", "Options"))
+        }
+    }
+
+    @ViewBuilder private var bodyView: some View {
+        switch post.section {
+        case .info: InfoBody(data: InfoData(post.data), expanded: $expanded)
+        case .abs: AbsenceBody(policy: AbsencePolicy(post.data))
+        case .grade: GradeBody(data: GradeData(post.data))
+        case .srcU, .srcP: SourcesBody(data: SourcesData(post.data, channel: post.section!), expanded: $expanded)
+        case .cards, .videos: PackSummaryBody(pack: PackData(post.data, videosPost: post.section == .videos ? post.data : nil)) { openPack = true }
+        case .lessons:
+            ForEach(Array((post.data?["items"]?.array ?? []).enumerated()), id: \.offset) { _, it in
+                Text("\(it["num"]?.string ?? "") · \(it["name"]?.string ?? "")").font(.plex(.subheadline)).foregroundStyle(theme.ink)
+            }
+        default: EmptyView()
+        }
+    }
+
+    private var footer: some View {
+        HStack(spacing: 14) {
+            Button {
+                guard model.session.isSignedIn else { showAccount = true; return }
+                Task { do { try await store.toggleLike(post) } catch { self.error = error.localizedDescription } }
+            } label: {
+                Label("\(post.likes ?? 0)", systemImage: post.liked ? "hand.thumbsup.fill" : "hand.thumbsup")
+                    .font(.plex(.footnote, weight: .bold)).monospacedDigit()
+                    .foregroundStyle(post.liked ? theme.gold : theme.inkSoft)
+            }
+            .buttonStyle(.plain)
+            .disabled(isMine)
+            .accessibilityLabel(L("مفيد", "Helpful"))
+            .sensoryFeedback(.impact(weight: .light), trigger: post.liked)
+
+            Button { store.toggleDislike(post) } label: {
+                Image(systemName: store.dislikes.contains(post.id) ? "hand.thumbsdown.fill" : "hand.thumbsdown")
+                    .font(.plex(.footnote, weight: .bold)).foregroundStyle(theme.inkSoft)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L("غير مفيد", "Not helpful"))
+            Spacer()
+            if post.section == .info || post.section == .srcU || post.section == .srcP {
+                Button(expanded ? L("طيّ", "Collapse") : L("توسيع", "Expand")) { withAnimation(Motion.morph) { expanded.toggle() } }
+                    .font(.plex(.caption, weight: .bold)).foregroundStyle(theme.tintText)
+            }
+        }
+    }
+}
+
+// MARK: - متون الأقسام
+
+struct InfoBody: View {
+    @Environment(\.theme) private var theme
+    let data: InfoData
+    @Binding var expanded: Bool
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            FlowLayout(spacing: 6) {
+                if let t = data.typeLabel { tag(t, "brain.head.profile") }
+                if let l = data.langLabel { tag(l, "character.bubble") }
+                if let r = data.rel { tag(L("الترابط بالمنهج \(r)%", "Syllabus match \(r)%"), "link") }
+                if let b = data.book, !b.isEmpty { tag(b, "book.closed") }
+            }
+            if let d = data.desc {
+                Text(d).font(.plex(.subheadline, weight: .regular)).foregroundStyle(theme.ink)
+                    .lineLimit(expanded ? nil : 5)
+                    .multilineTextAlignment(.leading)
+            }
+        }
+    }
+    private func tag(_ s: String, _ sym: String) -> some View {
+        Label(s, systemImage: sym).font(.plex(.caption, weight: .semibold)).padding(.horizontal, 8).frame(height: 24)
+            .background(Capsule().fill(theme.ink.opacity(0.06))).foregroundStyle(theme.ink)
+    }
+}
+
+struct AbsenceBody: View {
+    @Environment(\.theme) private var theme
+    let policy: AbsencePolicy
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
+                row(L("غيابات مجانية", "Free absences"), "\(policy.free)")
+                row(L("الخصم يبدأ في الغياب", "Deduction starts at absence"), "\(policy.dedFrom)")
+                row(L("الخصم لكل غياب", "Deduction per absence"), "\(policy.dedAmt.formatted())%")
+                row(L("DN عند الغياب رقم", "DN at absence #"), "\(policy.dn)")
+                row(L("كم تأخير يعادل غيابًا", "Lates per absence"), "\(policy.late)")
+            }
+            AbsenceBeads(policy: policy, used: 0)
+        }
+    }
+    private func row(_ k: String, _ v: String) -> some View {
+        GridRow {
+            Text(k).font(.plex(.footnote, weight: .medium)).foregroundStyle(theme.inkSoft)
+            Text(v).font(.plex(.subheadline, weight: .bold)).monospacedDigit().foregroundStyle(theme.ink)
+        }
+    }
+}
+
+/// شريط الخرز: مجانيّ ⇐ خصم ⇐ حرمان، ويُشطب ما استُهلك
+struct AbsenceBeads: View {
+    @Environment(\.theme) private var theme
+    let policy: AbsencePolicy
+    let used: Int
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(1...max(1, policy.dn), id: \.self) { i in
+                let color: Color = i >= policy.dn ? Theme.danger : (i >= policy.dedFrom ? Theme.warn : Color(hex: 0x2fdcbf))
+                Circle().fill(color.opacity(i <= used ? 0.25 : 0.9)).frame(width: 12, height: 12)
+                    .overlay { if i <= used { Image(systemName: "xmark").font(.system(size: 7, weight: .black)).foregroundStyle(theme.ink) } }
+            }
+        }
+        .accessibilityLabel(L("خرز الغياب", "Absence beads"))
+    }
+}
+
+struct GradeBody: View {
+    @Environment(\.theme) private var theme
+    let data: GradeData
+    static let colors: [Color] = ([0xe57fc4, 0x5b9cf0, 0xe7c66f, 0x5cc08a, 0xa98bf5, 0xee6a7b, 0x2fdcbf, 0xb5d46a] as [UInt32]).map { Color(hex: $0) }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            GeometryReader { g in
+                HStack(spacing: 2) {
+                    ForEach(data.items) { it in
+                        let w: CGFloat = g.size.width * CGFloat(it.pct / max(100, data.total))
+                        Rectangle().fill(Self.colors[it.id % Self.colors.count]).frame(width: max(2, w))
+                    }
+                }
+            }
+            .frame(height: 12).clipShape(Capsule())
+            ForEach(data.items) { it in
+                HStack {
+                    Circle().fill(Self.colors[it.id % Self.colors.count]).frame(width: 8, height: 8)
+                    Text(it.name).font(.plex(.footnote, weight: .medium)).foregroundStyle(theme.ink)
+                    Spacer()
+                    Text("\(it.pct.formatted())%").font(.plex(.footnote, weight: .bold)).monospacedDigit().foregroundStyle(theme.ink)
+                }
+            }
+            HStack {
+                Text(L("طريقة التقييم", "Grading")).font(.plex(.caption)).foregroundStyle(theme.inkSoft)
+                Text(data.methodLabel).font(.plex(.caption, weight: .bold)).foregroundStyle(theme.ink)
+                Spacer()
+                Text(data.total >= 99.5 ? L("اكتمل التوزيع ✓", "Complete ✓") : L("المتبقي \(Int(100 - data.total))%", "\(Int(100 - data.total))% left"))
+                    .font(.plex(.caption, weight: .bold)).foregroundStyle(data.total >= 99.5 ? Theme.ok : Theme.warn)
+            }
+            if let n = data.note { Text(n).font(.plex(.footnote)).foregroundStyle(theme.inkSoft) }
+        }
+    }
+}
+
+struct SourcesBody: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.openURL) private var openURL
+    let data: SourcesData
+    @Binding var expanded: Bool
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Text(data.channel == .srcU ? L("للفهم", "To understand") : L("للممارسة", "To practise"))
+                    .font(.plex(size: 10, weight: .bold)).padding(.horizontal, 6).frame(height: 18)
+                    .background(Capsule().fill(Color(hex: 0x5cc08a).opacity(0.2))).foregroundStyle(theme.ink)
+                if let t = data.title { Text(t).font(.plex(.subheadline, weight: .bold)).foregroundStyle(theme.ink) }
+            }
+            if let t = data.text { Text(t).font(.plex(.subheadline, weight: .regular)).foregroundStyle(theme.ink).lineLimit(expanded ? nil : 4) }
+            ForEach(data.files) { f in
+                Button {
+                    if let u = APIClient.assetURL(f.url) { openURL(u) }
+                } label: {
+                    Label(f.name, systemImage: f.isLink ? "link" : "doc")
+                        .font(.plex(.footnote, weight: .semibold)).lineLimit(1)
+                        .padding(.horizontal, 10).frame(height: 32)
+                        .background(Capsule().fill(theme.ink.opacity(0.06)))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(theme.ink)
+                .disabled(f.url == nil || (f.url ?? "").hasPrefix("data:"))
+            }
+        }
+    }
+}
+
+/// صفّ «الميدان» المطويّ: إطارٌ لكل مساحة بعددها البطل، ومنه تُفتح المساهمة
+struct PackSummaryBody: View {
+    @Environment(\.theme) private var theme
+    let pack: PackData
+    var open: () -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(pack.title ?? L("ملخصات وبنوك", "Summaries & banks")).font(.plex(.headline)).foregroundStyle(theme.ink)
+                Spacer()
+                Text(pack.price.map { $0 > 0 ? "\(Int($0)) ر.س" : L("مجانية", "Free") } ?? L("مجانية", "Free"))
+                    .font(.plex(.caption, weight: .bold)).padding(.horizontal, 8).frame(height: 22)
+                    .background(Capsule().fill(Theme.ok.opacity(0.18))).foregroundStyle(theme.ink)
+            }
+            HStack(spacing: 8) {
+                frame(.references, hero: pack.references.count, detail: pack.references.reduce(0) { $0 + ($1.pages ?? 0) }.description + " " + L("صفحة", "pages"))
+                frame(.summary, hero: pack.summaryCount, detail: "\(pack.summary.folders) " + L("مجلد", "folders"))
+                frame(.bank, hero: pack.bankCount, detail: "\(pack.bank.folders) " + L("مجلد", "folders"))
+                frame(.videos, hero: pack.videos.videos.count, detail: L("فيديو", "videos"))
+            }
+            Button(action: open) {
+                Text(L("افتح المساهمة", "Open contribution")).font(.plex(.subheadline, weight: .bold))
+                    .frame(maxWidth: .infinity).frame(height: 42)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(theme.tint))
+                    .foregroundStyle(.white)
+            }
+            .pressable()
+        }
+    }
+
+    private func frame(_ a: PackArea, hero: Int, detail: String) -> some View {
+        VStack(spacing: 4) {
+            Image(systemName: a.symbol).font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.color(a))
+            Text("\(hero)").font(.plex(.headline)).monospacedDigit().foregroundStyle(theme.ink)
+            Text(a.title.now).font(.plex(size: 10, weight: .bold)).foregroundStyle(theme.inkSoft)
+            Text(detail).font(.plex(size: 9, weight: .medium)).foregroundStyle(theme.inkSoft).lineLimit(1)
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.color(a).opacity(0.10)))
+        .opacity(hero == 0 ? 0.5 : 1)
+    }
+}
+
+// MARK: - الدكاترة
+
+struct DoctorsList: View {
+    @Environment(\.theme) private var theme
+    let store: CourseStore
+    let course: Course
+    let sort: CourseStore.Sort
+    @State private var query = ""
+    @State private var open: String? = nil
+    @State private var term: String? = nil
+
+    var body: some View {
+        let terms = Array(DoctorTerms.terms(store.key).prefix(4))
+        let groups = store.doctors.filter { g in
+            ArabicSearch.matches(query, in: g.name) && (term.map { DoctorTerms.teaches(store.key, doctor: g.name, term: $0) } ?? true)
+        }
+        VStack(spacing: 10) {
+            if !terms.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        Chip(title: L("الكل", "All"), selected: term == nil) { term = nil }
+                        ForEach(terms, id: \.self) { t in
+                            Chip(title: L("ترم \(t)", "Term \(t)"), count: termCount(t), selected: term == t) { term = (term == t ? nil : t) }
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                }
+            }
+            HStack {
+                Image(systemName: "magnifyingglass").foregroundStyle(theme.inkSoft)
+                TextField(L("ابحث عن دكتور", "Search instructors"), text: $query).font(.plex(.subheadline))
+            }
+            .padding(.horizontal, 12).frame(height: 40).background(Capsule().fill(theme.ink.opacity(0.06)))
+            .padding(.horizontal, 16)
+
+            if groups.isEmpty {
+                EmptyHint(symbol: "person.crop.rectangle", title: L("لا دكاترة بعد", "No instructors yet"))
+            }
+            ForEach(groups) { g in
+                VStack(alignment: .leading, spacing: 8) {
+                    Button { withAnimation(Motion.morph) { open = open == g.key ? nil : g.key } } label: {
+                        HStack(spacing: 10) {
+                            AvatarView(name: g.name, img: g.img, size: 40)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(g.name).font(.plex(.subheadline, weight: .bold)).foregroundStyle(theme.gold)
+                                if let r = g.averageRating {
+                                    Label("\(String(format: "%.1f", r)) · \(g.ratingsCount) " + L("تقييم", "ratings"), systemImage: "star.fill")
+                                        .font(.plex(.caption, weight: .semibold)).foregroundStyle(theme.inkSoft)
+                                } else {
+                                    Text(L("بلا تقييم", "Unrated")).font(.plex(.caption)).foregroundStyle(theme.inkSoft)
+                                }
+                            }
+                            Spacer()
+                            Text("\(g.entries.count)").font(.plex(.caption, weight: .bold)).monospacedDigit()
+                                .padding(.horizontal, 8).frame(height: 22).background(Capsule().fill(theme.ink.opacity(0.07))).foregroundStyle(theme.ink)
+                            Image(systemName: open == g.key ? "chevron.up" : "chevron.down").font(.system(size: 12, weight: .bold)).foregroundStyle(theme.inkSoft)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    if open == g.key {
+                        ForEach(g.entries.indices, id: \.self) { i in
+                            let e = g.entries[i]
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack(spacing: 6) {
+                                    AvatarView(name: e.post.u?.name, img: e.post.u?.img, size: 22)
+                                    Text(e.post.authorName).font(.plex(.caption, weight: .bold)).foregroundStyle(theme.ink)
+                                    if let d = e.post.date { Text(d.formatted(.relative(presentation: .named))).font(.plex(.caption2)).foregroundStyle(theme.inkSoft) }
+                                }
+                                if let t = e.entry.teach { ratingRow(L("الشرح", "Teaching"), t) }
+                                if let gr = e.entry.grade { ratingRow(L("سخاء وعدل تصحيحه", "Grading fairness"), gr) }
+                                if let em = e.entry.email, !em.isEmpty { Label(em, systemImage: "envelope").font(.plex(.caption)).foregroundStyle(theme.inkSoft).textSelection(.enabled) }
+                                if let rv = e.entry.review { Text(rv).font(.plex(.footnote, weight: .regular)).foregroundStyle(theme.ink) }
+                            }
+                            .padding(10)
+                            .background(RoundedRectangle(cornerRadius: 12).fill(theme.ink.opacity(0.04)))
+                        }
+                    }
+                }
+                .padding(12)
+                .surfaceCard()
+                .padding(.horizontal, 14)
+            }
+        }
+    }
+
+    private func termCount(_ t: String) -> Int {
+        store.doctors.filter { DoctorTerms.teaches(store.key, doctor: $0.name, term: t) }.count
+    }
+
+    private func ratingRow(_ k: String, _ v: Double) -> some View {
+        HStack {
+            Text(k).font(.plex(.caption)).foregroundStyle(theme.inkSoft)
+            Spacer()
+            ProgressView(value: min(v, 10), total: 10).tint(theme.gold).frame(width: 90)
+            Text(v.formatted()).font(.plex(.caption, weight: .bold)).monospacedDigit().foregroundStyle(theme.ink)
+        }
+    }
+}
