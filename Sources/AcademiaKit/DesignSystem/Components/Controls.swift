@@ -348,3 +348,53 @@ extension View {
         multilineTextAlignment(L10n.current == .ar ? .trailing : .leading)
     }
 }
+
+/// حقل كتابةٍ محاذاته **مفروضةٌ صراحةً**: يمينًا بالعربي ويسارًا بالإنجليزي، للنصّ والعبارة الدالّة معًا —
+/// لا «طبيعيّ» يتبع لغة الجهاز ولا ترجمةٌ من SwiftUI قد تُخطئ
+struct AlignedTextField: UIViewRepresentable {
+    let placeholder: String
+    @Binding var text: String
+    var font: UIFont
+    var textColor: UIColor
+    var placeholderColor: UIColor
+    var capitalization: UITextAutocapitalizationType = .none
+    var onSubmit: () -> Void = {}
+
+    func makeUIView(context: Context) -> UITextField {
+        let f = UITextField()
+        f.delegate = context.coordinator
+        f.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .editingChanged)
+        f.autocorrectionType = .no
+        f.returnKeyType = .search
+        f.clearButtonMode = .never
+        f.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        f.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return f
+    }
+
+    func updateUIView(_ f: UITextField, context: Context) {
+        context.coordinator.parent = self
+        let ar = L10n.current == .ar
+        f.semanticContentAttribute = ar ? .forceRightToLeft : .forceLeftToRight
+        f.textAlignment = ar ? .right : .left
+        f.font = font
+        f.textColor = textColor
+        f.autocapitalizationType = capitalization
+        let para = NSMutableParagraphStyle()
+        para.alignment = ar ? .right : .left
+        para.baseWritingDirection = ar ? .rightToLeft : .leftToRight
+        f.attributedPlaceholder = NSAttributedString(string: placeholder, attributes: [
+            .font: font, .foregroundColor: placeholderColor, .paragraphStyle: para,
+        ])
+        if f.text != text { f.text = text }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    final class Coordinator: NSObject, UITextFieldDelegate {
+        var parent: AlignedTextField
+        init(_ p: AlignedTextField) { parent = p }
+        @objc func changed(_ f: UITextField) { parent.text = f.text ?? "" }
+        func textFieldShouldReturn(_ f: UITextField) -> Bool { parent.onSubmit(); f.resignFirstResponder(); return true }
+    }
+}

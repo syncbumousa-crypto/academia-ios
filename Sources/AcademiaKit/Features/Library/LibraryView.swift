@@ -110,11 +110,11 @@ struct LibraryView: View {
         let countText: String = filter.isEmpty ? ArabicPlural.courses(count) : results
         return HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .medium)).foregroundStyle(theme.inkSoft)
-            TextField(L("ابحث عن مادة…", "Search courses…"), text: $filter.query)
-                .font(.plex(size: 17, weight: .medium))
-                .fieldAlignment()
-                .autocorrectionDisabled()
-                .textInputAutocapitalization(.characters)
+            AlignedTextField(placeholder: L("ابحث عن مادة…", "Search courses…"), text: $filter.query,
+                             font: UIFont(name: Typeface.current.body(.medium), size: 17) ?? .systemFont(ofSize: 17, weight: .medium),
+                             textColor: UIColor(theme.ink), placeholderColor: UIColor(theme.inkSoft.opacity(0.8)),
+                             capitalization: .allCharacters)
+                .frame(maxWidth: .infinity)
             Text(countText)
                 .font(.plex(.footnote, weight: .bold)).monospacedDigit().foregroundStyle(theme.inkSoft)
             Button { showFilter = true } label: {
