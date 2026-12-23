@@ -40,6 +40,7 @@ struct CommunityShell: View {
         }
         .tabViewStyle(.sidebarAdaptable)
         .modifier(NeutralTabs())
+        .modifier(MinimizingTabBar())
         .sheet(isPresented: $showAccount) {
             AccountSheet().themed(.community(community))
         }

@@ -90,3 +90,19 @@ struct ContentTint: ViewModifier {
     @Environment(\.theme) private var theme
     func body(content: Content) -> some View { content.tint(theme.isDark ? theme.tintText : theme.tint) }
 }
+
+
+/// الشريط السفليّ يصغر بالنزول (أيقوناتٌ بلا أسماء، ينخفض) ويكبر بالصعود — iOS 26
+struct MinimizingTabBar: ViewModifier {
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            content.tabBarMinimizeBehavior(.onScrollDown)
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
+    }
+}

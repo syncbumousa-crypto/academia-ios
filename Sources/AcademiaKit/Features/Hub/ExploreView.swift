@@ -105,7 +105,6 @@ struct ExploreView: View {
                 .offset(y: chromeHidden ? -(mastH + 80) : 0)
                 .opacity(chromeHidden ? 0 : 1)
         }
-        .toolbar(chromeHidden ? .hidden : .visible, for: .tabBar)
     }
 
     /// كبسولة الترويسة كالمسلخ: العلامة واسم «أكاديميا» ثمّ البحث بعدد المجتمعات؛ ضغطُ البحث يُخرج العلامة

@@ -37,6 +37,7 @@ struct HubView: View {
         // نفس توجّه المجتمعات: شريطٌ جانبيّ على الآيباد، وشريطٌ سفليّ على الآيفون
         .tabViewStyle(.sidebarAdaptable)
         .modifier(NeutralTabs())
+        .modifier(MinimizingTabBar())
         .sheet(isPresented: $showAccount) {
             AccountSheet().themed(.hub)
         }
