@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// نافذة المادة: شريط الأقسام (باب «المجموعات» ثم المادة · الدكاترة · الغياب · الدرجات · المصادر · «الميدان»)
-/// وتحته مساهمات القسم المختار. على الجوال: **النشط هو العريض** — غير النشط أيقونةٌ وحدها.
+/// وتحته مساهمات القسم المختار. كلّ الأزرار موسّعة من البداية (أيقونة واسم ووجوه)، والمختار بلونه وخطّه.
 struct CourseSections: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
@@ -89,17 +89,14 @@ struct CourseSections: View {
                     Image(systemName: Self.symbol(t, filled: on)).font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(Theme.color(t))
                 }
-                if on {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(t.title(community).now).font(.plex(.footnote, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1)
-                        if !faces.isEmpty { FacesStack(faces: faces, size: 15) }
-                    }
-                    .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .leading)))
-                } else if !faces.isEmpty {
-                    Text("\(faces.count)").font(.plex(.caption2, weight: .bold)).monospacedDigit().foregroundStyle(theme.inkSoft)
+                // كلّ زرٍّ موسَّعٌ من البداية: أيقونته واسمه ووجوه مساهميه — والمختار يُعلَّم بلونه وخطّه
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(t.title(community).now).font(.plex(.footnote, weight: on ? .bold : .semibold))
+                        .foregroundStyle(on ? theme.ink : theme.inkSoft).lineLimit(1)
+                    if !faces.isEmpty { FacesStack(faces: faces, size: 15) }
                 }
             }
-            .padding(.horizontal, on ? 14 : 10)
+            .padding(.horizontal, 14)
             .frame(height: 48)
             .background {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
