@@ -78,6 +78,6 @@ struct TopGlow: View {
 struct ScreenBackground: View {
     @Environment(\.theme) private var theme
     var body: some View {
-        ZStack { theme.bg; TopGlow() }.ignoresSafeArea()
+        theme.bg.ignoresSafeArea()   // أرضٌ صافية — بلا توهّجات نسخة الجوال في المتصفح
     }
 }
