@@ -52,8 +52,7 @@ struct LibraryView: View {
                             if let code = centered ?? list.first?.code, let course = store.course(code) {
                                 CourseSections(community: community, course: course, inline: true, showAccount: $showAccount,
                                                labChoice: Binding(get: { labPicks[code] ?? false }, set: { labPicks[code] = $0 }))
-                                    .id(code)
-                                    .transition(.opacity)
+                                    // لا يُعاد بناؤه مع كلّ كتاب: الشريط صامدٌ في مكانه، والمحتوى وحده يتبدّل
                                     .choreo(.block, 4)
                             }
                         }
