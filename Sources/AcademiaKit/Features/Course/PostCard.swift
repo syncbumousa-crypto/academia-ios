@@ -536,6 +536,7 @@ struct DoctorsList: View {
 /// ثمّ الوصف مقصوصًا عند ‎150‎ حرفًا على حدّ كلمة بـ«…» وسهمٌ صغيرٌ لصقه يوسّعه
 struct InfoPeek: View {
     @Environment(\.theme) private var theme
+    @Environment(\.horizontalSizeClass) private var hSize
     let data: InfoData
     @Binding var expanded: Bool
 
@@ -551,7 +552,6 @@ struct InfoPeek: View {
 
     var body: some View {
         let full = data.desc ?? ""
-        let limit = 150, long = full.count > limit
         VStack(alignment: .leading, spacing: 6) {
             if !chips.isEmpty {
                 FlowLayout(spacing: 6) {
@@ -559,24 +559,10 @@ struct InfoPeek: View {
                 }
             }
             if !full.isEmpty {
-                let shown: String = {
-                    guard long && !expanded else { return full }
-                    var cut = String(full.prefix(limit))
-                    if let sp = cut.lastIndex(of: " "), cut.distance(from: cut.startIndex, to: sp) > Int(Double(limit) * 0.6) { cut = String(cut[..<sp]) }
-                    return cut.trimmingCharacters(in: .whitespaces) + "… "
-                }()
-                let base = Text(shown).foregroundStyle(theme.ink)
-                let line = long
-                    ? base + Text(Image(systemName: expanded ? "chevron.up" : "chevron.down")).font(.system(size: 11, weight: .bold)).foregroundStyle(theme.inkSoft)
-                    : base
-                Button { if long { withAnimation(Motion.morph) { expanded.toggle() } } } label: {
-                    line
-                        .font(.postText(size: 15, weight: .regular))
-                        .lineSpacing(5)
-                        .multilineTextAlignment(.leading)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .buttonStyle(.plain)
+                // القصّ بالأسطر لا بعدد الحروف: يُقاس النصّ على عرضه الفعليّ ويوقَف عند آخر كلمةٍ تتّسع
+                // مع «…» والسهم في السطر الأخير — سطران على الآيباد (كالموقع) وثلاثة على الآيفون
+                ClampedText(text: full, lines: Int(Live.num(hSize == .compact ? "info.linesPhone" : "info.lines", hSize == .compact ? 3 : 2)),
+                            size: 15, lineSpacing: 5, expanded: $expanded)
             } else if chips.isEmpty {
                 Text(L("لا توجد معلومات بعد", "No information yet")).font(.postText(size: 14)).foregroundStyle(theme.inkSoft)
             }
@@ -647,5 +633,67 @@ struct CompletenessDot: View {
         .overlay(Circle().strokeBorder(c.line, lineWidth: 1.5))
         .opacity(0.4)
         .accessibilityLabel(L("اكتمال المساهمة \(Int(value * 100))٪", "\(Int(value * 100))% complete"))
+    }
+}
+
+
+/// نصٌّ يُقصّ عند عددٍ من الأسطر على عرضه الفعليّ، فيُختم بـ«…» وسهمٍ لصقه يوسّعه (ويطويه)
+struct ClampedText: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.layoutDirection) private var dir
+    let text: String
+    let lines: Int
+    let size: CGFloat
+    let lineSpacing: CGFloat
+    @Binding var expanded: Bool
+    @State private var width: CGFloat = 0
+
+    private var uiFont: UIFont {
+        UIFont(name: Typeface.plex.body(.regular), size: size * Live.num("font.scale", 1)) ?? .systemFont(ofSize: size)
+    }
+
+    private func height(_ s: String, _ w: CGFloat) -> CGFloat {
+        let p = NSMutableParagraphStyle()
+        p.lineSpacing = lineSpacing
+        p.baseWritingDirection = dir == .rightToLeft ? .rightToLeft : .leftToRight
+        let r = (s as NSString).boundingRect(with: CGSize(width: w, height: .greatestFiniteMagnitude),
+                                              options: [.usesLineFragmentOrigin, .usesFontLeading],
+                                              attributes: [.font: uiFont, .paragraphStyle: p], context: nil)
+        return ceil(r.height)
+    }
+
+    /// أطول بدايةٍ (على حدّ كلمة) تتّسع مع «… ⌄» في الأسطر المسموحة — أو nil إن اتّسع النصّ كلّه
+    private func fit(_ w: CGFloat) -> String? {
+        guard w > 0 else { return nil }
+        let f = uiFont
+        let maxH = CGFloat(lines) * f.lineHeight + CGFloat(lines - 1) * lineSpacing + 2
+        if height(text, w) <= maxH { return nil }
+        let words = text.split(separator: " ", omittingEmptySubsequences: false)
+        var lo = 0, hi = words.count, best = 0
+        let tail = "…   ⌄"
+        while lo <= hi {
+            let mid = (lo + hi) / 2
+            let cand = words.prefix(mid).joined(separator: " ") + tail
+            if height(cand, w) <= maxH { best = mid; lo = mid + 1 } else { hi = mid - 1 }
+        }
+        return words.prefix(max(1, best)).joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines) + "… "
+    }
+
+    var body: some View {
+        let cut = expanded ? nil : fit(width)
+        let long = expanded || cut != nil
+        let base = Text(cut ?? text).foregroundStyle(theme.ink)
+        let line = long
+            ? base + Text(verbatim: expanded ? " " : "") + Text(Image(systemName: expanded ? "chevron.up" : "chevron.down")).font(.system(size: 11, weight: .bold)).foregroundStyle(theme.inkSoft)
+            : base
+        Button { if long { withAnimation(Motion.morph) { expanded.toggle() } } } label: {
+            line
+                .font(.postText(size: size, weight: .regular))
+                .lineSpacing(lineSpacing)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(.plain)
+        .background { Color.clear.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 } }
     }
 }
