@@ -300,6 +300,11 @@ struct PreferencesSections: View {
                 Text(L("أكاديميا (الأساس)", "Academia (hub)")).tag(LaunchDestination.hub)
                 ForEach(Community.allCases) { c in Text(c.name.now).tag(LaunchDestination.community(c)) }
             } label: { Label(L("يفتح التطبيق على", "Open the app on"), systemImage: "arrow.uturn.forward") }
+            HStack {
+                Label(L("النسخة \(BuildInfo.stamp)", "Version \(BuildInfo.stamp)"), systemImage: "number")
+                Spacer()
+                UpdateButton(compact: true)
+            }
         } header: { Text(L("التطبيق", "App")) }
         SwiftUI.Section(L("منحنى إيقاع النسيان", "Forgetting curve")) {
             VStack(alignment: .leading, spacing: 6) {

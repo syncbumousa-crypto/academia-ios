@@ -16,6 +16,7 @@ struct ExploreView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     SpaceHeader(title: L("أكاديميا", "Academia"), showAccount: $showAccount)
+                    UpdateBanner()
 
                     VStack(alignment: .leading, spacing: 4) {
                         Text(L("مجتمعات", "Communities")).font(.plex(.largeTitle)).foregroundStyle(theme.ink)
@@ -52,10 +53,13 @@ struct ExploreView: View {
 
                     AcademicShelf()
                     ForEach(soonShelves, id: \.self) { s in comingShelf(s) }
-                    Text(L("النسخة \(BuildInfo.stamp)", "Version \(BuildInfo.stamp)"))
-                        .font(.plex(.caption2)).foregroundStyle(theme.inkSoft)
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, 10)
+                    VStack(spacing: 8) {
+                        Text(L("النسخة \(BuildInfo.stamp)", "Version \(BuildInfo.stamp)"))
+                            .font(.plex(.caption2)).foregroundStyle(theme.inkSoft)
+                        UpdateButton(compact: true)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 10)
                     Color.clear.frame(height: 30)
                 }
             }
