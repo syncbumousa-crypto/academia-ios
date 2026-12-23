@@ -602,18 +602,50 @@ struct InfoPeek: View {
     }
 }
 
-/// دائرة الاكتمال (‎.cc-liquid‎): مسارٌ خافتٌ بحدٍّ رفيع، والذهب يرتفع فيها بقدر ما اكتمل
+/// دائرة الاكتمال كالموقع (‎.cc-liquid‎): مسارٌ خافتٌ بحدٍّ رفيع، والسائل يرتفع فيها بقدر ما اكتمل بحافّةٍ مويهة،
+/// وهي كلّها خافتةٌ (‎opacity .4‎) لا تزاحم المحتوى — بألوان كلّ مجتمعٍ وجلده
 struct CompletenessDot: View {
     @Environment(\.theme) private var theme
+    @Environment(\.space) private var space
+    @Environment(\.horizontalSizeClass) private var hSize
     let value: Double
-    var body: some View {
-        ZStack(alignment: .bottom) {
-            Circle().fill(theme.ink.opacity(0.08))
-            Rectangle().fill(theme.gold).frame(height: 16 * value)
+
+    private var colors: (track: Color, line: Color, fill: Color) {
+        let dark = theme.isDark
+        let com = space.community
+        let fill: Color = {
+            switch com {
+            case .hive: return Color(hex: 0xffcc33)
+            case .mudarraj: return dark ? theme.gold : Color(hex: 0x5fb0cc)
+            default: return dark ? Color(hex: 0xe1c172) : Color(hex: 0xd4a72c)
+            }
+        }()
+        if dark { return (.white.opacity(0.12), .white.opacity(0.22), fill) }
+        switch com {
+        case .hive: return (Color(hex: 0xf8f4fb), Color(hex: 0xe6dcee), fill)
+        case .mudarraj: return (Color(hex: 0xf2f7fa), Color(hex: 0xd3e0e8), fill)
+        default: return (Color(hex: 0xf2f5f5), Color(hex: 0xd3dbdb), fill)
         }
-        .frame(width: 16, height: 16)
+    }
+
+    var body: some View {
+        let d: CGFloat = hSize == .regular ? 20 : 16
+        let c = colors
+        let h = d * value
+        ZStack(alignment: .bottom) {
+            c.track
+            if value > 0 {
+                ZStack(alignment: .top) {
+                    Rectangle().fill(c.fill).frame(height: h)
+                    Ellipse().fill(c.fill).frame(height: 4).offset(y: -2)      // حافّة السائل
+                }
+                .frame(height: h, alignment: .bottom)
+            }
+        }
+        .frame(width: d, height: d)
         .clipShape(Circle())
-        .overlay(Circle().strokeBorder(theme.ink.opacity(0.18), lineWidth: 1.5))
+        .overlay(Circle().strokeBorder(c.line, lineWidth: 1.5))
+        .opacity(0.4)
         .accessibilityLabel(L("اكتمال المساهمة \(Int(value * 100))٪", "\(Int(value * 100))% complete"))
     }
 }
