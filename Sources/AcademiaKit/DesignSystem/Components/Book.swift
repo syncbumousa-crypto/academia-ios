@@ -386,6 +386,7 @@ struct BookRibbon: View {
 
 /// مادةٌ لها معمل: حزمةُ كتابين — المحاضرة أمامًا يمينًا، والمعمل خلفها يسارًا (كإغلاق «التفتّح» في الموقع)
 struct BookBundle: View {
+    @Environment(\.layoutDirection) private var dir
     let course: Course
     var lectureURL: URL?
     var labURL: URL?
@@ -404,12 +405,14 @@ struct BookBundle: View {
         let o = CGFloat(open)
         ZStack {
             BookCover(course: course, imageURL: labURL, width: width * (0.95 + 0.05 * o), tilt: tilt, loading: loading, activity: .lab)
+                .environment(\.layoutDirection, dir)      // الكعب يمينًا بالعربي كسائر الكتب
                 .modifier(Unpicked(amount: selected == .lab ? 0 : open))
                 .rotationEffect(.degrees(-4 + 4 * open))
                 .offset(x: (-6 - 68 * o) * s, y: (-2 + 2 * o) * s)
                 .onTapGesture { onPick?(.lab) }
                 .allowsHitTesting(onPick != nil)
             BookCover(course: course, imageURL: lectureURL, width: width, tilt: tilt, loading: loading, activity: .lecture)
+                .environment(\.layoutDirection, dir)
                 .modifier(Unpicked(amount: selected == .lecture ? 0 : open))
                 .rotationEffect(.degrees(7 - 7 * open))
                 .offset(x: (10 + 64 * o) * s, y: (5 - 5 * o) * s)
