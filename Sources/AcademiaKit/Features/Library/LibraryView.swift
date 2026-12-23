@@ -321,7 +321,6 @@ struct CourseRoute: Hashable { let code: String }
 
 /// ورقة «تصنيفات»: الساعات · البرنامج · التخصص · نوعية المواد · النشاط — وكل شريحة بعدّها الحيّ
 struct FilterSheet: View {
-    @AppStorage("clearSkin") private var clearSkinRaw = ClearSkin.goldText.rawValue
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
     let store: CatalogStore
@@ -336,24 +335,11 @@ struct FilterSheet: View {
                     HStack {
                         Text(L("الفلاتر", "Filters")).font(.postText(size: 20, weight: .bold)).foregroundStyle(theme.ink)
                         Spacer()
-                        ClearButton(skin: ClearSkin(rawValue: clearSkinRaw) ?? .goldText, enabled: filter.activeCount > 0) {
+                        ClearButton(skin: .rose, enabled: filter.activeCount > 0) {
                             let q = filter.query; filter = CourseFilter(); filter.query = q
                         }
                     }
                     .padding(.top, 6)
-                    // اقتراحات ثيم «مسح» — كلّ زرٍّ يعرض شكله
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 10) {
-                            ForEach(ClearSkin.allCases) { k in
-                                VStack(spacing: 4) {
-                                    ClearButton(skin: k, enabled: true) { withAnimation(.smooth(duration: 0.25)) { clearSkinRaw = k.rawValue } }
-                                    Text(k.title.now).font(.postText(size: 10)).foregroundStyle(clearSkinRaw == k.rawValue ? theme.ink : theme.inkSoft)
-                                }
-                            }
-                        }
-                        .padding(.horizontal, 20)
-                    }
-                    .padding(.horizontal, -20)
                     group(L("عدد الساعات", "Credit hours")) {
                         // كالنسخة الأولى بشرائحها، لكن على خطٍّ واحدٍ يُمرَّر
                         ScrollView(.horizontal, showsIndicators: false) {
