@@ -102,7 +102,7 @@ struct CourseSections: View {
             withAnimation(Motion.morph) { selected = on ? nil : t }
         } label: {
             // الأيقونة فوق الاسم والوجوه تحتهما (كأقسام الموقع)؛ و«الميدان» إطارُ ساحاته واسمه محفورٌ في حافّته
-            VStack(spacing: 5) {
+            VStack(spacing: 3) {
                 if field {
                     MaydanGlyph(active: on)
                 } else {
@@ -121,7 +121,7 @@ struct CourseSections: View {
             .padding(.horizontal, field ? (spread ? 14 : 8) : 6)
             .frame(width: field || spread ? nil : Live.num("tabs.width", 92))
             .frame(maxWidth: spread && !field ? .infinity : nil)
-            .frame(height: Live.num(spread ? "tabs.heightWide" : "tabs.height", spread ? 104 : 96))
+            .frame(height: Live.num(spread ? "tabs.heightWide" : "tabs.height", spread ? 86 : 78))
             .background {
                 // كلّ قسمٍ لسانٌ مدوَّر الأعلى نازلٌ إلى الخطّ، و«الميدان» أبرزُها لونًا
                 UnevenRoundedRectangle(cornerRadii: .init(topLeading: 16, bottomLeading: 0, bottomTrailing: 0, topTrailing: 16),
