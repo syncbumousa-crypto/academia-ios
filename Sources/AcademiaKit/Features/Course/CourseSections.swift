@@ -17,6 +17,7 @@ struct CourseSections: View {
     @State private var selected: CourseTab? = nil
     @State private var docQuery = ""
     @State private var docTerm: String? = nil
+    @State private var docKey: String? = nil
     @State private var showDocFilters = false
     /// الشكل مقرَّر: الشريط الزجاجيّ للآيفون، والألسنة (كالموقع) للآيباد
     private var tabsStyle: TabsStyle { hSize == .regular ? .tongues : .glassBar }
@@ -76,7 +77,7 @@ struct CourseSections: View {
                 .themed(.community(community))
         }
         .sheet(isPresented: $showDocFilters) {
-            DoctorFiltersSheet(store: store, sort: $sort, query: $docQuery, term: $docTerm)
+            DoctorFiltersSheet(store: store, sort: $sort, query: $docQuery, term: $docTerm, doctor: $docKey)
                 .environment(\.usePostFont, true)
                 .presentationDetents([.medium, .large])
                 .presentationBackground { FilterSheetGround() }
@@ -368,7 +369,7 @@ struct CourseSections: View {
                 if !store.loaded && store.loading {
                     SkeletonRows(count: 3).padding(.horizontal, 20)
                 } else if tab == .doc {
-                    DoctorsList(store: store, course: course, sort: sort, query: $docQuery, term: $docTerm)
+                    DoctorsList(store: store, course: course, sort: sort, query: $docQuery, term: $docTerm, doctor: $docKey)
                 } else if posts.isEmpty {
                     EmptyHint(symbol: "sparkles", title: L("لا مشاركات بعد — كن أول من يشارك علمه", "No contributions yet — be the first to share"),
                               action: (L("ساهم", "Contribute"), { contribute(tab) }))
@@ -392,11 +393,11 @@ struct CourseSections: View {
 
     private func sortBar(_ tab: CourseTab, count: Int) -> some View {
         HStack(spacing: 10) {
-            Text(ArabicPlural.contributions(tab == .doc ? store.doctors.count : count))
+            Text(ArabicPlural.contributions(tab == .doc ? DoctorsList.entries(store, sort: sort, query: docQuery, term: docTerm, doctor: docKey).count : count))
                 .font(.plex(.footnote, weight: .bold)).foregroundStyle(theme.inkSoft)
             if tab == .doc {
                 // الدكاترة: الترتيب والترم والبحث كلّها في ورقة فلاترٍ من تحت (كفلاتر المواد)
-                let on = (docTerm != nil ? 1 : 0) + (docQuery.isEmpty ? 0 : 1)
+                let on = (docTerm != nil ? 1 : 0) + (docQuery.isEmpty ? 0 : 1) + (docKey != nil ? 1 : 0)
                 Button { showDocFilters = true } label: {
                     sortGlyph
                         .overlay(alignment: .topTrailing) {

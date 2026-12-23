@@ -426,85 +426,144 @@ struct PackSummaryBody: View {
 
 // MARK: - الدكاترة
 
+/// «الدكاترة»: المساهمات نفسها تحت القسم (كالمادة: على الأرض بلا مستطيل) — واختيار الدكتور والترم والبحث في ورقة الفلاتر.
+/// بلا دكتورٍ مختار تظهر مساهمات الدكاترة كلّهم
 struct DoctorsList: View {
     @Environment(\.theme) private var theme
+    @Environment(AppModel.self) private var model
     let store: CourseStore
     let course: Course
     let sort: CourseStore.Sort
-    /// البحث والترم من ورقة الفلاتر (زرّ «الأفضل»)
     @Binding var query: String
     @Binding var term: String?
-    @State private var open: String? = nil
+    @Binding var doctor: String?
+
+    static func entries(_ store: CourseStore, sort: CourseStore.Sort, query: String, term: String?, doctor: String?) -> [(group: DoctorGroup, post: Post, entry: DoctorEntry)] {
+        let groups = store.doctors.filter { g in
+            (doctor == nil || g.key == doctor) && ArabicSearch.matches(query, in: g.name)
+                && (term.map { DoctorTerms.teaches(store.key, doctor: g.name, term: $0) } ?? true)
+        }
+        let xs = groups.flatMap { g in g.entries.map { (group: g, post: $0.post, entry: $0.entry) } }
+        return xs.sorted { a, b in
+            if a.post.isPinned != b.post.isPinned { return a.post.isPinned }
+            switch sort {
+            case .best: return (a.post.likes ?? 0) != (b.post.likes ?? 0) ? (a.post.likes ?? 0) > (b.post.likes ?? 0) : (a.post.ts ?? 0) > (b.post.ts ?? 0)
+            case .newest: return (a.post.ts ?? 0) > (b.post.ts ?? 0)
+            }
+        }
+    }
 
     var body: some View {
-        let groups = store.doctors.filter { g in
-            ArabicSearch.matches(query, in: g.name) && (term.map { DoctorTerms.teaches(store.key, doctor: g.name, term: $0) } ?? true)
-        }
-        VStack(spacing: 10) {
-            if groups.isEmpty {
-                EmptyHint(symbol: "person.crop.rectangle", title: L("لا دكاترة بعد", "No instructors yet"))
+        let xs = Self.entries(store, sort: sort, query: query, term: term, doctor: doctor)
+        LazyVStack(spacing: 4) {
+            if xs.isEmpty {
+                EmptyHint(symbol: "person.crop.rectangle", title: L("لا مساهمات بهذه الفلاتر", "No contributions match"))
             }
-            ForEach(groups) { g in
-                VStack(alignment: .leading, spacing: 8) {
-                    Button { withAnimation(Motion.morph) { open = open == g.key ? nil : g.key } } label: {
-                        HStack(spacing: 10) {
-                            AvatarView(name: g.name, img: g.img, size: 40)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(g.name).font(.plex(.subheadline, weight: .bold)).foregroundStyle(theme.gold)
-                                if let r = g.averageRating {
-                                    Label("\(String(format: "%.1f", r)) · \(g.ratingsCount) " + L("تقييم", "ratings"), systemImage: "star.fill")
-                                        .font(.plex(.caption, weight: .semibold)).foregroundStyle(theme.inkSoft)
-                                } else {
-                                    Text(L("بلا تقييم", "Unrated")).font(.plex(.caption)).foregroundStyle(theme.inkSoft)
-                                }
-                            }
-                            Spacer()
-                            Text("\(g.entries.count)").font(.plex(.caption, weight: .bold)).monospacedDigit()
-                                .padding(.horizontal, 8).frame(height: 22).background(Capsule().fill(theme.ink.opacity(0.07))).foregroundStyle(theme.ink)
-                            Image(systemName: open == g.key ? "chevron.up" : "chevron.down").font(.system(size: 12, weight: .bold)).foregroundStyle(theme.inkSoft)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    if open == g.key {
-                        ForEach(g.entries.indices, id: \.self) { i in
-                            let e = g.entries[i]
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack(spacing: 6) {
-                                    AvatarView(name: e.post.u?.name, img: e.post.u?.img, size: 22)
-                                    Text(e.post.authorName).font(.plex(.caption, weight: .bold)).foregroundStyle(theme.ink)
-                                    if let d = e.post.date { Text(d.formatted(.relative(presentation: .named))).font(.plex(.caption2)).foregroundStyle(theme.inkSoft) }
-                                }
-                                if let t = e.entry.teach { ratingRow(L("الشرح", "Teaching"), t) }
-                                if let gr = e.entry.grade { ratingRow(L("سخاء وعدل تصحيحه", "Grading fairness"), gr) }
-                                if let em = e.entry.email, !em.isEmpty { Label(em, systemImage: "envelope").font(.plex(.caption)).foregroundStyle(theme.inkSoft).textSelection(.enabled) }
-                                if let rv = e.entry.review { Text(rv).font(.plex(.footnote, weight: .regular)).foregroundStyle(theme.ink) }
-                            }
-                            .padding(10)
-                            .background(RoundedRectangle(cornerRadius: 12).fill(theme.ink.opacity(0.04)))
-                        }
-                    }
-                }
-                .padding(12)
-                .surfaceCard()
-                .padding(.horizontal, 14)
+            ForEach(Array(xs.enumerated()), id: \.offset) { _, x in
+                DoctorEntryRow(group: x.group, post: x.post, entry: x.entry, store: store,
+                               onDoctor: { withAnimation(Motion.morph) { doctor = (doctor == x.group.key ? nil : x.group.key) } })
             }
         }
-    }
-
-    private func termCount(_ t: String) -> Int {
-        store.doctors.filter { DoctorTerms.teaches(store.key, doctor: $0.name, term: t) }.count
-    }
-
-    private func ratingRow(_ k: String, _ v: Double) -> some View {
-        HStack {
-            Text(k).font(.plex(.caption)).foregroundStyle(theme.inkSoft)
-            Spacer()
-            ProgressView(value: min(v, 10), total: 10).tint(theme.gold).frame(width: 90)
-            Text(v.formatted()).font(.plex(.caption, weight: .bold)).monospacedDigit().foregroundStyle(theme.ink)
-        }
+        .padding(.horizontal, 14)
     }
 }
 
+/// مساهمةٌ عن دكتور: الكاتب وتاريخه، ثمّ كبسولة الدكتور (اسمه وتقييمه — ضغطُها يقصر القائمة عليه)،
+/// ثمّ التقييمان والإيميل، والانطباع مقصوصًا بسهمه، والإبهامان
+struct DoctorEntryRow: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.horizontalSizeClass) private var hSize
+    let group: DoctorGroup
+    let post: Post
+    let entry: DoctorEntry
+    let store: CourseStore
+    var onDoctor: () -> Void
+    @State private var expanded = false
+    @State private var absoluteDate = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            PostAvatar(post: post, size: 40)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(post.authorName).font(.display(size: 15, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1)
+                    if let d = post.date {
+                        Button { absoluteDate.toggle() } label: {
+                            HStack(spacing: 4) {
+                                Circle().strokeBorder(theme.inkSoft, lineWidth: 1).frame(width: 5, height: 5)
+                                Text(absoluteDate ? d.formatted(date: .abbreviated, time: .omitted) : d.formatted(.relative(presentation: .named)))
+                                    .font(.postText(size: 11, weight: .medium)).foregroundStyle(theme.inkSoft)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                FlowLayout(spacing: 6) {
+                    Button(action: onDoctor) {
+                        HStack(spacing: 5) {
+                            Image(systemName: "person.fill").font(.system(size: 9))
+                            Text(group.name).font(.postText(size: 11, weight: .heavy)).lineLimit(1)
+                            if let r = group.averageRating {
+                                Text(verbatim: "★ " + String(format: "%.1f", r)).font(.postText(size: 11, weight: .bold)).opacity(0.8)
+                            }
+                        }
+                        .foregroundStyle(Color(hex: 0x14233f))
+                        .padding(.horizontal, 10).frame(minHeight: 24)
+                        .background(Capsule().fill(Color(hex: 0xe1c172)))
+                    }
+                    .buttonStyle(.plain)
+                    if let t = entry.teach { mini(L("الشرح", "Teaching"), t) }
+                    if let g = entry.grade { mini(L("التصحيح", "Grading"), g) }
+                    if let em = entry.email, !em.isEmpty { pill(Image(systemName: "envelope"), em) }
+                }
+                if let rv = entry.review, !rv.isEmpty {
+                    ClampedText(text: rv, lines: hSize == .compact ? 3 : 2, size: 15, lineSpacing: 5, expanded: $expanded)
+                }
+                HStack(spacing: 18) {
+                    Button { Task { try? await store.toggleLike(post) } } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: post.liked ? "hand.thumbsup.fill" : "hand.thumbsup").font(.system(size: 14, weight: .medium))
+                            Text(verbatim: "\(post.likes ?? 0)").font(.postText(size: 12, weight: .bold)).monospacedDigit()
+                        }
+                        .foregroundStyle(theme.inkSoft)
+                    }
+                    .buttonStyle(.plain)
+                    let down = store.dislikes.contains(post.id)
+                    Button { store.toggleDislike(post) } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: down ? "hand.thumbsdown.fill" : "hand.thumbsdown").font(.system(size: 14, weight: .medium))
+                            Text(verbatim: "\(down ? 1 : 0)").font(.postText(size: 12, weight: .bold)).monospacedDigit()
+                        }
+                        .foregroundStyle(down ? Color(hex: 0xc2596a) : theme.inkSoft)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.top, 3)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 10)
+        .padding(.horizontal, 4)
+    }
+
+    private func mini(_ k: String, _ v: Double) -> some View {
+        HStack(spacing: 4) {
+            Text(k).font(.postText(size: 11, weight: .semibold)).opacity(0.78)
+            Text(verbatim: v.formatted(.number.precision(.fractionLength(0...1))) + "/10").font(.postText(size: 11, weight: .heavy))
+        }
+        .foregroundStyle(Color(hex: 0x14233f))
+        .padding(.horizontal, 10).frame(minHeight: 24)
+        .background(Capsule().fill(Color(hex: 0xe1c172)))
+    }
+
+    private func pill(_ i: Image, _ t: String) -> some View {
+        HStack(spacing: 4) { i.font(.system(size: 9)); Text(t).font(.postText(size: 11, weight: .bold)).lineLimit(1) }
+            .foregroundStyle(Color(hex: 0x14233f))
+            .padding(.horizontal, 10).frame(minHeight: 24)
+            .background(Capsule().fill(Color(hex: 0xe1c172)))
+            .textSelection(.enabled)
+    }
+}
 
 /// ملخّص «المادة» كالموقع: كبسولاتٌ ذهبيّة (الكتاب بغلافه · لغة المادة · نوعيّتها · نسبة الترابط · المواضيع)
 /// ثمّ الوصف مقصوصًا عند ‎150‎ حرفًا على حدّ كلمة بـ«…» وسهمٌ صغيرٌ لصقه يوسّعه
@@ -680,6 +739,7 @@ struct DoctorFiltersSheet: View {
     @Binding var sort: CourseStore.Sort
     @Binding var query: String
     @Binding var term: String?
+    @Binding var doctor: String?
 
     var body: some View {
         let terms = Array(DoctorTerms.terms(store.key).prefix(6))
@@ -688,8 +748,8 @@ struct DoctorFiltersSheet: View {
                 HStack {
                     Text(L("الفلاتر", "Filters")).font(.postText(size: 20, weight: .bold)).foregroundStyle(theme.ink)
                     Spacer()
-                    ClearButton(skin: .rose, enabled: sort != .best || !query.isEmpty || term != nil) {
-                        sort = .best; query = ""; term = nil
+                    ClearButton(skin: .rose, enabled: sort != .best || !query.isEmpty || term != nil || doctor != nil) {
+                        sort = .best; query = ""; term = nil; doctor = nil
                     }
                 }
                 .padding(.top, 6)
@@ -713,17 +773,52 @@ struct DoctorFiltersSheet: View {
                         }
                     }
                 }
-                section(L("ابحث عن دكتور", "Search instructors")) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .semibold)).foregroundStyle(theme.inkSoft)
-                        TextField(L("اسم الدكتور…", "Instructor name…"), text: $query).font(.postText(size: 14)).fieldAlignment()
+                VStack(alignment: .leading, spacing: 10) {
+                    // الدكتور: العنوان والبحث على سطر، ثمّ قائمة الدكاترة — اختيارُ أحدهم يقصر المساهمات عليه
+                    HStack(spacing: 10) {
+                        Text(L("الدكتور", "Instructor")).font(.postText(size: 14, weight: .bold)).foregroundStyle(theme.inkSoft).fixedSize()
+                        HStack(spacing: 6) {
+                            Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .semibold)).foregroundStyle(theme.inkSoft)
+                            TextField(L("ابحث…", "Search…"), text: $query).font(.postText(size: 14)).fieldAlignment()
+                        }
+                        .padding(.horizontal, 12).frame(height: 34).background(Capsule().fill(theme.ink.opacity(0.06)))
                     }
-                    .padding(.horizontal, 12).frame(height: 38).background(Capsule().fill(theme.ink.opacity(0.06)))
+                    let docs = store.doctors.filter { g in
+                        ArabicSearch.matches(query, in: g.name) && (term.map { DoctorTerms.teaches(store.key, doctor: g.name, term: $0) } ?? true)
+                    }
+                    LazyVStack(spacing: 2) {
+                        doctorRow(nil, name: L("كلّ الدكاترة", "All instructors"), img: nil, rating: nil, n: docs.reduce(0) { $0 + $1.entries.count })
+                        ForEach(docs) { g in doctorRow(g.key, name: g.name, img: g.img, rating: g.averageRating, n: g.entries.count) }
+                    }
                 }
             }
             .padding(20)
         }
         .scrollContentBackground(.hidden)
+    }
+
+    private func doctorRow(_ key: String?, name: String, img: String?, rating: Double?, n: Int) -> some View {
+        let on = doctor == key
+        return Button { withAnimation(Motion.micro) { doctor = key } } label: {
+            HStack(spacing: 10) {
+                if key == nil {
+                    Image(systemName: "person.2.fill").font(.system(size: 13)).foregroundStyle(theme.inkSoft).frame(width: 32, height: 32)
+                        .background(Circle().fill(theme.ink.opacity(0.08)))
+                } else {
+                    AvatarView(name: name, img: img, size: 32)
+                }
+                Text(name).font(.postText(size: 14, weight: on ? .bold : .semibold)).foregroundStyle(theme.ink).lineLimit(1)
+                if let rating { Text(verbatim: "★ " + String(format: "%.1f", rating)).font(.postText(size: 12, weight: .bold)).foregroundStyle(Color(hex: 0xe1c172)) }
+                Spacer(minLength: 6)
+                Text(verbatim: "\(n)").font(.postText(size: 12, weight: .bold)).monospacedDigit().foregroundStyle(theme.inkSoft)
+                Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 17))
+                    .foregroundStyle(on ? Color(hex: 0xe1c172) : theme.inkSoft.opacity(0.5))
+            }
+            .padding(.horizontal, 10).frame(height: 46)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(on ? Color(hex: 0xe1c172).opacity(0.14) : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
