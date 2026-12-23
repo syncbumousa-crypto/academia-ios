@@ -543,16 +543,27 @@ struct ContributeFabButton: View {
     @Environment(\.theme) private var theme
     let fab: ContributeFab
     var body: some View {
+        let d = Live.num("fab.size", 46)
         Button(action: fab.action) {
-            Image(systemName: "plus").font(.system(size: 22, weight: .bold))
+            // دائرةٌ سائلة: ذهبٌ صلبٌ لا شفّاف، ولمعةٌ زجاجيّة من أعلاها، وحافّةٌ مضيئة، وظلٌّ ليّن
+            Image(systemName: fab.disabled ? "checkmark" : "plus").font(.system(size: d * 0.4, weight: .bold))
                 .foregroundStyle(theme.onAccent)
-                .frame(width: 56, height: 56)
-                .background(Circle().fill(theme.isDark ? AnyShapeStyle(theme.pill) : AnyShapeStyle(Theme.sunPlus)))
-                .shadow(color: .black.opacity(0.3), radius: 12, y: 6)
+                .frame(width: d, height: d)
+                .background {
+                    ZStack {
+                        Circle().fill(theme.isDark ? AnyShapeStyle(theme.pill) : AnyShapeStyle(Theme.sunPlus))
+                        Circle().fill(LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0.0)], startPoint: .top, endPoint: .center))
+                            .padding(d * 0.06)
+                            .blendMode(.softLight)
+                        Ellipse().fill(.white.opacity(0.35)).frame(width: d * 0.5, height: d * 0.18).blur(radius: 1.5).offset(y: -d * 0.3)
+                    }
+                }
+                .overlay(Circle().strokeBorder(LinearGradient(colors: [.white.opacity(0.75), .white.opacity(0.08), .white.opacity(0.3)],
+                                                             startPoint: .top, endPoint: .bottom), lineWidth: 1))
+                .shadow(color: .black.opacity(0.28), radius: 10, y: 5)
         }
         .pressable()
         .disabled(fab.disabled)
-        .opacity(fab.disabled ? 0.45 : 1)
         .accessibilityLabel(L("ساهم", "Contribute"))
         .accessibilityHint(fab.disabled ? L("لديك مساهمة بالفعل", "You already have a contribution") : "")
     }
