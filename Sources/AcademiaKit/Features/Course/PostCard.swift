@@ -21,6 +21,123 @@ struct PostCard: View {
     private var isMine: Bool { post.uid != nil && post.uid == model.session.uid }
 
     var body: some View {
+        if post.section == .info { infoRow } else { card }
+    }
+
+    // MARK: «المادة» كالموقع: على أرض الصفحة مباشرةً بلا مستطيل (‎.post.pk--info .post-yt‎)
+    //   الصورة عمودٌ جانبيّ · [الاسم · التاريخ · مثبّتة] ثمّ الكبسولات الذهبيّة والوصف المقصوص بسهمه، ثمّ الإبهامان
+    //   · وفي الطرف الآخر دائرة الاكتمال والنقاط الثلاث
+
+    private var infoRow: some View {
+        let d = InfoData(post.data)
+        return HStack(alignment: .top, spacing: 10) {
+            ZStack(alignment: .bottomTrailing) {
+                AvatarView(name: post.u?.name, img: post.u?.img, size: 40)
+                if post.isImported {
+                    Image(systemName: "arrow.down.left").font(.system(size: 7, weight: .black)).foregroundStyle(.white)
+                        .frame(width: 15, height: 15).background(Circle().fill(Color(hex: 0x2c5e65)))
+                        .overlay(Circle().strokeBorder(theme.bg, lineWidth: 1.5))
+                        .offset(x: 3, y: 2)
+                }
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                if post.isPinned {
+                    HStack(spacing: 3) {
+                        Image(systemName: "pin.fill").font(.system(size: 8, weight: .bold))
+                        Text(L("مثبّتة", "Pinned")).font(.plex(size: 10.5, weight: .heavy))
+                    }
+                    .foregroundStyle(theme.gold)
+                    .padding(.horizontal, 7).frame(height: 18)
+                    .background(RoundedRectangle(cornerRadius: 7).fill(theme.gold.opacity(0.16)))
+                }
+                meta
+                InfoPeek(data: d, expanded: $expanded)
+                reactRow
+                if let error { Text(error).font(.plex(.caption)).foregroundStyle(Theme.danger) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 8) {
+                CompletenessDot(value: d.completeness)
+                menu(vertical: true)
+            }
+            .padding(.top, 8)
+        }
+        .padding(.vertical, 10)
+        .padding(.horizontal, 4)
+        .confirmationDialog(L("حذف مشاركتي؟", "Delete my contribution?"), isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button(L("حذف", "Delete"), role: .destructive) { Task { do { try await store.delete(post) } catch { self.error = error.localizedDescription } } }
+        }
+    }
+
+    /// الاسم ثمّ «• قبل …» (يُبدَّل بالتاريخ الكامل بالضغط)
+    private var meta: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(post.authorName).font(.display(size: 15, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1)
+            if isMine, let st = post.st, let v = Visibility(rawValue: st), v != .pub {
+                Text(v.title.now).font(.plex(size: 10, weight: .bold)).padding(.horizontal, 6).frame(height: 17)
+                    .background(Capsule().fill(theme.gold.opacity(0.2))).foregroundStyle(theme.ink)
+            }
+            if let date = post.date {
+                Button { absoluteDate.toggle() } label: {
+                    HStack(spacing: 4) {
+                        Circle().strokeBorder(theme.inkSoft, lineWidth: 1).frame(width: 5, height: 5)
+                        Text(absoluteDate ? date.formatted(date: .abbreviated, time: .omitted) : date.formatted(.relative(presentation: .named)))
+                            .font(.plex(size: 11, weight: .medium)).foregroundStyle(theme.inkSoft)
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    /// إبهاما مفيد/غير مفيد: أيقونةٌ مباشرة بلا مربّع وعددها جنبها
+    private var reactRow: some View {
+        HStack(spacing: 18) {
+            Button {
+                guard model.session.isSignedIn else { showAccount = true; return }
+                Task { do { try await store.toggleLike(post) } catch { self.error = error.localizedDescription } }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: post.liked ? "hand.thumbsup.fill" : "hand.thumbsup").font(.system(size: 14, weight: .medium))
+                    Text(verbatim: "\(post.likes ?? 0)").font(.plex(size: 12, weight: .bold)).monospacedDigit()
+                }
+                .foregroundStyle(post.liked ? Color(hex: 0x2c5e65).mix(with: .white, by: theme.isDark ? 0.45 : 0) : theme.inkSoft)
+            }
+            .buttonStyle(.plain)
+            .disabled(isMine)
+            .accessibilityLabel(L("مفيد", "Helpful"))
+            .sensoryFeedback(.impact(weight: .light), trigger: post.liked)
+            let down = store.dislikes.contains(post.id)
+            Button { store.toggleDislike(post) } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: down ? "hand.thumbsdown.fill" : "hand.thumbsdown").font(.system(size: 14, weight: .medium))
+                    Text(verbatim: "\(down ? 1 : 0)").font(.plex(size: 12, weight: .bold)).monospacedDigit()
+                }
+                .foregroundStyle(down ? Color(hex: 0xc2596a) : theme.inkSoft)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L("غير مفيد", "Not helpful"))
+        }
+        .padding(.top, 3)
+    }
+
+    private func menu(vertical: Bool) -> some View {
+        Menu {
+            if isMine {
+                Button(role: .destructive) { confirmDelete = true } label: { Label(L("حذف مشاركتي", "Delete my contribution"), systemImage: "trash") }
+            } else {
+                Button { reported = true } label: { Label(reported ? L("تم الإبلاغ ✓", "Reported ✓") : L("إبلاغ", "Report"), systemImage: "flag") }
+                    .disabled(reported)
+            }
+        } label: {
+            Image(systemName: vertical ? "ellipsis" : "ellipsis").font(.system(size: 16, weight: .bold))
+                .rotationEffect(.degrees(vertical ? 90 : 0))
+                .foregroundStyle(theme.inkSoft).frame(width: 28, height: 32)
+        }
+        .accessibilityLabel(L("خيارات", "Options"))
+    }
+
+    private var card: some View {
         VStack(alignment: .leading, spacing: 10) {
             header
             bodyView
@@ -401,5 +518,92 @@ struct DoctorsList: View {
             ProgressView(value: min(v, 10), total: 10).tint(theme.gold).frame(width: 90)
             Text(v.formatted()).font(.plex(.caption, weight: .bold)).monospacedDigit().foregroundStyle(theme.ink)
         }
+    }
+}
+
+
+/// ملخّص «المادة» كالموقع: كبسولاتٌ ذهبيّة (الكتاب بغلافه · لغة المادة · نوعيّتها · نسبة الترابط · المواضيع)
+/// ثمّ الوصف مقصوصًا عند ‎150‎ حرفًا على حدّ كلمة بـ«…» وسهمٌ صغيرٌ لصقه يوسّعه
+struct InfoPeek: View {
+    @Environment(\.theme) private var theme
+    let data: InfoData
+    @Binding var expanded: Bool
+
+    private var chips: [(String?, String, String?)] {
+        var c: [(String?, String, String?)] = []
+        if data.book?.isEmpty == false || data.bookImg?.isEmpty == false { c.append((nil, data.book ?? "", data.bookImg)) }
+        if let l = data.langLabel { c.append((L("لغة المادة", "Language"), l, nil)) }
+        if let t = data.typeLabel { c.append((L("نوعية المادة", "Course type"), t, nil)) }
+        if let r = data.rel, r > 0 { c.append((L("نسبة الترابط بالمنهج", "Curriculum connection"), "\(r)%", nil)) }
+        if data.topics > 0 { c.append((L("مواضيع المادة", "Course topics"), L("\(data.topics) موضوع", "\(data.topics) topics"), nil)) }
+        return c
+    }
+
+    var body: some View {
+        let full = data.desc ?? ""
+        let limit = 150, long = full.count > limit
+        VStack(alignment: .leading, spacing: 6) {
+            if !chips.isEmpty {
+                FlowLayout(spacing: 6) {
+                    ForEach(Array(chips.enumerated()), id: \.offset) { _, c in chip(c.0, c.1, c.2) }
+                }
+            }
+            if !full.isEmpty {
+                let shown: String = {
+                    guard long && !expanded else { return full }
+                    var cut = String(full.prefix(limit))
+                    if let sp = cut.lastIndex(of: " "), cut.distance(from: cut.startIndex, to: sp) > Int(Double(limit) * 0.6) { cut = String(cut[..<sp]) }
+                    return cut.trimmingCharacters(in: .whitespaces) + "… "
+                }()
+                let base = Text(shown).foregroundStyle(theme.ink)
+                let line = long
+                    ? base + Text(Image(systemName: expanded ? "chevron.up" : "chevron.down")).font(.system(size: 11, weight: .bold)).foregroundStyle(theme.inkSoft)
+                    : base
+                Button { if long { withAnimation(Motion.morph) { expanded.toggle() } } } label: {
+                    line
+                        .font(.plex(size: 15, weight: .regular))
+                        .lineSpacing(5)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+            } else if chips.isEmpty {
+                Text(L("لا توجد معلومات بعد", "No information yet")).font(.plex(size: 14)).foregroundStyle(theme.inkSoft)
+            }
+        }
+    }
+
+    /// الكبسولة الذهبيّة (‎.peek-chip--mat‎): ذهبٌ بحبرٍ كحليّ، عنوانٌ خفيفٌ وقيمةٌ عريضة
+    private func chip(_ label: String?, _ value: String, _ img: String?) -> some View {
+        HStack(spacing: 5) {
+            if let img, let url = APIClient.assetURL(img) {
+                RemoteImage(url: url) { Color(hex: 0x2c5e65) }
+                    .frame(width: 13, height: 17).clipShape(RoundedRectangle(cornerRadius: 1.5))
+                    .shadow(color: .black.opacity(0.25), radius: 1.5, y: 1)
+            } else if label == nil {
+                Image(systemName: "book.closed.fill").font(.system(size: 10))
+            }
+            if let label { Text(label).font(.plex(size: 11, weight: .semibold)).opacity(0.78) }
+            if !value.isEmpty { Text(value).font(.plex(size: 11, weight: .heavy)).lineLimit(1) }
+        }
+        .foregroundStyle(Color(hex: 0x14233f))
+        .padding(.horizontal, 10).frame(minHeight: 24)
+        .background(Capsule().fill(Color(hex: 0xe1c172)))
+    }
+}
+
+/// دائرة الاكتمال (‎.cc-liquid‎): مسارٌ خافتٌ بحدٍّ رفيع، والذهب يرتفع فيها بقدر ما اكتمل
+struct CompletenessDot: View {
+    @Environment(\.theme) private var theme
+    let value: Double
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Circle().fill(theme.ink.opacity(0.08))
+            Rectangle().fill(theme.gold).frame(height: 16 * value)
+        }
+        .frame(width: 16, height: 16)
+        .clipShape(Circle())
+        .overlay(Circle().strokeBorder(theme.ink.opacity(0.18), lineWidth: 1.5))
+        .accessibilityLabel(L("اكتمال المساهمة \(Int(value * 100))٪", "\(Int(value * 100))% complete"))
     }
 }

@@ -11,8 +11,10 @@ struct InfoData: Hashable, Sendable {
     var lang: String?        // ar | en
     var type: String?        // none | theory | practical | both
     var rel: Int?            // نسبة الترابط بالمنهج ٠–١٠٠
+    var topics: Int = 0      // عدد المواضيع المكتوبة
 
     init(_ j: JSONValue?) {
+        topics = (j?["topics"]?.array ?? []).filter { ($0["num"]?.string ?? "").isEmpty == false || ($0["name"]?.string ?? "").isEmpty == false }.count
         book = j?["book"]?.string
         bookImg = j?["bookImg"]?.string
         desc = j?["desc"]?.string ?? HTMLText.plain(j?["descH"]?.string)
@@ -31,6 +33,12 @@ struct InfoData: Hashable, Sendable {
         }
     }
     var langLabel: String? { lang == "ar" ? L("عربي", "Arabic") : lang == "en" ? L("إنجليزي", "English") : nil }
+
+    /// اكتمال المساهمة (دائرة الاكتمال): الكتاب · اللغة · النوعيّة · الترابط · المواضيع · الوصف
+    var completeness: Double {
+        let parts: [Bool] = [book?.isEmpty == false || bookImg?.isEmpty == false, lang != nil, type != nil, (rel ?? 0) > 0, topics > 0, desc?.isEmpty == false]
+        return Double(parts.filter { $0 }.count) / Double(parts.count)
+    }
 }
 
 // MARK: - «الدكاترة» (doc)
