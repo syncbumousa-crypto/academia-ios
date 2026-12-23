@@ -409,6 +409,7 @@ struct BookBundle: View {
                 .modifier(Unpicked(amount: selected == .lab ? 0 : open))
                 .rotationEffect(.degrees(-4 + 4 * open))
                 .offset(x: (-6 - 68 * o) * s, y: (-2 + 2 * o) * s)
+                .transaction { $0.animation = nil }      // التفتّح يتبع الموضع إطارًا بإطار — لا يُستكمل فيقفز
                 .onTapGesture { onPick?(.lab) }
                 .allowsHitTesting(onPick != nil)
             BookCover(course: course, imageURL: lectureURL, width: width, tilt: tilt, loading: loading, activity: .lecture)
@@ -416,6 +417,7 @@ struct BookBundle: View {
                 .modifier(Unpicked(amount: selected == .lecture ? 0 : open))
                 .rotationEffect(.degrees(7 - 7 * open))
                 .offset(x: (10 + 64 * o) * s, y: (5 - 5 * o) * s)
+                .transaction { $0.animation = nil }
                 .onTapGesture { onPick?(.lecture) }
                 .allowsHitTesting(onPick != nil)
         }
@@ -700,12 +702,13 @@ private struct ReelBob: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduce
     func body(content: Content) -> some View {
         content
-            .offset(y: active && up && !reduce ? -6 : 0)
+            .offset(y: up && !reduce ? -6 : 0)
             .onAppear { start() }
             .onChange(of: active) { _, _ in start() }
     }
     private func start() {
-        guard active, !reduce else { up = false; return }
+        // من يغادر البطولة ينزل إلى مكانه بهدوء لا دفعةً
+        guard active, !reduce else { withAnimation(.easeOut(duration: 0.3)) { up = false }; return }
         up = false
         withAnimation(.easeInOut(duration: 3.333 / 2).repeatForever(autoreverses: true)) { up = true }
     }
