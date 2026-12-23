@@ -29,7 +29,7 @@ struct LibraryView: View {
 
                         if store.courses.isEmpty {
                             if store.loading || store.error == nil {
-                                BookSkeletonReel().frame(height: 260).choreo(.shelf, 2)
+                                BookSkeletonReel().choreo(.shelf, 2)
                             } else {
                                 EmptyHint(symbol: "wifi.exclamationmark", title: store.error ?? "",
                                           action: (L("أعد المحاولة", "Retry"), { Task { await store.refresh() } }))
@@ -41,7 +41,6 @@ struct LibraryView: View {
                             CoverFlowReel(courses: list, coverURL: { store.coverURL($0.code) }, labCoverURL: { store.labCoverURL($0.code) }, centered: $centered) { c in
                                 path.append(CourseRoute(code: c.code))
                             }
-                            .frame(height: 260)
                             .choreo(.shelf, 2)
 
                             if let code = centered ?? list.first?.code, let course = store.course(code) {

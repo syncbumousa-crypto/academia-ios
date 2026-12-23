@@ -203,16 +203,19 @@ struct BookBundle: View {
     var labURL: URL?
     var width: CGFloat
     var tilt: Double = Live.dbl("book.tilt", 26)
+    /// التفتّح: ٠ مغلقة متراكبة ← ١ منفصلة معتدلة (كـ`--o` في الموقع)
+    var open: Double = 0
 
     var body: some View {
         let s = width / 98
+        let o = CGFloat(open)
         ZStack {
-            BookCover(course: course, imageURL: labURL, width: width * 0.95, tilt: tilt, activity: .lab)
-                .rotationEffect(.degrees(-4))
-                .offset(x: -14 * s, y: -2 * s)
+            BookCover(course: course, imageURL: labURL, width: width * (0.95 + 0.05 * o), tilt: tilt, activity: .lab)
+                .rotationEffect(.degrees(-4 + 4 * open))
+                .offset(x: (-6 - 68 * o) * s, y: (-2 + 2 * o) * s)
             BookCover(course: course, imageURL: lectureURL, width: width, tilt: tilt, activity: .lecture)
-                .rotationEffect(.degrees(7))
-                .offset(x: 12 * s, y: 5 * s)
+                .rotationEffect(.degrees(7 - 7 * open))
+                .offset(x: (10 + 64 * o) * s, y: (5 - 5 * o) * s)
         }
         .environment(\.layoutDirection, .leftToRight)
         .frame(width: width + 30 * s, height: width / 0.7 + 8 * s)
@@ -258,23 +261,26 @@ struct BookSkeleton: View {
 /// صفٌّ هيكليّ للبكرة: كتابٌ مكبّر في الوسط وجيرانه يصغرون، وتحت كلٍّ سطرا اسمٍ هيكليّان
 struct BookSkeletonReel: View {
     @Environment(\.theme) private var theme
+    @Environment(\.layoutDirection) private var dir
     var body: some View {
         let w = Live.num("book.width", 104)
-        HStack(spacing: Live.num("reel.spacing", 18)) {
-            ForEach(-2...2, id: \.self) { k in
-                let d = Double(abs(k))
-                VStack(spacing: 10) {
-                    BookSkeleton(width: w)
-                    Capsule().fill(theme.ink.opacity(0.08)).frame(width: w * 0.7, height: 10)
-                    Capsule().fill(theme.ink.opacity(0.06)).frame(width: w * 0.3, height: 8)
+        let sign: Double = dir == .rightToLeft ? -1 : 1
+        ZStack {
+            ForEach([2, 1, 0], id: \.self) { k in
+                ForEach(k == 0 ? [0] : [-k, k], id: \.self) { d in
+                    VStack(spacing: 9) {
+                        BookSkeleton(width: w, tilt: d == 0 ? Live.dbl("reel.heroTilt", 9) : Live.dbl("book.tilt", 26))
+                        Capsule().fill(theme.ink.opacity(0.08)).frame(width: w * 0.62, height: 10)
+                        Capsule().fill(theme.ink.opacity(0.06)).frame(width: w * 0.24, height: 8)
+                    }
+                    .frame(width: 132)
+                    .scaleEffect(CGFloat(1.2 - Double(abs(d)) * 0.22))
+                    .offset(x: CGFloat(Double(d) * Live.dbl("reel.gap", 160) * sign))
                 }
-                .scaleEffect(k == 0 ? 1.12 : max(0.7, 1 - d * 0.22))
-                .opacity(k == 0 ? 1 : max(0.35, 1 - d * 0.45))
-                .rotation3DEffect(.degrees(Double(k) * -18), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 26)
+        .frame(height: Live.num("reel.height", 296))
         .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.12),
                                      .init(color: .black, location: 0.88), .init(color: .clear, location: 1)],
                              startPoint: .leading, endPoint: .trailing))
@@ -309,64 +315,172 @@ extension View {
     func shimmer(active: Bool) -> some View { modifier(Shimmer(active: active)) }
 }
 
-// MARK: - البكرة
+// MARK: - البكرة (كـ`.book-reel` في نسخة الحاسب)
+//
+// مسرحٌ لا تمرير: موضعٌ كسريّ `c`، وكل كتابٍ على بُعد (i − c)·GAP من المنتصف —
+// ما بعده يسارًا بالعربي ويمينًا بالإنجليزي. المقياس ١٫٢ − ٠٫٢٢·min(|d|، ٢):
+// البطل أكبر بوضوح، والجيران أصغر، والأبعد يستقرّ. لا دوران ولا بهتان.
+// البطل يعتدل (٩° بدل ٢٦°)، ويطفو، وتحته انعكاسٌ باهت؛ وحزمة المعمل تتفتّح في المنتصف وتدفع جيرانها.
 
-/// بكرة الكتب (Cover-Flow): كتابٌ واحد في الوسط دائمًا مكبّرًا، وكل خطوة عنه تصغّر.
-/// مادةٌ لها معمل تُرسم حزمةَ كتابين بشريطَيهما.
 struct CoverFlowReel: View {
     @Environment(\.theme) private var theme
+    @Environment(\.layoutDirection) private var dir
     let courses: [Course]
     let coverURL: (Course) -> URL?
     var labCoverURL: (Course) -> URL? = { _ in nil }
     @Binding var centered: String?
     var onOpen: (Course) -> Void
 
+    @State private var c: Double = 0
+    @State private var dragFrom: Double?
+    @State private var axisLocked: Bool?
+
+    private var gap: Double { Live.dbl("reel.gap", 160) }
+    private var sens: Double { Live.dbl("reel.sens", 0.6) }
+    private var sign: Double { dir == .rightToLeft ? -1 : 1 }
+    private var maxIdx: Double { Double(max(0, courses.count - 1)) }
+    private static let glide = Animation.timingCurve(0.215, 0.61, 0.355, 1, duration: 0.3)   // easeOutCubic
+
     var body: some View {
-        let w = Live.num("book.width", 104)
-        ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(alignment: .bottom, spacing: Live.num("reel.spacing", 18)) {
-                ForEach(courses) { c in
-                    VStack(spacing: 10) {
-                        Group {
-                            if c.lab {
-                                BookBundle(course: c, lectureURL: coverURL(c), labURL: labCoverURL(c) ?? coverURL(c), width: w * 0.88)
-                            } else {
-                                BookCover(course: c, imageURL: coverURL(c), width: w)
-                            }
-                        }
-                        .frame(height: w / 0.7 + 8, alignment: .bottom)
-                        VStack(spacing: 2) {
-                            Text(c.displayName).font(.plex(.subheadline, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1)
-                            Text("\(c.h) " + L("س", "cr")).font(.plex(.caption2)).foregroundStyle(theme.inkSoft)
+        let centerIdx = Int(c.rounded())
+        let lo = max(0, centerIdx - 5), hi = min(courses.count - 1, centerIdx + 5)
+        VStack(spacing: 0) {
+            GeometryReader { g in
+                ZStack {
+                    if lo <= hi {
+                        ForEach(lo...hi, id: \.self) { i in
+                            slot(i, width: g.size.width)
                         }
                     }
-                    .frame(width: w + 30)
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        if centered == c.code { onOpen(c) }
-                        else { withAnimation(Motion.settle) { centered = c.code } }
-                    }
-                    .scrollTransition(.interactive, axis: .horizontal) { content, phase in
-                        let d: Double = abs(phase.value)
-                        let scale: CGFloat = phase.isIdentity ? 1.12 : CGFloat(max(0.7, 1 - d * 0.22))
-                        let alpha: Double = phase.isIdentity ? 1 : max(0.35, 1 - d * 0.45)
-                        return content
-                            .scaleEffect(scale)
-                            .opacity(alpha)
-                            .rotation3DEffect(.degrees(phase.value * -18), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
-                    }
-                    .id(c.code)
+                }
+                .frame(width: g.size.width, height: g.size.height)
+            }
+            .frame(height: Live.num("reel.height", 296))
+            .contentShape(Rectangle())
+            .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.12),
+                                         .init(color: .black, location: 0.88), .init(color: .clear, location: 1)],
+                                 startPoint: .leading, endPoint: .trailing))
+            .simultaneousGesture(drag)
+
+            // العدّاد تحت المنتصف
+            if !courses.isEmpty {
+                HStack(spacing: 2) {
+                    Text("\(centerIdx + 1)").fontWeight(.heavy)
+                    Text("/").opacity(0.6)
+                    Text("\(courses.count)").fontWeight(.bold).opacity(0.72)
+                }
+                .font(.plex(size: 11.5, weight: .heavy)).monospacedDigit()
+                .foregroundStyle(theme.inkSoft)
+                .offset(y: -14)
+            }
+        }
+        .onAppear { sync() }
+        .onChange(of: courses.map(\.code)) { _, _ in sync() }
+        .sensoryFeedback(.selection, trigger: centerIdx)
+    }
+
+    /// إزاحة حزم المعمل القريبة من المنتصف لجيرانها (‎PUSH = 96·o‎)
+    private func push(for i: Int) -> Double {
+        var shift = 0.0
+        let near = max(0, Int(c.rounded()) - 2)...min(courses.count - 1, Int(c.rounded()) + 2)
+        guard !courses.isEmpty else { return 0 }
+        for b in near where courses[b].lab {
+            let o = max(0, 1 - abs(Double(b) - c))
+            if i > b { shift += 96 * o } else if i < b { shift -= 96 * o }
+        }
+        return shift
+    }
+
+    @ViewBuilder private func slot(_ i: Int, width: CGFloat) -> some View {
+        let course = courses[i]
+        let d = Double(i) - c
+        let ad = min(abs(d), 2)
+        let near = max(0, 1 - abs(d))              // ١ في المنتصف ← ٠ بعد خطوة
+        let isCenter = Int(c.rounded()) == i
+        let tilt = Live.dbl("book.tilt", 26) - (Live.dbl("book.tilt", 26) - Live.dbl("reel.heroTilt", 9)) * near
+        let bw = Live.num("book.width", 104)
+        VStack(spacing: 9) {
+            Group {
+                if course.lab {
+                    BookBundle(course: course, lectureURL: coverURL(course), labURL: labCoverURL(course) ?? coverURL(course),
+                               width: bw * 0.94, tilt: tilt, open: near)
+                } else {
+                    BookCover(course: course, imageURL: coverURL(course), width: bw, tilt: tilt)
+                        .background(alignment: .top) {
+                            // انعكاسٌ أرضيّ باهت تحت غلاف البطل وحده
+                            BookCover(course: course, imageURL: coverURL(course), width: bw, tilt: tilt)
+                                .scaleEffect(x: 1, y: -1)
+                                .mask(LinearGradient(stops: [.init(color: .white.opacity(0.28), location: 0), .init(color: .clear, location: 0.3)],
+                                                     startPoint: .top, endPoint: .bottom))
+                                .offset(y: bw / 0.7 + 1)
+                                .opacity(near)
+                                .allowsHitTesting(false)
+                        }
                 }
             }
-            .scrollTargetLayout()
-            .padding(.vertical, 26)
+            VStack(spacing: 1) {
+                Text(course.displayName).font(.plex(.subheadline, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1)
+                Text("\(course.h) " + L("س", "cr")).font(.plex(.caption2, weight: .semibold)).foregroundStyle(theme.inkSoft)
+            }
         }
-        .scrollTargetBehavior(.viewAligned)
-        .scrollPosition(id: $centered, anchor: .center)
-        .safeAreaPadding(.horizontal, 130)
-        .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.12),
-                                     .init(color: .black, location: 0.88), .init(color: .clear, location: 1)],
-                             startPoint: .leading, endPoint: .trailing))
-        .sensoryFeedback(.selection, trigger: centered)
+        .frame(width: 132)
+        .modifier(ReelBob(active: isCenter))
+        .scaleEffect(CGFloat(1.2 - ad * 0.22))
+        .offset(x: CGFloat((d * gap + push(for: i)) * sign))
+        .zIndex(100 - ad * 10)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if isCenter { onOpen(course) } else { go(to: Double(i)) }
+        }
+        .accessibilityAddTraits(isCenter ? .isSelected : [])
+    }
+
+    private var drag: some Gesture {
+        DragGesture(minimumDistance: 6)
+            .onChanged { v in
+                if axisLocked == nil { axisLocked = abs(v.translation.width) > abs(v.translation.height) }
+                guard axisLocked == true else { return }
+                if dragFrom == nil { dragFrom = c }
+                // المحتوى يتبع الإصبع أبطأ منه (‎SENS‎)، ويقاوم خلف الطرفين
+                var next = (dragFrom ?? c) + Double(v.translation.width) * sens / gap * sign * -1
+                if next < 0 { next = next * 0.35 } else if next > maxIdx { next = maxIdx + (next - maxIdx) * 0.35 }
+                c = next
+            }
+            .onEnded { v in
+                defer { dragFrom = nil; axisLocked = nil }
+                guard axisLocked == true else { return }
+                let fling = Double(v.predictedEndTranslation.width - v.translation.width) * sens / gap * sign * -1
+                go(to: (c + max(-3, min(3, fling * 0.5))).rounded())
+            }
+    }
+
+    private func go(to target: Double) {
+        let t = max(0, min(maxIdx, target.rounded()))
+        withAnimation(Self.glide) { c = t }
+        let code = courses.isEmpty ? nil : courses[Int(t)].code
+        if centered != code { withAnimation(Motion.settle) { centered = code } }
+    }
+
+    private func sync() {
+        if let code = centered, let i = courses.firstIndex(where: { $0.code == code }) { c = Double(i) }
+        else { c = 0; centered = courses.first?.code }
+    }
+}
+
+/// تعويمٌ حيّ للبطل: ٦ نقاط صعودًا ونزولًا في ٣٫٣ ثانية
+private struct ReelBob: ViewModifier {
+    let active: Bool
+    @State private var up = false
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    func body(content: Content) -> some View {
+        content
+            .offset(y: active && up && !reduce ? -6 : 0)
+            .onAppear { start() }
+            .onChange(of: active) { _, _ in start() }
+    }
+    private func start() {
+        guard active, !reduce else { up = false; return }
+        up = false
+        withAnimation(.easeInOut(duration: 3.333 / 2).repeatForever(autoreverses: true)) { up = true }
     }
 }
