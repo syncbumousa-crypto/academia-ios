@@ -288,6 +288,9 @@ struct FilterSheet: View {
             }
             .scrollContentBackground(.hidden)
             .background(Color.clear)
+            // حاوية التنقّل تفرش أرضًا معتمة فوق زجاج الورقة — تُنزع، ويشفّ شريطها، فيُرى ما خلف الورقة غائمًا
+            .containerBackground(.clear, for: .navigation)
+            .toolbarBackground(.hidden, for: .navigationBar)
             .navigationTitle(L("تصنيفات", "Filters"))
             .navigationBarTitleDisplayMode(.inline)
 
@@ -350,8 +353,8 @@ private struct FilterSheetGround: View {
                 Color.white.opacity(dark ? 0.04 : 0.18)
             case .ink:
                 Rectangle().fill(.ultraThinMaterial)
-                Color(hex: 0x10242b).opacity(dark ? 0.62 : 0.0)
-                t.opacity(dark ? 0.22 : 0.2)
+                Color(hex: 0x10242b).opacity(dark ? 0.38 : 0.0)
+                t.opacity(dark ? 0.14 : 0.16)
             case .glow:
                 Rectangle().fill(.ultraThinMaterial)
                 t.opacity(dark ? 0.4 : 0.15)
