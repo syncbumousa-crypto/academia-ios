@@ -35,8 +35,11 @@ struct CourseSections: View {
                 .pickerStyle(.segmented)
                 .frame(width: 200)
             }
-            strip
-            Divider().overlay(theme.border)
+            // الشريط والخطّ تحته قطعةٌ واحدة: «الميدان» يقف على الخطّ متّصلًا به
+            VStack(spacing: 0) {
+                strip
+                Rectangle().fill(theme.border).frame(height: 1)
+            }
             content
         }
         .task(id: course.key(lab: isLab)) { await store.load() }
@@ -59,7 +62,7 @@ struct CourseSections: View {
 
     private var strip: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(alignment: .bottom, spacing: 8) {
                 Button { showGroups = true } label: {
                     Image(systemName: "bubble.left.and.bubble.right").font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(theme.tintText)
@@ -67,12 +70,13 @@ struct CourseSections: View {
                         .glass(Circle())
                 }
                 .buttonStyle(.plain)
+                .padding(.bottom, 12)
                 .accessibilityLabel(L("المجموعات", "Groups"))
 
-                ForEach(tabs) { t in tabButton(t) }
+                ForEach(tabs) { t in tabButton(t).padding(.bottom, t == .maydan ? 0 : 8) }
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 4)
+            .padding(.top, 4)
         }
     }
 
@@ -97,10 +101,15 @@ struct CourseSections: View {
                 }
             }
             .padding(.horizontal, 14)
-            .frame(height: 48)
+            .frame(height: t == .maydan ? 60 : 48)
+            .padding(.bottom, t == .maydan ? 4 : 0)
             .background {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(on ? Theme.color(t).opacity(theme.isDark ? 0.18 : 0.16) : theme.ink.opacity(0.05))
+                // «الميدان» لسانٌ مدوَّر الأعلى نازلٌ إلى الخطّ (كالموقع)، وسائر الأقسام بطاقاتٌ فوقه
+                UnevenRoundedRectangle(cornerRadii: t == .maydan
+                                       ? .init(topLeading: 16, bottomLeading: 0, bottomTrailing: 0, topTrailing: 16)
+                                       : .init(topLeading: 14, bottomLeading: 14, bottomTrailing: 14, topTrailing: 14),
+                                       style: .continuous)
+                    .fill(on ? Theme.color(t).opacity(theme.isDark ? 0.18 : 0.16) : theme.ink.opacity(t == .maydan ? 0.07 : 0.05))
                     .overlay(alignment: .bottom) {
                         if on { Capsule().fill(Theme.color(t)).frame(height: 3).padding(.horizontal, 12).matchedGeometryEffect(id: "ul", in: ns) }
                     }
