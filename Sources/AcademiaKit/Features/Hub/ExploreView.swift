@@ -33,6 +33,8 @@ struct ExploreView: View {
                     searchBar.padding(.horizontal, 16)
                     kindChips
 
+                    if !Live.hidden("explore.transitionLab") { TransitionLab() }
+
                     CommunityDeck(open: openCards, soon: Live.hidden("explore.soon") ? [] : soonCards, focused: $focused)
 
                     if !model.myCommunities.isEmpty {

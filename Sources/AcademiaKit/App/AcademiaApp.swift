@@ -39,6 +39,7 @@ public struct AcademiaScene: Scene {
 /// المكان كلّه: الأساس «أكاديميا» أو مجتمعٌ بجلده. الانتقال بينهما تحوّلٌ لا قفزة.
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.layoutDirection) private var dir
     @State private var showCrash = false
     @State private var crashText = ""
     /// إن طاح التطبيق في المرّة الماضية: يُعرض التقرير **وحده** أولًا — لا يُرسم شيءٌ قد يطيح ثانيةً قبله
@@ -61,15 +62,14 @@ struct RootView: View {
             case .hub:
                 HubView()
                     .themed(.hub)
-                    .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.98)), removal: .opacity))
+                    .transition(model.transitionStyle.transition(entering: model.entering, rtl: dir == .rightToLeft))
             case .community(let c):
                 CommunityShell(community: c)
                     .themed(.community(c))
                     .id(c)
-                    .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
+                    .transition(model.transitionStyle.transition(entering: model.entering, rtl: dir == .rightToLeft))
             }
         }
-        .animation(.smooth(duration: 0.42), value: model.space)
         .sheet(isPresented: Binding(get: { model.session.pendingRecoveryCode != nil }, set: { if !$0 { model.session.pendingRecoveryCode = nil } })) {
             RecoveryCodeSheet(code: model.session.pendingRecoveryCode ?? "")
                 .themed(model.space)

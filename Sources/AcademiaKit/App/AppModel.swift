@@ -27,6 +27,13 @@ final class AppModel {
         didSet { LocalPrefs.set("appearance", appearance) }
     }
 
+    /// طريقة الانتقال بين الأساس والمجتمعات (تُجرَّب من «استكشاف»)
+    var transitionStyle: SpaceTransition {
+        didSet { LocalPrefs.set("transition", transitionStyle) }
+    }
+    /// اتجاه آخر انتقال: داخلٌ إلى مجتمع أم خارجٌ إلى الأساس
+    private(set) var entering = true
+
     let session = SessionStore()
     let icons = AppIconManager()
 
@@ -40,6 +47,7 @@ final class AppModel {
         L10n.current = lang
         language = lang
         appearance = LocalPrefs.get("appearance", as: Appearance.self) ?? .dark
+        transitionStyle = LocalPrefs.get("transition", as: SpaceTransition.self) ?? .dissolve
         let launch = LocalPrefs.get("launch", as: LaunchDestination.self) ?? .lastPlace
         launchDestination = launch
         myCommunities = LocalPrefs.get("coms", as: [Community].self) ?? []
@@ -67,10 +75,14 @@ final class AppModel {
     }
 
     func enter(_ c: Community) {
-        withAnimation(.smooth(duration: 0.42)) { space = .community(c) }
+        guard space != .community(c) else { return }
+        entering = true
+        withAnimation(transitionStyle.animation) { space = .community(c) }
     }
     func leaveToHub() {
-        withAnimation(.smooth(duration: 0.42)) { space = .hub }
+        guard space != .hub else { return }
+        entering = false
+        withAnimation(transitionStyle.animation) { space = .hub }
     }
 
     func toggleMine(_ c: Community) {
