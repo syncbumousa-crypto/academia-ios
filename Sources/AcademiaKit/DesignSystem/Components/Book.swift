@@ -121,6 +121,11 @@ struct BookCover: View {
         .frame(width: width, height: h, alignment: .topLeading)
         .environment(\.layoutDirection, .leftToRight)      // الهندسة يساريّةٌ ثابتة
         .shadow(color: .black.opacity(ghost ? 0 : (theme.isDark ? 0.5 : 0.3)), radius: width * 0.1, x: 0, y: width * 0.08)
+        // الكتاب يُرسم مرّةً صورةً واحدة مصقولة الحوافّ، ثمّ تُحرَّك الصورة كما هي:
+        // كان الإسقاطُ يُعاد مع كلّ إطارٍ من الطفو عند موضعٍ كسريّ جديد، فترتجف حوافّه كالسراب
+        .padding(width * 0.35)
+        .drawingGroup()
+        .padding(-width * 0.35)
         .onChange(of: imageURL) { _, _ in imgIn = false; imgFailed = false }
         .onAppear { if ghost { startBreathing() } }
         .onChange(of: ghost) { _, g in if g { startBreathing() } else { breathe = false } }
