@@ -30,10 +30,10 @@ struct SpaceHeader: View {
                 HStack(spacing: 8) {
                     AcademiaMark(size: 26).foregroundStyle(theme.mark)
                     Text(title).font(.display(size: 20, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1)
+                        .choreo(.name)
                     Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).foregroundStyle(theme.inkSoft)
                 }
                 .contentShape(Rectangle())
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.headerFrame = $0 }
             }
             .accessibilityLabel(L("بدّل المجتمع", "Switch community"))
             Spacer()

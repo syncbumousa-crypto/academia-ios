@@ -62,16 +62,17 @@ struct RootView: View {
             case .hub:
                 HubView()
                     .themed(.hub)
-                    .modifier(PortalDepth(active: model.portal.map { $0.phase != .card } ?? false))
                     .transition(model.transitionStyle.transition(entering: model.entering, rtl: dir == .rightToLeft))
+                    .zIndex(model.layer)
             case .community(let c):
                 CommunityShell(community: c)
                     .themed(.community(c))
                     .id(c)
                     .transition(model.transitionStyle.transition(entering: model.entering, rtl: dir == .rightToLeft))
+                    .zIndex(model.layer)
             }
         }
-        .overlay { if let p = model.portal { PortalOverlay(state: p) } }
+        .allowsHitTesting(model.choreo == .idle)
         .sheet(isPresented: Binding(get: { model.session.pendingRecoveryCode != nil }, set: { if !$0 { model.session.pendingRecoveryCode = nil } })) {
             RecoveryCodeSheet(code: model.session.pendingRecoveryCode ?? "")
                 .themed(model.space)

@@ -22,15 +22,14 @@ struct LibraryView: View {
                 ScrollView {
                     VStack(spacing: 0) {
                         SpaceHeader(title: community.brand.now, showAccount: $showAccount)
-                            .staggerIn(0)
                         searchLine(count: list.count, store: store)
                             .padding(.horizontal, 18)
-                            .staggerIn(1)
-                        if !filter.isEmpty && filter.activeCount > 0 { activeFilters(store).padding(.top, 8) }
+                            .choreo(.field, 0)
+                        if !filter.isEmpty && filter.activeCount > 0 { activeFilters(store).padding(.top, 8).choreo(.chips, 1) }
 
                         if store.courses.isEmpty {
                             if store.loading || store.error == nil {
-                                ProgressView().padding(60)
+                                ProgressView().padding(60).choreo(.block, 2)
                             } else {
                                 EmptyHint(symbol: "wifi.exclamationmark", title: store.error ?? "",
                                           action: (L("أعد المحاولة", "Retry"), { Task { await store.refresh() } }))
@@ -43,12 +42,13 @@ struct LibraryView: View {
                                 path.append(CourseRoute(code: c.code))
                             }
                             .frame(height: 260)
-                            .staggerIn(2)
+                            .choreo(.shelf, 2)
 
                             if let code = centered ?? list.first?.code, let course = store.course(code) {
                                 CourseSections(community: community, course: course, inline: true, showAccount: $showAccount)
                                     .id(code)
                                     .transition(.opacity)
+                                    .choreo(.block, 4)
                             }
                         }
                         Color.clear.frame(height: 40)

@@ -33,11 +33,10 @@ final class AppModel {
     }
     /// اتجاه آخر انتقال: داخلٌ إلى مجتمع أم خارجٌ إلى الأساس
     private(set) var entering = true
-    /// «البوّابة» الجارية الآن (إن وُجدت)
-    var portal: PortalState?
-    /// مواضع أوراق المجتمعات في «استكشاف» والعنوان — لتنطلق البوّابة منها وتعود إليها
-    @ObservationIgnored var cardFrames: [Community: CGRect] = [:]
-    @ObservationIgnored var headerFrame = CGRect(x: 40, y: 50, width: 160, height: 40)
+    /// طور «لكلٍّ حركته» الجاري، والورقة المضغوطة، وترتيب الطبقات
+    private(set) var choreo: ChoreoPhase = .idle
+    private(set) var choreoTarget: Community?
+    private(set) var layer: Double = 0
 
     let session = SessionStore()
     let icons = AppIconManager()
@@ -52,7 +51,7 @@ final class AppModel {
         L10n.current = lang
         language = lang
         appearance = LocalPrefs.get("appearance", as: Appearance.self) ?? .dark
-        transitionStyle = LocalPrefs.get("transition", as: SpaceTransition.self) ?? .portal
+        transitionStyle = LocalPrefs.get("transition", as: SpaceTransition.self) ?? .choreo
         let launch = LocalPrefs.get("launch", as: LaunchDestination.self) ?? .lastPlace
         launchDestination = launch
         myCommunities = LocalPrefs.get("coms", as: [Community].self) ?? []
@@ -80,20 +79,34 @@ final class AppModel {
     }
 
     func enter(_ c: Community) {
-        guard space != .community(c), portal == nil else { return }
+        guard space != .community(c), choreo == .idle else { return }
         entering = true
-        if transitionStyle == .portal { PortalDirector.enter(c, model: self); return }
+        if transitionStyle == .choreo { choreograph(to: .community(c), target: c); return }
+        layer += 1
         withAnimation(transitionStyle.animation) { space = .community(c) }
     }
     func leaveToHub() {
-        guard space != .hub, portal == nil else { return }
+        guard space != .hub, choreo == .idle else { return }
         entering = false
-        if transitionStyle == .portal { PortalDirector.leave(model: self); return }
+        if transitionStyle == .choreo { choreograph(to: .hub, target: nil); return }
+        layer += 1
         withAnimation(transitionStyle.animation) { space = .hub }
     }
 
-    /// تبديل المكان بلا انتقالٍ معلن — البوّابة تتولّى الحركة
-    func setSpaceSilently(_ s: Space) { space = s }
+    /// الخروج عنصرًا عنصرًا ← صبغ الأرض بالمكان الجديد ← الدخول عنصرًا عنصرًا
+    private func choreograph(to s: Space, target: Community?) {
+        choreoTarget = target
+        choreo = .exit
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(Live.dbl("choreo.exit", 0.42)))
+            choreo = .arrive
+            layer += 1
+            withAnimation(.easeInOut(duration: Live.dbl("choreo.wash", 0.34))) { space = s }
+            try? await Task.sleep(for: .seconds(Live.dbl("choreo.gap", 0.12)))
+            choreo = .idle
+            choreoTarget = nil
+        }
+    }
 
     func toggleMine(_ c: Community) {
         if let i = myCommunities.firstIndex(of: c) { myCommunities.remove(at: i) } else { myCommunities.append(c) }

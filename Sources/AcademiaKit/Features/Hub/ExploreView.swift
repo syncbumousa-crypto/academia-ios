@@ -16,29 +16,33 @@ struct ExploreView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     SpaceHeader(title: L("أكاديميا", "Academia"), showAccount: $showAccount)
-                    UpdateBanner()
+                    UpdateBanner().choreo(.block, 0)
                     if let n = Live.t.notice, !n.isEmpty {
                         Text(n).font(.plex(.subheadline, weight: .semibold)).foregroundStyle(theme.ink)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(14).glassRounded(16).padding(.horizontal, 16)
+                            .choreo(.block, 0)
                     }
 
                     VStack(alignment: .leading, spacing: 4) {
                         Text(L("مجتمعات", "Communities")).font(.plex(.largeTitle)).foregroundStyle(theme.ink)
+                            .choreo(.heading, 0)
                         Text(L("لكل مجتمع أهله ومكتبته.", "Every community has its people and its library."))
                             .font(.plex(.subheadline, weight: .medium)).foregroundStyle(theme.inkSoft)
+                            .choreo(.heading, 1)
                     }
                     .padding(.horizontal, 20)
 
-                    searchBar.padding(.horizontal, 16)
-                    kindChips
+                    searchBar.padding(.horizontal, 16).choreo(.field, 2)
+                    kindChips.choreo(.chips, 3)
 
-                    if !Live.hidden("explore.transitionLab") { TransitionLab() }
+                    if !Live.hidden("explore.transitionLab") { TransitionLab().choreo(.block, 4) }
 
                     CommunityDeck(open: openCards, soon: Live.hidden("explore.soon") ? [] : soonCards, focused: $focused)
 
                     if !model.myCommunities.isEmpty {
                         Text(L("مجتمعاتي", "My communities")).font(.plex(.title2)).foregroundStyle(theme.ink).padding(.horizontal, 20)
+                            .choreo(.heading, 6)
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 10) {
                                 ForEach(model.myCommunities) { c in
@@ -56,10 +60,11 @@ struct ExploreView: View {
                             }
                             .padding(.horizontal, 16)
                         }
+                        .choreo(.chips, 7)
                     }
 
                     if !Live.hidden("explore.academicShelf") { AcademicShelf() }
-                    if !Live.hidden("explore.soonShelves") { ForEach(soonShelves, id: \.self) { s in comingShelf(s) } }
+                    if !Live.hidden("explore.soonShelves") { ForEach(Array(soonShelves.enumerated()), id: \.element) { k, s in comingShelf(s).choreo(.block, 10 + k) } }
                     VStack(spacing: 8) {
                         Text(L("النسخة \(BuildInfo.stamp)", "Version \(BuildInfo.stamp)"))
                             .font(.plex(.caption2)).foregroundStyle(theme.inkSoft)
@@ -67,6 +72,7 @@ struct ExploreView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.top, 10)
+                    .choreo(.block, 12)
                     Color.clear.frame(height: 30)
                 }
             }
@@ -161,24 +167,25 @@ struct CommunityDeck: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(spacing: 12) {
-                ForEach(open) { c in
+                ForEach(Array(open.enumerated()), id: \.element.id) { k, c in
                     CommunityCard(community: c, isMine: model.myCommunities.contains(c),
                                   onEnter: { model.enter(c) }, onToggleMine: { model.toggleMine(c) })
                         .id(c.id)
-                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.cardFrames[c] = $0 }
                         .onTapGesture {
                             if focused == c.id { model.enter(c) } else { withAnimation(Motion.settle) { focused = c.id } }
                         }
                         .scrollTransition(.interactive, axis: .horizontal) { v, p in
                             v.scaleEffect(p.isIdentity ? 1 : 0.92).opacity(p.isIdentity ? 1 : 0.75)
                         }
+                        .choreo(.card(target: model.choreoTarget == c), k)
                 }
-                ForEach(soon) { s in
+                ForEach(Array(soon.enumerated()), id: \.element.id) { k, s in
                     SoonCard(item: s)
                         .id(s.id)
                         .scrollTransition(.interactive, axis: .horizontal) { v, p in
                             v.scaleEffect(p.isIdentity ? 1 : 0.92).opacity(p.isIdentity ? 0.85 : 0.6)
                         }
+                        .choreo(.card(target: false), open.count + k)
                 }
             }
             .scrollTargetLayout()
@@ -271,6 +278,7 @@ struct AcademicShelf: View {
         let withCovers = store.courses.filter { store.coverURL($0.code) != nil }
         VStack(alignment: .leading, spacing: 10) {
             Text(L("كتب أكاديمية", "Academic books")).font(.plex(.title2)).foregroundStyle(theme.ink).padding(.horizontal, 20)
+                .choreo(.heading, 8)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 16) {
                     if withCovers.isEmpty {
@@ -278,7 +286,7 @@ struct AcademicShelf: View {
                             RoundedRectangle(cornerRadius: 4).fill(theme.ink.opacity(0.06)).frame(width: 96, height: 136)
                         }
                     }
-                    ForEach(withCovers.prefix(40)) { c in
+                    ForEach(Array(withCovers.prefix(40).enumerated()), id: \.element.id) { k, c in
                         Button { model.enter(.maslakh) } label: {
                             VStack(alignment: .leading, spacing: 6) {
                                 BookCover(course: c, imageURL: store.coverURL(c.code), width: 96, tilt: 0)
@@ -291,6 +299,7 @@ struct AcademicShelf: View {
                             .frame(width: 100)
                         }
                         .buttonStyle(.plain)
+                        .choreo(.book, k)
                     }
                 }
                 .padding(.horizontal, 20)

@@ -3,7 +3,7 @@ import SwiftUI
 /// طرق الانتقال بين الأساس والمجتمعات — للتجربة من «استكشاف»، وتُحفظ ما اختير.
 /// المدّة من الطبقة الحيّة: `transition.duration` (افتراضيًّا لكلٍّ مدّته).
 enum SpaceTransition: String, CaseIterable, Identifiable, Codable {
-    case portal        // البوّابة: الورقة تكبر، الاسم يطير، المحتوى يتتابع
+    case choreo        // لكلٍّ حركته: كل عنصرٍ يخرج ويدخل بديناميكيته، والرأس ثابت
     case dissolve      // ذوبان: تلاشٍ بطيء متداخل
     case wash          // صبغة: يبقى المكان ويتلوّن، والمحتوى يتلاشى خفيفًا فوقه
     case zoom          // تقريب: المجتمع يكبر من الورقة كأنك دخلتها
@@ -14,7 +14,7 @@ enum SpaceTransition: String, CaseIterable, Identifiable, Codable {
 
     var title: L10n.Pair {
         switch self {
-        case .portal: .init("البوّابة", "Portal")
+        case .choreo: .init("لكلٍّ حركته", "Choreographed")
         case .dissolve: .init("ذوبان", "Dissolve")
         case .wash: .init("صبغة", "Tint wash")
         case .zoom: .init("تقريب", "Zoom in")
@@ -26,7 +26,7 @@ enum SpaceTransition: String, CaseIterable, Identifiable, Codable {
 
     var detail: L10n.Pair {
         switch self {
-        case .portal: .init("الورقة تنفتح، والاسم يطير، والصفحة تتتابع", "The card opens, the name flies, the page cascades")
+        case .choreo: .init("كل عنصر يخرج ويدخل بحركته، والرأس ثابت", "Each element moves its own way; the header stays")
         case .dissolve: .init("تلاشٍ هادئ متداخل", "Calm overlapping fade")
         case .wash: .init("الألوان تتبدّل والشاشة ثابتة", "Colours change, the screen stays")
         case .zoom: .init("كأنك تدخل الورقة", "Like stepping into the card")
@@ -38,7 +38,7 @@ enum SpaceTransition: String, CaseIterable, Identifiable, Codable {
 
     private var baseDuration: Double {
         switch self {
-        case .portal: 0.5
+        case .choreo: 0.34
         case .dissolve: 0.55
         case .wash: 0.45
         case .zoom: 0.5
@@ -53,8 +53,9 @@ enum SpaceTransition: String, CaseIterable, Identifiable, Codable {
     /// `entering` = داخلٌ إلى مجتمع (لا خارجٌ إلى الأساس) — يحدّد الاتجاه
     func transition(entering: Bool, rtl: Bool) -> AnyTransition {
         switch self {
-        case .portal:
-            return .identity
+        case .choreo:
+            return .asymmetric(insertion: .opacity,
+                               removal: .modifier(active: HoldInPlace(o: 0.999), identity: HoldInPlace(o: 1)))
         case .dissolve:
             return .opacity
         case .wash:
