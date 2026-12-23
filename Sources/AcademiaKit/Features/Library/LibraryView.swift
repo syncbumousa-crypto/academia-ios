@@ -265,10 +265,20 @@ struct FilterSheet: View {
                             if majors.isEmpty {
                                 Text(L("لا تخصّص بهذا الاسم", "No major by that name")).font(.postText(size: 13)).foregroundStyle(theme.inkSoft)
                             }
-                            FlowChips(majors.map { t -> FlowChips.Item in
-                                (t.name, store.facetCount(filter, .major) { $0.major = t.id }, filter.major == t.id,
-                                 { filter.major = (filter.major == t.id ? nil : t.id) })
-                            })
+                            // على خطٍّ واحدٍ يُمرَّر، والأعداد محسوبةٌ مرّةً واحدة
+                            let counts = store.majorCounts(filter)
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                LazyHStack(spacing: 8) {
+                                    ForEach(majors, id: \.id) { t in
+                                        Chip(title: t.name, count: counts[t.id] ?? 0, selected: filter.major == t.id) {
+                                            filter.major = (filter.major == t.id ? nil : t.id)
+                                        }
+                                    }
+                                }
+                                .padding(.horizontal, 20)
+                            }
+                            .frame(height: 36)
+                            .padding(.horizontal, -20)
                             group(L("نوعية المواد", "Course type")) {
                                 FlowChips(CourseKind.allCases.map { k -> FlowChips.Item in
                                     (k.label.now, store.facetCount(filter, .kind) { $0.kinds = [k] }, filter.kinds.contains(k),

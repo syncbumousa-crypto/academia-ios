@@ -80,14 +80,15 @@ struct CourseFilter: Equatable, Sendable {
     var activeCount: Int { hours.count + (level == nil ? 0 : 1) + (major == nil ? 0 : 1) + kinds.count + (activity == nil ? 0 : 1) }
     var isEmpty: Bool { activeCount == 0 && query.isEmpty }
 
-    func matches(_ c: Course, tags: [Tag], ignoring: Facet? = nil) -> Bool {
+    func matches(_ c: Course, tags: [Tag], ignoring: Facet? = nil, levelIDs: Set<String>? = nil) -> Bool {
         if !query.isEmpty {
             let hay = [c.code, c.ar, c.full ?? "", c.code.replacingOccurrences(of: " ", with: "")].joined(separator: " ")
             if !ArabicSearch.matches(query, in: hay) { return false }
         }
         if ignoring != .hours, !hours.isEmpty, !hours.contains(c.h) { return false }
         if ignoring != .level, let level {
-            let ids = Set(tags.filter { $0.level == level }.map(\.id))
+            // (تُمرَّر محسوبةً مرّةً للقائمة كلّها — كانت تُبنى لكلّ مادّة فيعلق اختيار البرنامج)
+            let ids = levelIDs ?? Set(tags.filter { $0.level == level }.map(\.id))
             if !c.tags.contains(where: ids.contains) { return false }
         }
         if ignoring != .major, let major, !c.tags.contains(major) { return false }
@@ -105,15 +106,32 @@ struct CourseFilter: Equatable, Sendable {
 }
 
 extension CatalogStore {
+    private func levelIDs(_ f: CourseFilter) -> Set<String>? {
+        f.level.map { lv in Set(tags.filter { $0.level == lv }.map(\.id)) }
+    }
+
     func filtered(_ f: CourseFilter) -> [Course] {
-        courses.filter { f.matches($0, tags: tags) }
+        let ids = levelIDs(f)
+        return courses.filter { f.matches($0, tags: tags, levelIDs: ids) }
+    }
+
+    /// أعداد التخصّصات كلّها في مرورٍ واحد على المواد (بدل مرورٍ لكلّ تخصّص)
+    func majorCounts(_ f: CourseFilter) -> [String: Int] {
+        var g = f; g.major = nil
+        let ids = levelIDs(g)
+        var out: [String: Int] = [:]
+        for c in courses where g.matches(c, tags: tags, levelIDs: ids) {
+            for t in c.tags { out[t, default: 0] += 1 }
+        }
+        return out
     }
 
     /// عدد ما ينتج لو اخترتَ هذا الخيار، محسوبًا على بقية التصنيفات (الشريحة الصفرية تُطفأ)
     func facetCount(_ f: CourseFilter, _ facet: CourseFilter.Facet, apply: (inout CourseFilter) -> Void) -> Int {
         var g = f
         apply(&g)
-        return courses.reduce(0) { $0 + (g.matches($1, tags: tags) ? 1 : 0) }
+        let ids = levelIDs(g)
+        return courses.reduce(0) { $0 + (g.matches($1, tags: tags, levelIDs: ids) ? 1 : 0) }
     }
 
     var hourOptions: [Int] { Array(Set(courses.map(\.h))).sorted() }
