@@ -71,11 +71,18 @@ enum AppFont {
 
 /// عائلة الخطّ الحالية — تُضبط من `AppModel` حين يتبدّل المكان (الأساس أو مجتمع)
 enum Typeface: Sendable {
-    case heliopolis, plex
+    case heliopolis, plex, kfupm
 
     nonisolated(unsafe) static var current: Typeface = .plex
 
-    static func forSpace(_ s: Space) -> Typeface { s == .hub ? .heliopolis : .plex }
+    /// الأساس Heliopolis · المسلخ KFUPM Display كلّه (أسماءً وعناوين ومتنًا، كهويّة جامعته) · سائر المجتمعات Plex
+    static func forSpace(_ s: Space) -> Typeface {
+        switch s {
+        case .hub: return .heliopolis
+        case .community(.maslakh): return .kfupm
+        default: return .plex
+        }
+    }
 
     func body(_ w: Font.Weight) -> String {
         switch self {
@@ -87,6 +94,12 @@ enum Typeface: Sendable {
             case .medium: return "HTHeliopolis-Medium"
             case .thin, .ultraLight: return "HTHeliopolis-Thin"
             default: return "HTHeliopolis-Regular"
+            }
+        case .kfupm:
+            // للخطّ وزنان: العاديّ للمتن والعريض لما ثقل
+            switch w {
+            case .semibold, .bold, .heavy, .black: return "KFUPM-Bold"
+            default: return "KFUPM-Regular"
             }
         case .plex:
             switch w {
@@ -102,7 +115,7 @@ enum Typeface: Sendable {
     func display(_ w: Font.Weight) -> String {
         switch self {
         case .heliopolis: return body(w == .regular ? .regular : .bold)
-        case .plex: return w == .regular || w == .medium ? "KFUPM-Regular" : "KFUPM-Bold"
+        case .plex, .kfupm: return w == .regular || w == .medium ? "KFUPM-Regular" : "KFUPM-Bold"
         }
     }
 

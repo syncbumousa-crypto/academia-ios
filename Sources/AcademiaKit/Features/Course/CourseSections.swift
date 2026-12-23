@@ -86,22 +86,21 @@ struct CourseSections: View {
         return Button {
             withAnimation(Motion.morph) { selected = on ? nil : t }
         } label: {
-            HStack(spacing: 8) {
+            // الأيقونة فوق الاسم والوجوه تحتهما (كأقسام الموقع)
+            VStack(spacing: 4) {
                 if t == .maydan {
                     MaydanGlyph(active: on)
                 } else {
-                    SiteIcon(name: t.siteIcon, filled: on, size: 19)
+                    SiteIcon(name: t.siteIcon, filled: on, size: 20)
                         .foregroundStyle(Theme.color(t))
                 }
-                // كلّ زرٍّ موسَّعٌ من البداية: أيقونته واسمه ووجوه مساهميه — والمختار يُعلَّم بلونه وخطّه
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(t.title(community).now).font(.plex(.footnote, weight: on ? .bold : .semibold))
-                        .foregroundStyle(on ? theme.ink : theme.inkSoft).lineLimit(1)
-                    if !faces.isEmpty { FacesStack(faces: faces, size: 15) }
-                }
+                Text(t.title(community).now).font(.plex(.caption, weight: on ? .bold : .semibold))
+                    .foregroundStyle(on ? theme.ink : theme.inkSoft).lineLimit(1)
+                if !faces.isEmpty { FacesStack(faces: faces, size: 14) }
             }
-            .padding(.horizontal, 14)
-            .frame(height: t == .maydan ? 60 : 48)
+            .padding(.horizontal, 12)
+            .frame(minWidth: 64)
+            .frame(height: t == .maydan ? 84 : 72)
             .padding(.bottom, t == .maydan ? 4 : 0)
             .background {
                 // «الميدان» لسانٌ مدوَّر الأعلى نازلٌ إلى الخطّ (كالموقع)، وسائر الأقسام بطاقاتٌ فوقه
