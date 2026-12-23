@@ -83,10 +83,11 @@ struct ExploreView: View {
     private var searchBar: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").foregroundStyle(theme.inkSoft)
-            AlignedTextField(placeholder: L("ابحث عن مجتمع…", "Search communities…"), text: $query,
-                             font: UIFont(name: Typeface.current.body(.medium), size: 16) ?? .systemFont(ofSize: 16),
-                             textColor: UIColor(theme.ink), placeholderColor: UIColor(theme.inkSoft.opacity(0.8)),
-                             onSubmit: { if let c = openCards.first { model.enter(c) } })
+            TextField(L("ابحث عن مجتمع…", "Search communities…"), text: $query)
+                .font(.plex(.body))
+                .submitLabel(.go)
+                .onSubmit { if let c = openCards.first { model.enter(c) } }
+                .fieldAlignment()
                 .frame(maxWidth: .infinity)
             if !query.isEmpty {
                 Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(theme.inkSoft) }

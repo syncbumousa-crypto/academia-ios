@@ -114,7 +114,7 @@ struct CommentsSheet: View {
                     .foregroundStyle(theme.inkSoft).padding(.horizontal, 16)
                 }
                 HStack(spacing: 8) {
-                    TextField(L("اكتب تعليقًا…", "Write a comment…"), text: $text, axis: .vertical).font(.plex(.body)).lineLimit(1...4)
+                    TextField(L("اكتب تعليقًا…", "Write a comment…"), text: $text, axis: .vertical).fieldAlignment().font(.plex(.body)).lineLimit(1...4)
                         .padding(.horizontal, 14).padding(.vertical, 10).glassRounded(20)
                     Button {
                         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)

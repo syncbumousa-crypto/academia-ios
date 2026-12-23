@@ -335,7 +335,7 @@ struct DoctorsList: View {
             }
             HStack {
                 Image(systemName: "magnifyingglass").foregroundStyle(theme.inkSoft)
-                TextField(L("ابحث عن دكتور", "Search instructors"), text: $query).font(.plex(.subheadline))
+                TextField(L("ابحث عن دكتور", "Search instructors"), text: $query).fieldAlignment().font(.plex(.subheadline))
             }
             .padding(.horizontal, 12).frame(height: 40).background(Capsule().fill(theme.ink.opacity(0.06)))
             .padding(.horizontal, 16)

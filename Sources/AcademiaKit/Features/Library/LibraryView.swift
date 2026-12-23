@@ -56,6 +56,7 @@ struct LibraryView: View {
                     }
                 }
                 .scrollDismissesKeyboard(.immediately)
+                .scrollIndicators(.hidden)
                 .refreshable { await store.refresh() }
                 .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { old, new in
                     // النزول يُخفي، والصعود (أو الرجوع إلى الأعلى) يُظهر — بعتبةٍ تمنع الارتجاف
@@ -97,12 +98,9 @@ struct LibraryView: View {
                 .choreo(.field, 0)
             if !filter.isEmpty && filter.activeCount > 0 { activeFilters(store).padding(.top, 8).choreo(.chips, 1) }
         }
-        .padding(.bottom, 6)
-        .background {
-            LinearGradient(stops: [.init(color: theme.bg, location: 0), .init(color: theme.bg, location: 0.82), .init(color: theme.bg.opacity(0), location: 1)],
-                           startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea(edges: .top)
-        }
+        .padding(.bottom, 8)
+        // ترويسةٌ مفصولة: أرضٌ صافية بلون الصفحة تمتدّ تحت شريط الحالة، وخطٌّ رفيعٌ يحدّها من تحت
+        .background(theme.bg.ignoresSafeArea(edges: .top))
     }
 
     private func searchLine(count: Int, store: CatalogStore) -> some View {
@@ -110,10 +108,11 @@ struct LibraryView: View {
         let countText: String = filter.isEmpty ? ArabicPlural.courses(count) : results
         return HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .medium)).foregroundStyle(theme.inkSoft)
-            AlignedTextField(placeholder: L("ابحث عن مادة…", "Search courses…"), text: $filter.query,
-                             font: UIFont(name: Typeface.current.body(.medium), size: 17) ?? .systemFont(ofSize: 17, weight: .medium),
-                             textColor: UIColor(theme.ink), placeholderColor: UIColor(theme.inkSoft.opacity(0.8)),
-                             capitalization: .allCharacters)
+            TextField(L("ابحث عن مادة…", "Search courses…"), text: $filter.query)
+                .font(.plex(size: 17, weight: .medium))
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.characters)
+                .fieldAlignment()
                 .frame(maxWidth: .infinity)
             Text(countText)
                 .font(.plex(.footnote, weight: .bold)).monospacedDigit().foregroundStyle(theme.inkSoft)
@@ -187,7 +186,7 @@ struct FilterSheet: View {
                     }
                     if let level = filter.level, level != .pyp {
                         group(L("التخصص", "Major")) {
-                            TextField(L("ابحث…", "Search…"), text: $majorQuery).font(.plex(.subheadline)).fieldAlignment()
+                            TextField(L("ابحث…", "Search…"), text: $majorQuery).fieldAlignment().font(.plex(.subheadline)).fieldAlignment()
                                 .padding(.horizontal, 12).frame(height: 38).background(Capsule().fill(theme.ink.opacity(0.06)))
                             let majors = store.majors(for: level).filter { ArabicSearch.matches(majorQuery, in: $0.ar + " " + ($0.en ?? "")) }
                             if majors.isEmpty {

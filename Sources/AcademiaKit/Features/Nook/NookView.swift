@@ -45,7 +45,7 @@ struct NookView: View {
         }
         .task { if model.session.isSignedIn { await nook.pull() } }
         .alert(L("ترم جديد", "New term"), isPresented: $addingTerm) {
-            TextField(L("اسم الترم…", "Term name…"), text: $newTermName)
+            TextField(L("اسم الترم…", "Term name…"), text: $newTermName).fieldAlignment()
             Button(L("أضف", "Add")) {
                 let n = newTermName.trimmingCharacters(in: .whitespaces)
                 let name = n.isEmpty ? L("ترم جديد", "New term") : n
@@ -304,7 +304,7 @@ struct TermSettingsSheet: View {
         NavigationStack {
             Form {
                 SwiftUI.Section(L("اسم الترم", "Term name")) {
-                    TextField(L("اسم الترم", "Term name"), text: $name)
+                    TextField(L("اسم الترم", "Term name"), text: $name).fieldAlignment()
 
                 }
                 SwiftUI.Section(L("التاريخ", "Dates")) {

@@ -87,7 +87,7 @@ struct ContributeSheet: View {
 
     @ViewBuilder private var infoForm: some View {
         SwiftUI.Section(L("الكتاب", "Book")) {
-            TextField(L("اسم الكتاب", "Book title"), text: $book).onChange(of: book) { _, v in book = String(v.prefix(60)) }
+            TextField(L("اسم الكتاب", "Book title"), text: $book).fieldAlignment().onChange(of: book) { _, v in book = String(v.prefix(60)) }
         }
         SwiftUI.Section(L("نوعية المادة", "Course type")) {
             Picker(L("النوعية", "Type"), selection: $type) {
@@ -106,7 +106,7 @@ struct ContributeSheet: View {
             }
         }
         SwiftUI.Section(L("الوصف", "Description")) {
-            TextField(L("اكتب وصف المادة…", "Describe the course…"), text: $desc, axis: .vertical).lineLimit(5...12)
+            TextField(L("اكتب وصف المادة…", "Describe the course…"), text: $desc, axis: .vertical).fieldAlignment().lineLimit(5...12)
         }
     }
 
@@ -126,7 +126,7 @@ struct ContributeSheet: View {
         SwiftUI.Section {
             ForEach($items) { $it in
                 HStack {
-                    TextField(L("اسم البند…", "Item name…"), text: $it.name)
+                    TextField(L("اسم البند…", "Item name…"), text: $it.name).fieldAlignment()
                     TextField("%", value: $it.pct, format: .number).keyboardType(.decimalPad).frame(width: 56).multilineTextAlignment(.center)
                 }
             }
@@ -140,7 +140,7 @@ struct ContributeSheet: View {
         }
         SwiftUI.Section(L("طريقة التقييم", "Grading method")) {
             Picker("", selection: $method) { Text(L("متوسط", "Average")).tag("avg"); Text(L("ستاندرد", "Standard")).tag("std") }.pickerStyle(.segmented)
-            TextField(L("اكتب المزيد عن توزيع الدرجات مما تعرفه..", "Write more about the grading you know.."), text: $note, axis: .vertical)
+            TextField(L("اكتب المزيد عن توزيع الدرجات مما تعرفه..", "Write more about the grading you know.."), text: $note, axis: .vertical).fieldAlignment()
         }
     }
 
@@ -148,13 +148,13 @@ struct ContributeSheet: View {
         SwiftUI.Section {
             Picker("", selection: $channel) { Text(L("للفهم", "To understand")).tag(PostSection.srcU); Text(L("للممارسة", "To practise")).tag(PostSection.srcP) }
                 .pickerStyle(.segmented)
-            TextField(L("اكتب العنوان هنا", "Write the title here"), text: $srcTitle).onChange(of: srcTitle) { _, v in srcTitle = String(v.prefix(60)) }
-            TextField(L("الوصف", "Description"), text: $srcText, axis: .vertical).lineLimit(3...8)
+            TextField(L("اكتب العنوان هنا", "Write the title here"), text: $srcTitle).fieldAlignment().onChange(of: srcTitle) { _, v in srcTitle = String(v.prefix(60)) }
+            TextField(L("الوصف", "Description"), text: $srcText, axis: .vertical).fieldAlignment().lineLimit(3...8)
         }
         SwiftUI.Section(L("روابط", "Links")) {
             ForEach($links) { $l in
                 VStack {
-                    TextField(L("الاسم", "Name"), text: $l.name)
+                    TextField(L("الاسم", "Name"), text: $l.name).fieldAlignment()
                     TextField("https://", text: $l.url).keyboardType(.URL).textInputAutocapitalization(.never)
                 }
             }
@@ -171,15 +171,15 @@ struct ContributeSheet: View {
                     ForEach(names, id: \.self) { Text($0).tag($0) }
                 }
             }
-            TextField(L("أو اكتب اسمه", "Or type the name"), text: $doctorName)
-            TextField(L("إيميل الدكتور", "Instructor's email"), text: $email).keyboardType(.emailAddress).textInputAutocapitalization(.never)
+            TextField(L("أو اكتب اسمه", "Or type the name"), text: $doctorName).fieldAlignment()
+            TextField(L("إيميل الدكتور", "Instructor's email"), text: $email).fieldAlignment().keyboardType(.emailAddress).textInputAutocapitalization(.never)
         }
         SwiftUI.Section(L("التقييم", "Rating")) {
             VStack(alignment: .leading) { Text(L("الشرح: \(Int(teach))", "Teaching: \(Int(teach))")); Slider(value: $teach, in: 0...10, step: 1) }
             VStack(alignment: .leading) { Text(L("سخاء وعدل تصحيحه: \(Int(gradeFair))", "Grading fairness: \(Int(gradeFair))")); Slider(value: $gradeFair, in: 0...10, step: 1) }
         }
         SwiftUI.Section(L("انطباعك", "Your impression")) {
-            TextField(L("انطباعك عن الدكتور…", "Your impression of the instructor…"), text: $review, axis: .vertical).lineLimit(4...12)
+            TextField(L("انطباعك عن الدكتور…", "Your impression of the instructor…"), text: $review, axis: .vertical).fieldAlignment().lineLimit(4...12)
         }
     }
 

@@ -100,7 +100,7 @@ struct AuthView: View {
     private func switchTo(_ m: Mode) { withAnimation(Motion.morph) { mode = m; error = nil } }
 
     private func field(_ title: String, text: Binding<String>, content: UITextContentType, keyboard: UIKeyboardType = .default, placeholder: String? = nil) -> some View {
-        TextField(placeholder ?? title, text: text)
+        TextField(placeholder ?? title, text: text).fieldAlignment()
             .textContentType(content)
             .keyboardType(keyboard)
             .autocorrectionDisabled()
@@ -195,7 +195,7 @@ struct SettingsView: View {
                     }
                 }
                 SwiftUI.Section(L("الملف الشخصي", "Profile")) {
-                    TextField(L("الاسم", "Name"), text: $name)
+                    TextField(L("الاسم", "Name"), text: $name).fieldAlignment()
                     Button(L("حفظ الاسم", "Save name")) { Task { await run { try await model.session.updateProfile(name: name) } } }
                         .disabled(name.isEmpty || name == model.session.user?.name)
                 }

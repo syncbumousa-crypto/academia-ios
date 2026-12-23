@@ -30,10 +30,11 @@ struct SpaceHeader: View {
                 }
             } label: {
                 HStack(spacing: 8) {
+                    // سهم التبديل على يمين العلامة (أوّلها بالعربي)
+                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).foregroundStyle(theme.inkSoft)
                     AcademiaMark(size: 26).foregroundStyle(theme.mark)
                     Text(title).font(.display(size: 20, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1)
                         .choreo(.name)
-                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).foregroundStyle(theme.inkSoft)
                 }
                 .contentShape(Rectangle())
             }

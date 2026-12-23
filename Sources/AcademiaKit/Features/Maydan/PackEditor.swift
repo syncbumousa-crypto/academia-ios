@@ -130,7 +130,7 @@ struct PackEditorView: View {
         NavigationStack {
             List {
                 SwiftUI.Section {
-                    TextField(L("عنوان المساهمة", "Contribution title"), text: $draft.title)
+                    TextField(L("عنوان المساهمة", "Contribution title"), text: $draft.title).fieldAlignment()
                         .font(.plex(.headline))
                     Picker("", selection: $area) {
                         Text(PackArea.summary.title.now).tag(PackArea.summary)
@@ -186,7 +186,7 @@ struct PackEditorView: View {
                 }
             }
             .alert(L("مجلد جديد", "New folder"), isPresented: $newFolder) {
-                TextField(L("اسم المجلد", "Folder name"), text: $folderName)
+                TextField(L("اسم المجلد", "Folder name"), text: $folderName).fieldAlignment()
                 Button(L("أضف", "Add")) { addFolder() }
                 Button(L("إلغاء", "Cancel"), role: .cancel) {}
             }
@@ -285,7 +285,7 @@ struct CardEditorSheet: View {
             Form {
                 SwiftUI.Section(target.kind == .choice ? L("السؤال", "Question") : L("الوجه", "Front")) {
                     TextField(target.kind == .cloze ? L("اكتب النص وضع الفراغ هكذا {{c1::الجواب}}", "Write the text with blanks like {{c1::answer}}") : L("الوجه", "Front"),
-                              text: $front, axis: .vertical).lineLimit(3...10)
+                              text: $front, axis: .vertical).fieldAlignment().lineLimit(3...10)
                     if target.kind == .cloze {
                         Button { front += front.isEmpty ? "{{c1::}}" : " {{c\(nextCloze)::}}" } label: { Label(L("أضف فراغًا", "Add a blank"), systemImage: "plus.square.dashed") }
                     }
@@ -301,7 +301,7 @@ struct CardEditorSheet: View {
                                     Image(systemName: correct == i ? "checkmark.circle.fill" : "circle").foregroundStyle(correct == i ? Theme.ok : theme.inkSoft)
                                 }
                                 .buttonStyle(.plain)
-                                TextField(L("خيار \(i + 1)", "Option \(i + 1)"), text: optionBinding(i))
+                                TextField(L("خيار \(i + 1)", "Option \(i + 1)"), text: optionBinding(i)).fieldAlignment()
                             }
                         }
                         .onDelete { idx in
@@ -315,12 +315,12 @@ struct CardEditorSheet: View {
                         if options.count < 6 { Button { options.append("") } label: { Label(L("خيار آخر", "Another option"), systemImage: "plus") } }
                     }
                     SwiftUI.Section(L("الشرح (اختياري)", "Explanation (optional)")) {
-                        TextField(L("لماذا هذا هو الصحيح؟", "Why is this right?"), text: $explanation, axis: .vertical)
+                        TextField(L("لماذا هذا هو الصحيح؟", "Why is this right?"), text: $explanation, axis: .vertical).fieldAlignment()
                     }
                 default:
                     SwiftUI.Section(L("الظهر", "Back")) {
                         TextField(target.kind == .cloze ? L("إضافة تظهر مع الجواب (اختياري)", "Extra shown with the answer (optional)") : L("الظهر", "Back"),
-                                  text: $back, axis: .vertical).lineLimit(3...10)
+                                  text: $back, axis: .vertical).fieldAlignment().lineLimit(3...10)
                     }
                 }
                 SwiftUI.Section(L("صورة", "Image")) {

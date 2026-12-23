@@ -148,8 +148,8 @@ struct NewGroupSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextField(L("اسم المجموعة", "Group name"), text: $name).onChange(of: name) { _, v in name = String(v.prefix(60)) }
-                TextField(L("وصف قصير (اختياري)", "Short description (optional)"), text: $descr, axis: .vertical).onChange(of: descr) { _, v in descr = String(v.prefix(300)) }
+                TextField(L("اسم المجموعة", "Group name"), text: $name).fieldAlignment().onChange(of: name) { _, v in name = String(v.prefix(60)) }
+                TextField(L("وصف قصير (اختياري)", "Short description (optional)"), text: $descr, axis: .vertical).fieldAlignment().onChange(of: descr) { _, v in descr = String(v.prefix(300)) }
                 Picker(L("من يقدر ينضم؟", "Who can join?"), selection: $priv) {
                     Text(L("عامة — ينضم مباشرة", "Public — join directly")).tag(false)
                     Text(L("خاصة — طلبات أوافق عليها", "Private — I approve requests")).tag(true)
@@ -252,7 +252,7 @@ struct ChatView: View {
                 .foregroundStyle(theme.inkSoft).padding(.horizontal, 16)
             }
             HStack(spacing: 8) {
-                TextField(L("اكتب رسالة…", "Write a message…"), text: $text, axis: .vertical).font(.plex(.body)).lineLimit(1...5)
+                TextField(L("اكتب رسالة…", "Write a message…"), text: $text, axis: .vertical).fieldAlignment().font(.plex(.body)).lineLimit(1...5)
                     .padding(.horizontal, 14).padding(.vertical, 10).glassRounded(20)
                 Button { Task { await send() } } label: {
                     Image(systemName: "arrow.up").font(.system(size: 16, weight: .bold)).foregroundStyle(theme.onAccent)

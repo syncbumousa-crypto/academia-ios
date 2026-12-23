@@ -143,7 +143,7 @@ struct FacesStack: View {
                 AvatarView(name: f.name, img: f.img, size: size)
             }
             if faces.count > max {
-                Text("+\(faces.count - max)")
+                Text(verbatim: "+\(faces.count - max)")
                     .font(.plex(size: size * 0.5, weight: .bold))
                     .monospacedDigit()
                     .padding(.horizontal, 5)
@@ -342,10 +342,11 @@ struct AccountTabLabel: View {
 }
 
 extension View {
-    /// حقول الكتابة: UIKit يحاذي «طبيعيًّا» بلغة الجهاز، فـ`.leading` يقع يسارًا حتى في واجهةٍ عربيّة.
-    /// والمقابل (`.trailing`) يُترجَم إلى عكس الطبيعيّ — فيقع يمينًا. فبالعربي نطلبه صراحةً
+    /// حقول الكتابة: محاذاةٌ لا لبس فيها — يُثبَّت اتّجاهُ الحقل يساريًّا فيصير «الطرف» يمينًا حتمًا،
+    /// ثمّ يُطلب الطرفُ بالعربي والبدايةُ بالإنجليزي. (الطبيعيّ يتبع لغة الجهاز لا التطبيق، فلا يُعتمد عليه)
     func fieldAlignment() -> some View {
         multilineTextAlignment(L10n.current == .ar ? .trailing : .leading)
+            .environment(\.layoutDirection, .leftToRight)
     }
 }
 
