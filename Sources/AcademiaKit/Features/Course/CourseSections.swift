@@ -104,6 +104,12 @@ struct CourseSections: View {
 
     private var wide: Bool { hSize == .regular }
 
+    /// زرّ الترتيب: أيقونةٌ وحدها في دائرة، لصق عدد المساهمات
+    private var sortGlyph: some View {
+        Image(systemName: "line.3.horizontal.decrease").font(.system(size: 13, weight: .bold)).foregroundStyle(theme.ink)
+            .frame(width: 32, height: 32).background(Circle().fill(theme.ink.opacity(0.06)))
+    }
+
     /// الأقسام من «المادة» إلى «المصادر» بهويّةٍ محايدة (حبر الصفحة) كالموقع — و«الميدان» وحده بألوان ساحاته
     private func tabColor(_ t: CourseTab) -> Color { t == .maydan ? Theme.color(t) : theme.ink }
 
@@ -392,25 +398,23 @@ struct CourseSections: View {
                 // الدكاترة: الترتيب والترم والبحث كلّها في ورقة فلاترٍ من تحت (كفلاتر المواد)
                 let on = (docTerm != nil ? 1 : 0) + (docQuery.isEmpty ? 0 : 1)
                 Button { showDocFilters = true } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "line.3.horizontal"); Text(sort.label.now)
-                        if on > 0 {
-                            Text(verbatim: "\(on)").font(.plex(size: 10, weight: .bold)).foregroundStyle(theme.onAccent)
-                                .frame(width: 16, height: 16).background(Circle().fill(theme.pill))
+                    sortGlyph
+                        .overlay(alignment: .topTrailing) {
+                            if on > 0 {
+                                Text(verbatim: "\(on)").font(.plex(size: 9, weight: .bold)).foregroundStyle(theme.onAccent)
+                                    .frame(width: 15, height: 15).background(Circle().fill(theme.pill)).offset(x: 4, y: -4)
+                            }
                         }
-                    }
-                    .font(.plex(.caption, weight: .bold)).foregroundStyle(theme.ink)
-                    .padding(.horizontal, 10).frame(height: 30).background(Capsule().fill(theme.ink.opacity(0.06)))
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(L("الترتيب والفلاتر", "Sort & filters"))
             } else {
                 Menu {
                     Picker("", selection: $sort) { ForEach(CourseStore.Sort.allCases) { Text($0.label.now).tag($0) } }
                 } label: {
-                    HStack(spacing: 4) { Image(systemName: "line.3.horizontal"); Text(sort.label.now) }
-                        .font(.plex(.caption, weight: .bold)).foregroundStyle(theme.ink)
-                        .padding(.horizontal, 10).frame(height: 30).background(Capsule().fill(theme.ink.opacity(0.06)))
+                    sortGlyph
                 }
+                .accessibilityLabel(L("الترتيب: \(sort.label.now)", "Sort: \(sort.label.now)"))
             }
             Spacer()
         }
