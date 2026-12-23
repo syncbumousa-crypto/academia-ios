@@ -18,13 +18,13 @@ struct CommunityShell: View {
             Tab(L("الركن", "Nook"), systemImage: "bookmark", value: Tab_.nook) {
                 NookView(community: community, showAccount: $showAccount)
             }
+            Tab(L("البستان", "The Garden"), systemImage: "tree", value: Tab_.stats) {
+                StatsView(community: community, showAccount: $showAccount)
+            }
             if community.hasChatsTab {
                 Tab(L("المحادثات", "Chats"), systemImage: "bubble.left", value: Tab_.chats) {
                     ChatsView(community: community, showAccount: $showAccount)
                 }
-            }
-            Tab(L("البستان", "The Garden"), systemImage: "tree", value: Tab_.stats) {
-                StatsView(community: community, showAccount: $showAccount)
             }
         }
         .tabViewStyle(.sidebarAdaptable)
