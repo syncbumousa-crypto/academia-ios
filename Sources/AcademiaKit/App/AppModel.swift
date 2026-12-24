@@ -42,6 +42,8 @@ final class AppModel {
     var railHidden = false
     /// إزاحة الصفحة الرسوميّة أثناء انسحاب الشريط الجانبي (الكبسولة تعاكسها فتبقى ثابتةً أفقيًّا)
     var pageShift: CGFloat = 0
+    /// هامش الصفحة بعد الانسحاب (يتبدّل مع ‎pageShift‎ في نفس اللحظة)
+    var railCollapsed = false
 
     let session = SessionStore()
     let icons = AppIconManager()
