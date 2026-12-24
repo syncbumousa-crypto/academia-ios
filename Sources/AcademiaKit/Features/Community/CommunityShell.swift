@@ -396,8 +396,8 @@ struct SidebarToggle: View {
             Image(systemName: "sidebar.right").font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.ink)
                 .frame(width: 54, height: 54)
                 .modifier(FloatingGlassCircle())
+                .contentShape(Circle())
         }
-        .buttonStyle(.plain)
         .pressable()
         .accessibilityLabel(open ? L("اطوِ القائمة الجانبية", "Collapse sidebar") : L("افتح القائمة الجانبية", "Expand sidebar"))
     }

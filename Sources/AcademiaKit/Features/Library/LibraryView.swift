@@ -775,7 +775,9 @@ struct NotificationsButton: View {
 struct FloatingGlassCircle: ViewModifier {
     @Environment(\.theme) private var theme
     func body(content: Content) -> some View {
-        content.liquidGlass(Circle(), tint: theme.floatTint) { $0.modifier(DrawnGlassCircle()) }
+        // زجاجٌ غير «تفاعليّ»: الزجاج التفاعليّ في iOS 26 قد يبتلع لمسة الزرّ فلا يصل إليه الضغط — والضغطةُ يرسمها ‎PressScale‎
+        content.contentShape(Circle())
+            .liquidGlass(Circle(), interactive: false, tint: theme.floatTint) { $0.modifier(DrawnGlassCircle()) }
     }
 }
 
