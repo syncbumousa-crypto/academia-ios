@@ -136,17 +136,17 @@ struct LibraryView: View {
     private func searchCapsule(count: Int) -> some View {
         let results: String = L10n.current == .ar ? "\(count) نتيجة" : "\(count) results"
         let countText: String = filter.isEmpty ? ArabicPlural.courses(count) : results
+        // بعد البحث (نصٌّ مكتوبٌ والحقل غير مركَّز): النصّ يمينًا محدودًا، ثمّ عدد النتائج، ثمّ الفلاتر، وأيقونة البحث آخرًا
+        let settled = !searching && !filter.query.isEmpty
         return HStack(spacing: 10) {
-            if !searching {
+            if !searching && !settled {
                 SpaceSwitcher(title: community.brand.now, markSize: 22, titleSize: 17)
                     .transition(.asymmetric(
                         insertion: .scale(scale: 0.6, anchor: .leading).combined(with: .opacity).combined(with: .offset(x: dir == .rightToLeft ? 24 : -24)),
                         removal: .scale(scale: 0.5, anchor: .leading).combined(with: .opacity).combined(with: .offset(x: dir == .rightToLeft ? 30 : -30))))
                 Capsule().fill(theme.border).frame(width: 1, height: 22)
                     .transition(.opacity)
-            }
-            // أيقونة البحث وعدد المواد معًا — والبحث يُخفي الأيقونة وينقل العدد إلى الطرف
-            if !searching {
+                // أيقونة البحث وعدد المواد معًا
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .medium)).foregroundStyle(theme.inkSoft)
                     Text(countText)
@@ -163,15 +163,18 @@ struct LibraryView: View {
                 .textInputAutocapitalization(.characters)
                 .focused($searching)
                 .submitLabel(.search)
+                .lineLimit(1)
+                .truncationMode(.tail)
                 .fieldAlignment()
                 .frame(maxWidth: .infinity)
                 .accessibilityLabel(L("ابحث عن مادة", "Search courses"))
-            if searching {
+            if searching || settled {
                 Text(countText)
                     .font(.plex(.caption, weight: .bold)).monospacedDigit().foregroundStyle(theme.inkSoft)
                     .lineLimit(1).fixedSize()
                     .transition(.opacity.combined(with: .move(edge: .trailing)))
-            } else {
+            }
+            if !searching {
                 Button { showFilter = true } label: {
                     ZStack(alignment: .topTrailing) {
                         Image(systemName: "line.3.horizontal.decrease").font(.system(size: 17, weight: .semibold))
@@ -187,11 +190,21 @@ struct LibraryView: View {
                 .transition(.scale.combined(with: .opacity))
                 .accessibilityLabel(L("الفلاتر", "Filters"))
             }
+            if settled {
+                Button { searching = true } label: {
+                    Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .medium)).foregroundStyle(theme.inkSoft)
+                        .frame(width: 30, height: 34)
+                }
+                .buttonStyle(.plain)
+                .transition(.scale.combined(with: .opacity))
+                .accessibilityLabel(L("عدّل البحث", "Edit search"))
+            }
         }
         .padding(.leading, 16).padding(.trailing, 10)
         .frame(height: 54)
         .modifier(FloatingGlassCapsule())
         .animation(.spring(response: 0.42, dampingFraction: 0.82), value: searching)
+        .animation(.spring(response: 0.42, dampingFraction: 0.82), value: filter.query.isEmpty)
     }
 
     /// الفلاتر المختارة تحت كبسولة البحث — بأحد أشكالٍ تُجرَّب من تحت الكتب
