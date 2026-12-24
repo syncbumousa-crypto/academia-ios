@@ -688,7 +688,7 @@ struct ContributeFabButton: View {
                             Ellipse().fill(.white.opacity(0.35)).frame(width: d * 0.5, height: d * 0.18).blur(radius: 1.5).offset(y: -d * 0.3)
                         }
                     case .glass:
-                        Color.clear.liquidGlass(Circle(), tint: theme.floatTint) { v in
+                        Color.clear.liquidGlass(Circle(), interactive: false, tint: theme.floatTint) { v in
                             v.background {
                                 ZStack {
                                     Circle().fill(.ultraThinMaterial)

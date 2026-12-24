@@ -624,7 +624,8 @@ struct FloatingGlassCapsule: ViewModifier {
     @Environment(\.theme) private var theme
     func body(content: Content) -> some View {
         // زجاج أبل مصبوغًا بلون «طافٍ» (سطح المجتمع) — لا شفّافًا بلون ما خلفه
-        content.liquidGlass(Capsule(), tint: theme.floatTint) { $0.modifier(DrawnGlassCapsule()) }
+        // غير تفاعليّ: الزجاج التفاعليّ يبتلع لمسات الأزرار داخله (زرّ الفلاتر) — كما كان مع زرّ الشريط
+        content.liquidGlass(Capsule(), interactive: false, tint: theme.floatTint) { $0.modifier(DrawnGlassCapsule()) }
     }
 }
 
