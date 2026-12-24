@@ -137,9 +137,15 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
             }
         case .wideSidebar:
             // مفتوحةً: قائمةٌ عريضة · مطويّةً: عمودٌ ضيّقٌ كالموقع — يبدّلها زرٌّ يمين كبسولة البحث
+            // لوحٌ مفصولٌ مدوَّر الزوايا بهامشٍ عن الحوافّ (كالموقع)، لا عمودٌ يأخذ الشاشة من أعلاها لأسفلها
             HStack(spacing: 0) {
                 Group { if sidebarOpen { wideSidebar.transition(.opacity) } else { siteRail.transition(.opacity) } }
-                Rectangle().fill(theme.border).frame(width: 1).ignoresSafeArea()
+                    .background {
+                        RoundedRectangle(cornerRadius: 24, style: .continuous).fill(theme.surface.opacity(theme.isDark ? 0.75 : 0.9))
+                            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(theme.border, lineWidth: 1))
+                            .shadow(color: .black.opacity(theme.isDark ? 0.3 : 0.08), radius: 12, y: 4)
+                    }
+                    .padding(.leading, 12).padding(.vertical, 12)
                 pages
             }
             .animation(.spring(response: 0.4, dampingFraction: 0.86), value: sidebarOpen)
@@ -171,7 +177,6 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
             ForEach(items.filter(\.isAccount)) { it in railButton(it) }.padding(.bottom, 12)
         }
         .frame(width: 78)
-        .background(theme.surface.opacity(0.5).ignoresSafeArea())
     }
 
     private func railButton(_ it: RailItem<V>) -> some View {
@@ -204,7 +209,6 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
         }
         .padding(.horizontal, 10)
         .frame(width: 230)
-        .background(theme.surface.opacity(0.5).ignoresSafeArea())
     }
 
     private func sideRow(_ it: RailItem<V>) -> some View {
