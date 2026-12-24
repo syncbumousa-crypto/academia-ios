@@ -27,7 +27,7 @@ struct SpaceSwitcher: View {
     var title: String
     var markSize: CGFloat = 26
     var titleSize: CGFloat = 20
-    /// العلامة وحدها والسهم تحتها (العمود الضيّق)
+    /// العلامة وحدها والسهم على يمينها (العمود الضيّق)
     var compact = false
 
     var body: some View {
@@ -48,9 +48,10 @@ struct SpaceSwitcher: View {
             }
         } label: {
             if compact {
-                VStack(spacing: 3) {
-                    AcademiaMark(size: markSize).foregroundStyle(theme.mark)
+                // السهم على يمين العلامة (جهة البداية بالعربي) — لا تحتها
+                HStack(spacing: 3) {
                     Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(theme.inkSoft)
+                    AcademiaMark(size: markSize).foregroundStyle(theme.mark)
                 }
                 .contentShape(Rectangle())
             } else {
