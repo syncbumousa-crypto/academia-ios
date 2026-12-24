@@ -4,6 +4,7 @@ import SwiftUI
 /// تمركُز كتابٍ يحمّل مساهماته، ولا قسم مختار حتى يختاره المستخدم («اختر قسمًا من فوق…»).
 struct LibraryView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.horizontalSizeClass) private var hSize
     @Environment(\.theme) private var theme
     @Environment(\.layoutDirection) private var dir
     let community: Community
@@ -87,7 +88,8 @@ struct LibraryView: View {
             }
             // الشريط السفليّ (حسابي · المكتبة · …) يغيب ما دام قسمٌ مفتوحًا — فالمساهمات تأخذ الشاشة — ويعود بإغلاقه
             // التمرير لا يُخفي الشريط بل يصغّره (أيقوناتٌ بلا أسماء) — ويغيب ما دام قسمٌ مفتوحًا
-            .toolbar(fab != nil ? .hidden : .visible, for: .tabBar)
+            // (على الآيفون يبقى الشريط مع فتح القسم — وعلى الآيباد يغيب)
+            .toolbar(fab != nil && hSize == .regular ? .hidden : .visible, for: .tabBar)
             .animation(.smooth(duration: 0.3), value: fab != nil)
             .onPreferenceChange(ContributeFabKey.self) { fab = $0 }
             .overlay(alignment: .bottomTrailing) {     // جهة النهاية: يسارًا بالعربي، يمينًا بالإنجليزي
