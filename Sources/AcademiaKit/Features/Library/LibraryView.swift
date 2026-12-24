@@ -140,13 +140,16 @@ struct LibraryView: View {
         // بعد البحث (نصٌّ مكتوبٌ والحقل غير مركَّز): النصّ يمينًا محدودًا، ثمّ عدد النتائج، ثمّ الفلاتر، وأيقونة البحث آخرًا
         let settled = !searching && !filter.query.isEmpty
         return HStack(spacing: 10) {
-            if !searching && !settled {
+            // على الآيباد العلامة والاسم ومبدّلهما في رأس القائمة الجانبيّة — فلا تتكرّر هنا
+            if !searching && !settled && hSize != .regular {
                 SpaceSwitcher(title: community.brand.now, markSize: 22, titleSize: 17)
                     .transition(.asymmetric(
                         insertion: .scale(scale: 0.6, anchor: .leading).combined(with: .opacity).combined(with: .offset(x: dir == .rightToLeft ? 24 : -24)),
                         removal: .scale(scale: 0.5, anchor: .leading).combined(with: .opacity).combined(with: .offset(x: dir == .rightToLeft ? 30 : -30))))
                 Capsule().fill(theme.border).frame(width: 1, height: 22)
                     .transition(.opacity)
+            }
+            if !searching && !settled {
                 // أيقونة البحث وعدد المواد معًا
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .medium)).foregroundStyle(theme.inkSoft)

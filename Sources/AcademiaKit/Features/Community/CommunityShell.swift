@@ -171,7 +171,7 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
     /// ١ · عمود الموقع: ضيّقٌ على البداية، العلامة فوق، أيقوناتٌ بأسمائها الصغيرة، والحساب في القاع
     private var siteRail: some View {
         VStack(spacing: 6) {
-            AcademiaMark(size: 28).foregroundStyle(theme.mark).padding(.top, 14).padding(.bottom, 10)
+            SpaceSwitcher(title: community.brand.now, markSize: 28, compact: true).padding(.top, 14).padding(.bottom, 10)
             ForEach(items.filter { !$0.isAccount }) { it in railButton(it) }
             Spacer()
             ForEach(items.filter(\.isAccount)) { it in railButton(it) }.padding(.bottom, 12)
@@ -183,13 +183,15 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
         let on = tab == it.value
         return Button { pick(it.value) } label: {
             VStack(spacing: 4) {
-                glyph(it, size: 20, on: on)
-                    .frame(width: 52, height: 34)
-                    .background(Capsule().fill(on ? theme.ink.opacity(0.12) : .clear))
+                glyph(it, size: 20, on: on).frame(height: 28)
                 Text(it.title).font(.plex(size: 10.5, weight: on ? .bold : .semibold)).lineLimit(1).minimumScaleFactor(0.8)
             }
             .foregroundStyle(on ? theme.ink : theme.inkSoft)
-            .frame(width: 72).padding(.vertical, 4).contentShape(Rectangle())
+            // التظليل يشمل الأيقونة واسمها معًا
+            .frame(width: 64).padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(on ? theme.ink.opacity(0.12) : .clear))
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .hoverEffect(.highlight)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(it.title)
@@ -198,11 +200,9 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
     /// ٢ · قائمةٌ جانبيّة عريضة: العلامة واسم المجتمع، وصفوفٌ بأيقونةٍ واسم، والحساب في القاع
     private var wideSidebar: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 10) {
-                AcademiaMark(size: 26).foregroundStyle(theme.mark)
-                Text(community.brand.now).font(.display(size: 18, weight: .bold)).foregroundStyle(theme.ink)
-            }
-            .padding(.horizontal, 14).padding(.top, 18).padding(.bottom, 14)
+            // مبدّل المجتمعات: السهم على يمين العلامة، ثمّ الاسم
+            SpaceSwitcher(title: community.brand.now, markSize: 26, titleSize: 18)
+                .padding(.horizontal, 14).padding(.top, 18).padding(.bottom, 14)
             ForEach(items.filter { !$0.isAccount }) { it in sideRow(it) }
             Spacer()
             ForEach(items.filter(\.isAccount)) { it in sideRow(it) }.padding(.bottom, 12)
@@ -222,7 +222,8 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
             .foregroundStyle(on ? theme.ink : theme.inkSoft)
             .padding(.horizontal, 12).frame(height: 44)
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(on ? theme.ink.opacity(0.1) : .clear))
-            .contentShape(Rectangle())
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .hoverEffect(.highlight)
         }
         .buttonStyle(.plain)
     }

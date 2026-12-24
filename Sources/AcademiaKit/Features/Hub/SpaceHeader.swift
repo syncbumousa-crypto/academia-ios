@@ -27,6 +27,8 @@ struct SpaceSwitcher: View {
     var title: String
     var markSize: CGFloat = 26
     var titleSize: CGFloat = 20
+    /// العلامة وحدها والسهم تحتها (العمود الضيّق)
+    var compact = false
 
     var body: some View {
         Menu {
@@ -45,13 +47,21 @@ struct SpaceSwitcher: View {
                 }
             }
         } label: {
-            HStack(spacing: 7) {
-                Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).foregroundStyle(theme.inkSoft)
-                AcademiaMark(size: markSize).foregroundStyle(theme.mark)
-                Text(title).font(.display(size: titleSize, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1).fixedSize()
-                    .choreo(.name)
+            if compact {
+                VStack(spacing: 3) {
+                    AcademiaMark(size: markSize).foregroundStyle(theme.mark)
+                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(theme.inkSoft)
+                }
+                .contentShape(Rectangle())
+            } else {
+                HStack(spacing: 7) {
+                    Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).foregroundStyle(theme.inkSoft)
+                    AcademiaMark(size: markSize).foregroundStyle(theme.mark)
+                    Text(title).font(.display(size: titleSize, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1).fixedSize()
+                        .choreo(.name)
+                }
+                .contentShape(Rectangle())
             }
-            .contentShape(Rectangle())
         }
         .accessibilityLabel(L("بدّل المجتمع", "Switch community"))
     }
