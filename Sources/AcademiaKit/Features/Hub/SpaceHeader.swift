@@ -29,6 +29,8 @@ struct SpaceSwitcher: View {
     var titleSize: CGFloat = 20
     /// العلامة وحدها والسهم على يمينها (العمود الضيّق)
     var compact = false
+    /// الاسم ظاهر — يذوب ويتقلّص عرضه حين يضيق الشريط (فالمبدّل نفسه يتحوّل، لا يُستبدل)
+    var titleShown = true
 
     var body: some View {
         Menu {
@@ -60,6 +62,9 @@ struct SpaceSwitcher: View {
                     AcademiaMark(size: markSize).foregroundStyle(theme.mark)
                     Text(title).font(.display(size: titleSize, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1).fixedSize()
                         .choreo(.name)
+                        .opacity(titleShown ? 1 : 0)
+                        .frame(width: titleShown ? nil : 0, alignment: .leading)
+                        .clipped()
                 }
                 .contentShape(Rectangle())
             }

@@ -159,7 +159,7 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
                 .padding(.leading, railCollapsed ? 0 : pad)
                 .offset(x: pageShift)
                 .overlay(alignment: .leading) {
-                    Group { if sidebarOpen { wideSidebar.transition(.opacity) } else { siteRail.transition(.opacity) } }
+                    morphSidebar   // شريطٌ واحدٌ يتمدّد ويضيق — لا شريطان يتلاشى أحدهما في الآخر
                         .background(alignment: .topLeading) { lens }
                         .coordinateSpace(name: "rail")
                         .liquidGlass(RoundedRectangle(cornerRadius: 26, style: .continuous), interactive: false, tint: theme.floatTint) { $0.background { glassPanel } }
@@ -297,6 +297,47 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
         .padding(.horizontal, 10)
         .frame(width: 230)
         .sensoryFeedback(.selection, trigger: hover)
+    }
+
+    /// الشريط المتحوّل: الأيقونات ثابتةٌ في عمودها (مركزها على ٣٥ في الحالين)، والعرض ينساب بين ٧٠ و٢٣٠،
+    /// والأسماء تذوب وتنكشف مع التمدّد — فهو نفس الشريط يتّسع ويضيق
+    private var morphSidebar: some View {
+        let open = sidebarOpen
+        return VStack(alignment: .leading, spacing: 4) {
+            SpaceSwitcher(title: community.brand.now, markSize: 26, titleSize: 18, titleShown: open)
+                .frame(maxWidth: .infinity, alignment: open ? .leading : .center)
+                .padding(.horizontal, open ? 14 : 0).padding(.top, 18).padding(.bottom, 14)
+            ForEach(items.filter { !$0.isAccount }) { it in morphRow(it, open: open) }
+            Spacer()
+            ForEach(items.filter(\.isAccount)) { it in morphRow(it, open: open) }.padding(.bottom, 12)
+        }
+        .padding(.horizontal, 8)
+        .frame(width: open ? 230 : 70, alignment: .leading)
+        .sensoryFeedback(.selection, trigger: hover)
+    }
+
+    private func morphRow(_ it: RailItem<V>, open: Bool) -> some View {
+        let on = tab == it.value
+        let lit = on || hover == it.value
+        return Button { pick(it.value) } label: {
+            HStack(spacing: 12) {
+                glyph(it, size: 19, on: lit).frame(width: 26)
+                    .scaleEffect(hover == it.value ? 1.1 : 1)
+                    .animation(.spring(response: 0.3, dampingFraction: 0.6), value: hover == it.value)
+                Text(it.title).font(.plex(size: 15, weight: on ? .bold : .medium)).lineLimit(1).fixedSize()
+                    .opacity(open ? 1 : 0)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(lit ? theme.ink : theme.inkSoft)
+            .padding(.leading, 14)
+            .frame(width: open ? 214 : 54, height: 46, alignment: .leading)
+            .clipped()
+            .background(track(it.value))
+            .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+            .hoverEffect(.highlight)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(it.title)
     }
 
     private func sideRow(_ it: RailItem<V>) -> some View {
