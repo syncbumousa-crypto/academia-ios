@@ -88,8 +88,7 @@ struct LibraryView: View {
             }
             // الشريط السفليّ (حسابي · المكتبة · …) يغيب ما دام قسمٌ مفتوحًا — فالمساهمات تأخذ الشاشة — ويعود بإغلاقه
             // التمرير لا يُخفي الشريط بل يصغّره (أيقوناتٌ بلا أسماء) — ويغيب ما دام قسمٌ مفتوحًا
-            // (على الآيفون يبقى الشريط مع فتح القسم — وعلى الآيباد يغيب)
-            .toolbar(fab != nil && hSize == .regular ? .hidden : .visible, for: .tabBar)
+            // الشريط باقٍ دائمًا (قسمٌ مفتوحٌ دائمًا الآن — فإخفاؤه معه كان يُغيّبه على الآيباد كليًّا)
             .animation(.smooth(duration: 0.3), value: fab != nil)
             .onPreferenceChange(ContributeFabKey.self) { fab = $0 }
             .overlay(alignment: .bottomTrailing) {     // جهة النهاية: يسارًا بالعربي، يمينًا بالإنجليزي
