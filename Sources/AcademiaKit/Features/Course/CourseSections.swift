@@ -15,6 +15,7 @@ struct CourseSections: View {
     var labChoice: Binding<Bool>? = nil
 
     @State private var selected: CourseTab? = nil
+    @AppStorage("hintSkin") private var hintSkinRaw = HintSkin.box.rawValue
     @State private var docQuery = ""
     @State private var docTerm: String? = nil
     @State private var docKey: String? = nil
@@ -386,8 +387,77 @@ struct CourseSections: View {
                 }
             }
         } else {
+            idleState
+        }
+    }
+
+    // MARK: ما يظهر قبل اختيار قسم — مفاهيم تُجرَّب من تحت الكتب
+
+    @ViewBuilder private var idleState: some View {
+        switch HintSkin(rawValue: hintSkinRaw) ?? .box {
+        case .box:
             PickHint(text: L("اختر قسمًا من فوق لتظهر مساهماته", "Pick a section above to see its contributions"))
                 .padding(.top, 8)
+        case .text:
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.up").font(.system(size: 11, weight: .bold))
+                Text(L("اختر قسمًا لتظهر مساهماته", "Pick a section to see its contributions")).font(.postText(size: 13, weight: .medium))
+            }
+            .foregroundStyle(theme.inkSoft)
+            .frame(maxWidth: .infinity).padding(.top, 28)
+        case .arrow:
+            BouncingArrow().frame(maxWidth: .infinity).padding(.top, 22)
+        case .quiet:
+            Color.clear.frame(height: 40)
+        case .index:
+            // فهرس: كلّ قسمٍ سطرٌ بأيقونته واسمه وعدد مساهماته — ضغطُه يفتحه
+            VStack(spacing: 0) {
+                ForEach(tabs) { t in
+                    let n = t == .maydan ? 0 : store.posts(for: t, me: me).count
+                    Button { pick(t) } label: {
+                        HStack(spacing: 12) {
+                            icon(t, on: false, size: 18).frame(width: 26)
+                            Text(t.title(community).now).font(.postText(size: 15, weight: .semibold)).foregroundStyle(theme.ink)
+                            Spacer()
+                            if n > 0 { Text(ArabicPlural.contributions(n)).font(.postText(size: 12)).foregroundStyle(theme.inkSoft) }
+                            Image(systemName: dir == .rightToLeft ? "chevron.left" : "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(theme.inkSoft)
+                        }
+                        .padding(.horizontal, 20).frame(height: 50).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    if t != tabs.last { Rectangle().fill(theme.border).frame(height: 1).padding(.horizontal, 20) }
+                }
+            }
+            .padding(.top, 6)
+        case .latest:
+            // آخر ما أُضيف في المادة كلّها — وضغطُ أحدها يفتح قسمه
+            let latest = store.posts.filter { $0.st == nil || $0.st == "pub" }.sorted { ($0.ts ?? 0) > ($1.ts ?? 0) }.prefix(4)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(L("آخر ما أُضيف", "Latest added")).font(.postText(size: 13, weight: .bold)).foregroundStyle(theme.inkSoft)
+                    .padding(.horizontal, 20).padding(.top, 10)
+                ForEach(Array(latest), id: \.id) { p in
+                    let t = tabs.first { tab in tab.sections.contains { $0.rawValue == p.sec } }
+                    Button { if let t { pick(t) } } label: {
+                        HStack(spacing: 10) {
+                            PostAvatar(post: p, size: 32)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(p.authorName).font(.display(size: 14, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1)
+                                HStack(spacing: 4) {
+                                    if let t { Text(t.title(community).now) }
+                                    if let d = p.date { Text(verbatim: "·"); Text(d.formatted(.relative(presentation: .named))) }
+                                }
+                                .font(.postText(size: 11)).foregroundStyle(theme.inkSoft)
+                            }
+                            Spacer()
+                        }
+                        .padding(.horizontal, 20).padding(.vertical, 6).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        case .autoOpen:
+            Color.clear.frame(height: 1)
+                .onAppear { if selected == nil { withAnimation(Motion.morph) { selected = .info } } }
         }
     }
 
@@ -762,5 +832,55 @@ struct TabsStylePicker: View {
             }
         }
         .padding(.vertical, 6)
+    }
+}
+
+
+/// مفاهيم ما يظهر قبل اختيار قسم
+enum HintSkin: String, CaseIterable, Identifiable {
+    case box, text, arrow, quiet, index, latest, autoOpen
+    var id: String { rawValue }
+    var title: L10n.Pair {
+        switch self {
+        case .box: .init("المربع الحالي", "Current box")
+        case .text: .init("نص هادئ", "Quiet text")
+        case .arrow: .init("سهم يقفز", "Bouncing arrow")
+        case .quiet: .init("لا شيء", "Nothing")
+        case .index: .init("فهرس الأقسام", "Section index")
+        case .latest: .init("آخر ما أُضيف", "Latest added")
+        case .autoOpen: .init("يفتح المادة تلقائيًا", "Open «Course» automatically")
+        }
+    }
+}
+
+struct HintSkinPicker: View {
+    @Environment(\.theme) private var theme
+    @AppStorage("hintSkin") private var raw = HintSkin.box.rawValue
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(L("قبل اختيار قسم — جرّب", "Before a section is picked — try one")).font(.plex(.caption, weight: .bold)).foregroundStyle(theme.inkSoft)
+                .padding(.horizontal, 20)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(HintSkin.allCases) { k in
+                        Chip(title: k.title.now, selected: raw == k.rawValue) { withAnimation(.smooth(duration: 0.3)) { raw = k.rawValue } }
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        }
+        .padding(.vertical, 6)
+    }
+}
+
+/// سهمٌ صغيرٌ يقفز نحو الأقسام، بلا كلام
+struct BouncingArrow: View {
+    @Environment(\.theme) private var theme
+    @State private var up = false
+    var body: some View {
+        Image(systemName: "chevron.up").font(.system(size: 18, weight: .bold)).foregroundStyle(theme.inkSoft.opacity(0.7))
+            .offset(y: up ? -8 : 0)
+            .onAppear { withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) { up = true } }
+            .accessibilityLabel(L("اختر قسمًا من فوق", "Pick a section above"))
     }
 }
