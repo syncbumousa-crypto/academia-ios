@@ -14,7 +14,7 @@ struct CommunityShell: View {
     @AppStorage("railStyle") private var railRaw = RailStyle.apple.rawValue
 
     var body: some View {
-        let style = RailStyle(rawValue: railRaw) ?? .apple
+        let style: RailStyle = .wideSidebar      // مقرَّر للآيباد: قائمةٌ جانبيّة تنطوي عمودًا ضيّقًا
         Group {
             if hSize == .regular && style != .apple {
                 CustomRailShell(community: community, style: style, tab: $tab, items: railItems) { t in page(t) }
@@ -111,6 +111,7 @@ struct RailItem<V: Hashable>: Identifiable {
 /// الهيكل المخصّص: الصفحات كلّها حيّةٌ في مكانها (فلا تضيع حالها بالتنقّل)، والشريط بأحد الأشكال
 struct CustomRailShell<V: Hashable, Page: View>: View {
     @Environment(AppModel.self) private var model
+    @AppStorage("sidebarOpen") private var sidebarOpen = true
     @Environment(\.theme) private var theme
     let community: Community
     let style: RailStyle
@@ -135,11 +136,13 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
                 pages
             }
         case .wideSidebar:
+            // مفتوحةً: قائمةٌ عريضة · مطويّةً: عمودٌ ضيّقٌ كالموقع — يبدّلها زرٌّ يمين كبسولة البحث
             HStack(spacing: 0) {
-                wideSidebar
+                Group { if sidebarOpen { wideSidebar.transition(.opacity) } else { siteRail.transition(.opacity) } }
                 Rectangle().fill(theme.border).frame(width: 1).ignoresSafeArea()
                 pages
             }
+            .animation(.spring(response: 0.4, dampingFraction: 0.86), value: sidebarOpen)
         case .floatingRail:
             pages.overlay(alignment: .leading) { floatingRail.padding(.leading, 14) }
         case .bottomDock, .apple:
@@ -285,5 +288,22 @@ struct RailStylePicker: View {
             }
         }
         .padding(.vertical, 6)
+    }
+}
+
+
+/// زرّ فتح القائمة الجانبيّة وطيّها (الآيباد): دائرةٌ زجاجيّة يمين كبسولة البحث
+struct SidebarToggle: View {
+    @Environment(\.theme) private var theme
+    @AppStorage("sidebarOpen") private var open = true
+    var body: some View {
+        Button { open.toggle() } label: {
+            Image(systemName: "sidebar.right").font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.ink)
+                .frame(width: 54, height: 54)
+                .modifier(FloatingGlassCircle())
+        }
+        .buttonStyle(.plain)
+        .pressable()
+        .accessibilityLabel(open ? L("اطوِ القائمة الجانبية", "Collapse sidebar") : L("افتح القائمة الجانبية", "Expand sidebar"))
     }
 }

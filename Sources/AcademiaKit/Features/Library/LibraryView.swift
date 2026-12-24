@@ -50,8 +50,6 @@ struct LibraryView: View {
                                           coversPending: store.loading && store.covers.isEmpty)
                             .choreo(.shelf, 2)
 
-                            if hSize == .regular && !Live.hidden("library.railLab") { RailStylePicker().choreo(.chips, 3) }
-
                             if let code = centered ?? list.first?.code, let course = store.course(code) {
                                 CourseSections(community: community, course: course, inline: true, showAccount: $showAccount,
                                                labChoice: Binding(get: { labPicks[code] ?? false }, set: { labPicks[code] = $0 }))
@@ -124,6 +122,7 @@ struct LibraryView: View {
     private func masthead(count: Int, store: CatalogStore) -> some View {
         VStack(spacing: 8) {
             HStack(spacing: 10) {
+                if hSize == .regular { SidebarToggle() }   // جهة البداية (يمينًا بالعربي) — الآيباد
                 searchCapsule(count: count)
                 NotificationsButton()      // جهة النهاية (يسارًا بالعربي)
             }
