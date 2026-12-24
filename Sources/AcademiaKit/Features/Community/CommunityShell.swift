@@ -164,7 +164,8 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
                         .coordinateSpace(name: "rail")
                         .liquidGlass(RoundedRectangle(cornerRadius: 26, style: .continuous), interactive: false, tint: theme.floatTint) { $0.background { glassPanel } }
                         .simultaneousGesture(liquidDrag)
-                        .padding(.leading, 12).padding(.vertical, 12)
+                        // أعلاه على خطّ الكبسولة والدائرتين بجانبه (نفس هامشها العلويّ)
+                        .padding(.leading, 12).padding(.top, Live.num("mast.top", 18)).padding(.bottom, 12)
                         .offset(x: model.railHidden ? -(w + 40) : 0)
                         .animation(.smooth(duration: 0.3), value: model.railHidden)
                 }
