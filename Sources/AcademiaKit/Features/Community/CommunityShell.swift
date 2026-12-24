@@ -120,7 +120,6 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
     @State private var stretch: CGFloat = 0
     /// انسحاب الشريط: الصفحة تُرصّ مرّةً بعرضها الجديد، وإزاحتها تنساب من القديم إلى صفر
     @State private var railCollapsed = false
-    @State private var pageShift: CGFloat = 0
     let community: Community
     let style: RailStyle
     @Binding var tab: V
@@ -157,7 +156,7 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
             // رسوميًّا من موضعها القديم إلى الجديد — فالحركة إزاحةٌ رخيصة، والمساحة تتّسع
             pages
                 .padding(.leading, railCollapsed ? 0 : pad)
-                .offset(x: pageShift)
+                .offset(x: model.pageShift)
                 .overlay(alignment: .leading) {
                     morphSidebar   // شريطٌ واحدٌ يتمدّد ويضيق — لا شريطان يتلاشى أحدهما في الآخر
                         .background(alignment: .topLeading) { lens }
@@ -173,8 +172,8 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
                 .onChange(of: tab) { _, _ in model.railHidden = false }
                 .onChange(of: model.railHidden) { _, h in
                     var t = Transaction(); t.disablesAnimations = true
-                    withTransaction(t) { railCollapsed = h; pageShift = h ? pad : -pad }
-                    DispatchQueue.main.async { withAnimation(.smooth(duration: 0.3)) { pageShift = 0 } }
+                    withTransaction(t) { railCollapsed = h; model.pageShift = h ? pad : -pad }
+                    DispatchQueue.main.async { withAnimation(.smooth(duration: 0.3)) { model.pageShift = 0 } }
                 }
                 .onChange(of: sidebarOpen) { _, _ in model.railHidden = false }
         case .floatingRail:

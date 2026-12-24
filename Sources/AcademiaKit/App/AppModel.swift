@@ -40,6 +40,8 @@ final class AppModel {
     private(set) var layer: Double = 0
     /// التمرير للأسفل في المكتبة يُخفي الشريط الجانبيّ للآيباد مع الكبسولة
     var railHidden = false
+    /// إزاحة الصفحة الرسوميّة أثناء انسحاب الشريط الجانبي (الكبسولة تعاكسها فتبقى ثابتةً أفقيًّا)
+    var pageShift: CGFloat = 0
 
     let session = SessionStore()
     let icons = AppIconManager()

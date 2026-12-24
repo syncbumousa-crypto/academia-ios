@@ -133,7 +133,10 @@ struct LibraryView: View {
             }
             .padding(.horizontal, 14)
             // القائمة العريضة تطفو فوق الصفحة: فالزرّ والكبسولة يتنحّيان عنها إلى اليسار، والكبسولة تضيق
-            .padding(.leading, hSize == .regular && sidebarOpen && !model.railHidden ? 230 - 70 : 0)
+            // الكبسولة ثابتةٌ أفقيًّا مع انسحاب الشريط ورجوعه: تعوّض هامش الصفحة الذي يُرصّ فورًا، وتعاكس إزاحتها —
+            // فلا تنزل مكان الشريط ثمّ تلتفّ يسارًا، بل تنزل في موضعها مباشرة
+            .padding(.leading, hSize == .regular ? (sidebarOpen ? 230 - 70 : 0) + (model.railHidden ? 70 + 12 : 0) : 0)
+            .offset(x: hSize == .regular ? -model.pageShift : 0)
             .animation(.spring(response: 0.4, dampingFraction: 0.86), value: sidebarOpen)
             .choreo(.field, 0)
             if !filter.isEmpty && filter.activeCount > 0 { activeFilters(store).choreo(.chips, 1) }
