@@ -154,7 +154,7 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
                     Group { if sidebarOpen { wideSidebar.transition(.opacity) } else { siteRail.transition(.opacity) } }
                         .background(alignment: .topLeading) { lens }
                         .coordinateSpace(name: "rail")
-                        .liquidGlass(RoundedRectangle(cornerRadius: 26, style: .continuous), interactive: false) { $0.background { glassPanel } }
+                        .liquidGlass(RoundedRectangle(cornerRadius: 26, style: .continuous), interactive: false, tint: theme.floatTint) { $0.background { glassPanel } }
                         .simultaneousGesture(liquidDrag)
                         .padding(.leading, 12).padding(.vertical, 12)
                         .offset(x: model.railHidden ? -(w + 40) : 0)

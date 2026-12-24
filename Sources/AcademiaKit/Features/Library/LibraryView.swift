@@ -617,8 +617,14 @@ struct ScrollProbe: Equatable {
 struct FloatingGlassCapsule: ViewModifier {
     @Environment(\.theme) private var theme
     func body(content: Content) -> some View {
-        content.liquidGlass(Capsule()) { $0.modifier(DrawnGlassCapsule()) }
+        // زجاج أبل مصبوغًا بلون «طافٍ» (سطح المجتمع) — لا شفّافًا بلون ما خلفه
+        content.liquidGlass(Capsule(), tint: theme.floatTint) { $0.modifier(DrawnGlassCapsule()) }
     }
+}
+
+extension Theme {
+    /// لون «طافٍ» لصبغ زجاج أبل: سطح المجتمع بكثافة الكبسولة
+    var floatTint: Color { surface.opacity(Live.dbl("capsule.surface", isDark ? 0.62 : 0.7)) }
 }
 
 /// البديل المرسوم لما قبل iOS 26
@@ -765,8 +771,9 @@ struct NotificationsButton: View {
 
 /// «طافٍ زجاجيّ» في دائرة — جلد الكبسولة نفسه
 struct FloatingGlassCircle: ViewModifier {
+    @Environment(\.theme) private var theme
     func body(content: Content) -> some View {
-        content.liquidGlass(Circle()) { $0.modifier(DrawnGlassCircle()) }
+        content.liquidGlass(Circle(), tint: theme.floatTint) { $0.modifier(DrawnGlassCircle()) }
     }
 }
 
