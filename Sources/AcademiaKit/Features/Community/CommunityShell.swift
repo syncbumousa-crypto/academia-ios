@@ -146,8 +146,10 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
             // الشريط لوحٌ فوق الصفحة، والصفحة تفسح له بهامشٍ من جهة البداية — فالنزول يُزيحه إلى خارج الشاشة
             // انزلاقًا (كالكبسولة إلى أعلى)، والهامش يذوب معه، فلا تغطّيه الصفحة
             let w: CGFloat = (sidebarOpen ? 230 : 70) + 12
+            // خفّة: الصفحة لا يُعاد ترتيبها مع الانسحاب (كان الهامش المتحرّك يعيد رصّ الصفحة كلّها في كلّ إطار) —
+            // هامشها ثابت، والشريط وحده يُزاح بإزاحةٍ رسوميّةٍ رخيصة
             pages
-                .padding(.leading, model.railHidden ? 0 : w)
+                .padding(.leading, w)
                 .overlay(alignment: .leading) {
                     Group { if sidebarOpen { wideSidebar.transition(.opacity) } else { siteRail.transition(.opacity) } }
                         .background(alignment: .topLeading) { lens }
@@ -156,9 +158,9 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
                         .simultaneousGesture(liquidDrag)
                         .padding(.leading, 12).padding(.vertical, 12)
                         .offset(x: model.railHidden ? -(w + 40) : 0)
+                        .animation(.smooth(duration: 0.3), value: model.railHidden)
                 }
                 .animation(.spring(response: 0.4, dampingFraction: 0.86), value: sidebarOpen)
-                .animation(.smooth(duration: 0.32), value: model.railHidden)
                 .onChange(of: tab) { _, _ in model.railHidden = false }
         case .floatingRail:
             pages.overlay(alignment: .leading) { floatingRail.padding(.leading, 14) }

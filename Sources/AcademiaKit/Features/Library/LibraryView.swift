@@ -76,7 +76,8 @@ struct LibraryView: View {
                     let hide: Bool? = new.y < 60 ? false : (d > 6 ? true : (d < -6 ? false : nil))
                     if let hide, hide != chromeHidden {
                         lastToggle = .now
-                        withAnimation(.smooth(duration: 0.32)) { chromeHidden = hide; model.railHidden = hide }
+                        // بلا ‎withAnimation‎ عامّ (كان يحرّك كلّ ما يتعلّق بالحالة) — كلٌّ يحرّك إزاحته وحده
+                        chromeHidden = hide; model.railHidden = hide
                     }
                 }
             }
@@ -85,6 +86,7 @@ struct LibraryView: View {
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { mastH = $0 }
                     .offset(y: chromeHidden ? -(mastH + 80) : 0)
                     .opacity(chromeHidden ? 0 : 1)
+                    .animation(.smooth(duration: 0.3), value: chromeHidden)
             }
             // الشريط السفليّ (حسابي · المكتبة · …) يغيب ما دام قسمٌ مفتوحًا — فالمساهمات تأخذ الشاشة — ويعود بإغلاقه
             // التمرير لا يُخفي الشريط بل يصغّره (أيقوناتٌ بلا أسماء) — ويغيب ما دام قسمٌ مفتوحًا
