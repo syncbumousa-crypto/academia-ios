@@ -124,9 +124,12 @@ struct LibraryView: View {
     /// ضغطُ البحث يُخرج العلامة والاسم بحركةٍ فيتّسع الحقل كلَّه، والرجوع يعيدهما
     private func masthead(count: Int, store: CatalogStore) -> some View {
         VStack(spacing: 8) {
-            searchCapsule(count: count)
-                .padding(.horizontal, 14)
-                .choreo(.field, 0)
+            HStack(spacing: 10) {
+                searchCapsule(count: count)
+                NotificationsButton()      // جهة النهاية (يسارًا بالعربي)
+            }
+            .padding(.horizontal, 14)
+            .choreo(.field, 0)
             if !filter.isEmpty && filter.activeCount > 0 { activeFilters(store).choreo(.chips, 1) }
         }
         .padding(.top, Live.num("mast.top", 18))     // الكبسولة أنزل قليلًا عن حافّة الشاشة
@@ -719,5 +722,78 @@ struct ClearButton: View {
         .buttonStyle(.plain)
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.4)
+    }
+}
+
+
+// MARK: - الإشعارات
+
+/// زرٌّ دائريّ زجاجيّ بجوار كبسولة البحث، يسحب صفحة الإشعارات فوق الحاليّة
+struct NotificationsButton: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.space) private var space
+    @State private var open = false
+    var body: some View {
+        Button { open = true } label: {
+            Image(systemName: "bell").font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.ink)
+                .frame(width: 54, height: 54)
+                .modifier(FloatingGlassCircle())
+        }
+        .buttonStyle(.plain)
+        .pressable()
+        .accessibilityLabel(L("الإشعارات", "Notifications"))
+        .sheet(isPresented: $open) {
+            NotificationsPage()
+                .environment(\.usePostFont, true)
+                .presentationDetents([.large])
+                .presentationBackground { FilterSheetGround() }
+                .themed(space)
+        }
+    }
+}
+
+/// «طافٍ زجاجيّ» في دائرة — جلد الكبسولة نفسه
+struct FloatingGlassCircle: ViewModifier {
+    @Environment(\.theme) private var theme
+    func body(content: Content) -> some View {
+        content
+            .background {
+                ZStack {
+                    Circle().fill(.ultraThinMaterial)
+                    Circle().fill(theme.surface.opacity(Live.dbl("capsule.surface", theme.isDark ? 0.62 : 0.7)))
+                }
+            }
+            .overlay(Circle().strokeBorder(LinearGradient(colors: [.white.opacity(theme.isDark ? 0.16 : 0.6), .white.opacity(0.02)],
+                                                          startPoint: .top, endPoint: .bottom), lineWidth: 1))
+            .shadow(color: .black.opacity(theme.isDark ? 0.5 : 0.16), radius: 18, y: 8)
+    }
+}
+
+/// صفحة الإشعارات — لا تصل الإشعارات من الخادم بعد، فتعرض حالتها الفارغة
+struct NotificationsPage: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(L("الإشعارات", "Notifications")).font(.postText(size: 20, weight: .bold)).foregroundStyle(theme.ink)
+                Spacer()
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(theme.inkSoft)
+                        .frame(width: 32, height: 32).background(Circle().fill(theme.ink.opacity(0.08)))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L("إغلاق", "Close"))
+            }
+            .padding(.horizontal, 20).padding(.top, 20)
+            Spacer()
+            VStack(spacing: 10) {
+                Image(systemName: "bell.slash").font(.system(size: 34, weight: .light)).foregroundStyle(theme.inkSoft.opacity(0.7))
+                Text(L("لا إشعارات بعد", "No notifications yet")).font(.postText(size: 16, weight: .bold)).foregroundStyle(theme.ink)
+                Text(L("هنا ستصلك الردود والإعجابات بمساهماتك وجديد موادّك", "Replies, likes on your contributions and news from your courses will land here"))
+                    .font(.postText(size: 13)).foregroundStyle(theme.inkSoft).multilineTextAlignment(.center).padding(.horizontal, 40)
+            }
+            Spacer()
+        }
     }
 }

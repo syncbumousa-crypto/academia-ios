@@ -96,7 +96,10 @@ struct ExploreView: View {
             }
         }
         .overlay(alignment: .top) {
-            searchCapsule
+            HStack(spacing: 10) {
+                searchCapsule
+                NotificationsButton()
+            }
                 .padding(.horizontal, 14)
                 .padding(.top, Live.num("mast.top", 18))
                 .padding(.bottom, 8)
