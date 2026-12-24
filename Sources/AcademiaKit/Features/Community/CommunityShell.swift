@@ -118,6 +118,9 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
     @State private var hover: V?
     @State private var touch: CGPoint?
     @State private var stretch: CGFloat = 0
+    /// انسحاب الشريط: الصفحة تُرصّ مرّةً بعرضها الجديد، وإزاحتها تنساب من القديم إلى صفر
+    @State private var railCollapsed = false
+    @State private var pageShift: CGFloat = 0
     let community: Community
     let style: RailStyle
     @Binding var tab: V
@@ -148,8 +151,11 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
             let w: CGFloat = (sidebarOpen ? 230 : 70) + 12
             // خفّة: الصفحة لا يُعاد ترتيبها مع الانسحاب (كان الهامش المتحرّك يعيد رصّ الصفحة كلّها في كلّ إطار) —
             // هامشها ثابت، والشريط وحده يُزاح بإزاحةٍ رسوميّةٍ رخيصة
+            // الصفحة تتمدّد وتنساب إلى مكانها بلا ثقل: يُعاد رصّها مرّةً واحدةً فورًا (لا في كلّ إطار)، ثمّ تُزاح
+            // رسوميًّا من موضعها القديم إلى الجديد — فالحركة إزاحةٌ رخيصة، والمساحة تتّسع
             pages
-                .padding(.leading, w)
+                .padding(.leading, railCollapsed ? 0 : w)
+                .offset(x: pageShift)
                 .overlay(alignment: .leading) {
                     Group { if sidebarOpen { wideSidebar.transition(.opacity) } else { siteRail.transition(.opacity) } }
                         .background(alignment: .topLeading) { lens }
@@ -162,6 +168,11 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
                 }
                 .animation(.spring(response: 0.4, dampingFraction: 0.86), value: sidebarOpen)
                 .onChange(of: tab) { _, _ in model.railHidden = false }
+                .onChange(of: model.railHidden) { _, h in
+                    var t = Transaction(); t.disablesAnimations = true
+                    withTransaction(t) { railCollapsed = h; pageShift = h ? w : -w }
+                    DispatchQueue.main.async { withAnimation(.smooth(duration: 0.3)) { pageShift = 0 } }
+                }
                 .onChange(of: sidebarOpen) { _, _ in model.railHidden = false }
         case .floatingRail:
             pages.overlay(alignment: .leading) { floatingRail.padding(.leading, 14) }
