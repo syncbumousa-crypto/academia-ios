@@ -215,9 +215,12 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
             shape.fill(theme.ink.opacity(hover != nil ? 0.16 : 0.11))
                 .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(theme.isDark ? 0.22 : 0.7), .white.opacity(0.03)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
                 .shadow(color: .black.opacity(hover != nil ? 0.2 : 0.06), radius: hover != nil ? 8 : 3, y: 2)
-                .frame(width: r.width, height: r.height)
+                // العرض والموضع الأفقيّ من الحالة نفسها لا من القياس (القياس يقفز إلى المقاس النهائيّ فورًا):
+                // فالعدسة تتمدّد مع الشريط في نفس الحركة — البنود كلّها على بُعد ٨ من حافّتيه
+                .frame(width: style == .wideSidebar ? (sidebarOpen ? 214 : 54) : r.width, height: r.height)
                 .scaleEffect(x: k, y: hover != nil ? 1.06 : 1, anchor: .center)
-                .offset(x: r.minX + stretch * 0.08, y: r.minY)
+                .offset(x: (style == .wideSidebar ? 8 : r.minX) + stretch * 0.08, y: r.minY)
+                .animation(.spring(response: 0.4, dampingFraction: 0.86), value: sidebarOpen)
                 .animation(.spring(response: 0.32, dampingFraction: 0.66), value: hover)
                 .animation(.spring(response: 0.38, dampingFraction: 0.72), value: tab)
                 .animation(.interactiveSpring(response: 0.25, dampingFraction: 0.7), value: stretch)
