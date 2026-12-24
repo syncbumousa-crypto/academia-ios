@@ -94,9 +94,11 @@ struct ContentTint: ViewModifier {
 
 /// الشريط السفليّ يصغر بالنزول (أيقوناتٌ بلا أسماء، ينخفض) ويكبر بالصعود — iOS 26
 struct MinimizingTabBar: ViewModifier {
+    @Environment(\.horizontalSizeClass) private var hSize
     func body(content: Content) -> some View {
         #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
+        // على الآيفون وحده: على الآيباد يقع الشريط أعلى الشاشة، وتصغيرُه بالنزول يُغيّبه كلّه
+        if #available(iOS 26.0, *), hSize == .compact {
             content.tabBarMinimizeBehavior(.onScrollDown)
         } else {
             content
