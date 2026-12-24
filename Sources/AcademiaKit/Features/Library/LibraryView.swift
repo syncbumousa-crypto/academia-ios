@@ -71,6 +71,8 @@ struct LibraryView: View {
                     guard new.room > 160 else { if chromeHidden { withAnimation(.smooth(duration: 0.3)) { chromeHidden = false; model.railHidden = false } }; return }
                     // وبعد كلّ تبدّلٍ مهلةٌ قصيرة: تغيّرُ المساحة نفسُه يحرّك الموضع، فلا يُحسب حركةً من المستخدم
                     guard !searching else { return }   // والكاتب في البحث لا تهرب منه كبسولته
+                    // تغيّرُ طول المحتوى (توسيع الشريط الجانبي يعيد رصّ الصفحة) ليس تمريرًا من المستخدم — فلا يُخفي شيئًا
+                    guard abs(new.room - old.room) < 1 else { lastToggle = .now; return }
                     guard Date.now.timeIntervalSince(lastToggle) > 0.45 else { return }
                     let d = new.y - old.y
                     let hide: Bool? = new.y < 60 ? false : (d > 6 ? true : (d < -6 ? false : nil))

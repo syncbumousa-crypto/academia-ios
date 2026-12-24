@@ -162,6 +162,7 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
                 }
                 .animation(.spring(response: 0.4, dampingFraction: 0.86), value: sidebarOpen)
                 .onChange(of: tab) { _, _ in model.railHidden = false }
+                .onChange(of: sidebarOpen) { _, _ in model.railHidden = false }
         case .floatingRail:
             pages.overlay(alignment: .leading) { floatingRail.padding(.leading, 14) }
         case .bottomDock, .apple:
@@ -374,9 +375,13 @@ struct RailStylePicker: View {
 /// زرّ فتح القائمة الجانبيّة وطيّها (الآيباد): دائرةٌ زجاجيّة يمين كبسولة البحث
 struct SidebarToggle: View {
     @Environment(\.theme) private var theme
+    @Environment(AppModel.self) private var model
     @AppStorage("sidebarOpen") private var open = true
     var body: some View {
-        Button { open.toggle() } label: {
+        Button {
+            model.railHidden = false
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) { open.toggle() }
+        } label: {
             Image(systemName: "sidebar.right").font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.ink)
                 .frame(width: 54, height: 54)
                 .modifier(FloatingGlassCircle())
