@@ -3,6 +3,7 @@ import SwiftUI
 /// «المكتبة»: البحث بعدّاده، والتصنيفات، وبكرة الكتب، وتحتها مباشرةً نافذة المادة المتمركزة —
 /// تمركُز كتابٍ يحمّل مساهماته، ولا قسم مختار حتى يختاره المستخدم («اختر قسمًا من فوق…»).
 struct LibraryView: View {
+    @AppStorage("sidebarOpen") private var sidebarOpen = true
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var hSize
     @Environment(\.theme) private var theme
@@ -131,6 +132,9 @@ struct LibraryView: View {
                 NotificationsButton()      // جهة النهاية (يسارًا بالعربي)
             }
             .padding(.horizontal, 14)
+            // القائمة العريضة تطفو فوق الصفحة: فالزرّ والكبسولة يتنحّيان عنها إلى اليسار، والكبسولة تضيق
+            .padding(.leading, hSize == .regular && sidebarOpen && !model.railHidden ? 230 - 70 : 0)
+            .animation(.spring(response: 0.4, dampingFraction: 0.86), value: sidebarOpen)
             .choreo(.field, 0)
             if !filter.isEmpty && filter.activeCount > 0 { activeFilters(store).choreo(.chips, 1) }
         }
