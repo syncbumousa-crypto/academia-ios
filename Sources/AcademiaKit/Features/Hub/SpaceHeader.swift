@@ -51,14 +51,15 @@ struct SpaceSwitcher: View {
         } label: {
             if compact {
                 // السهم على يمين العلامة (جهة البداية بالعربي) — لا تحتها
-                HStack(spacing: 3) {
-                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(theme.inkSoft)
-                    AcademiaMark(size: markSize).foregroundStyle(theme.mark)
-                }
+                AcademiaMark(size: markSize).foregroundStyle(theme.mark)
                 .contentShape(Rectangle())
             } else {
-                HStack(spacing: 7) {
+                HStack(spacing: titleShown ? 7 : 0) {
+                    // الشريط الضيّق: العلامة وحدها — السهم يذوب مع الاسم
                     Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).foregroundStyle(theme.inkSoft)
+                        .opacity(titleShown ? 1 : 0)
+                        .frame(width: titleShown ? nil : 0)
+                        .clipped()
                     AcademiaMark(size: markSize).foregroundStyle(theme.mark)
                     Text(title).font(.display(size: titleSize, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1).fixedSize()
                         .choreo(.name)
