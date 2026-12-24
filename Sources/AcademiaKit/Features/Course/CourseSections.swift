@@ -14,7 +14,8 @@ struct CourseSections: View {
     /// النشاط المختار من الخارج (حزمة الكتابين في البكرة) — حينها لا شريطَ اختيار هنا
     var labChoice: Binding<Bool>? = nil
 
-    @State private var selected: CourseTab? = nil
+    /// لا حالةَ فارغة: كلّ مادّةٍ تُفتح على «المادة»، وضغطُ القسم المختار لا يغلقه
+    @State private var selected: CourseTab? = .info
     @AppStorage("hintSkin") private var hintSkinRaw = HintSkin.box.rawValue
     @State private var docQuery = ""
     @State private var docTerm: String? = nil
@@ -117,7 +118,7 @@ struct CourseSections: View {
 
     // MARK: أشكالٌ أخرى للدخول إلى الأقسام (للتجربة)
 
-    private func pick(_ t: CourseTab) { withAnimation(Motion.morph) { selected = selected == t ? nil : t } }
+    private func pick(_ t: CourseTab) { withAnimation(Motion.morph) { selected = t } }
     private func icon(_ t: CourseTab, on: Bool, size: CGFloat) -> some View {
         Group {
             if t == .maydan { Image(systemName: on ? "square.grid.2x2.fill" : "square.grid.2x2").font(.system(size: size * 0.85, weight: .semibold)) }
@@ -300,7 +301,7 @@ struct CourseSections: View {
         let faces = store.faces(t, me: me)
         let field = t == .maydan
         return Button {
-            withAnimation(Motion.morph) { selected = on ? nil : t }
+            withAnimation(Motion.morph) { selected = t }
         } label: {
             // الأيقونة فوق الاسم والوجوه تحتهما (كأقسام الموقع)؛ و«الميدان» إطارُ ساحاته واسمه محفورٌ في حافّته
             VStack(spacing: 3) {
@@ -394,7 +395,7 @@ struct CourseSections: View {
     // MARK: ما يظهر قبل اختيار قسم — مفاهيم تُجرَّب من تحت الكتب
 
     @ViewBuilder private var idleState: some View {
-        switch HintSkin(rawValue: hintSkinRaw) ?? .box {
+        switch HintSkin.autoOpen {
         case .box:
             PickHint(text: L("اختر قسمًا من فوق لتظهر مساهماته", "Pick a section above to see its contributions"))
                 .padding(.top, 8)
