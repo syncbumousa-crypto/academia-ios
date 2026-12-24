@@ -68,7 +68,7 @@ struct LibraryView: View {
                                 room: g.contentSize.height - g.containerSize.height)
                 } action: { old, new in
                     // الصفحة القصيرة (لا قسمَ مفتوح) لا تُخفي شيئًا: كان الإخفاء يغيّر مساحتها فيردّها فيُظهر — فتتلقلق
-                    guard new.room > 160 else { if chromeHidden { withAnimation(.smooth(duration: 0.3)) { chromeHidden = false } }; return }
+                    guard new.room > 160 else { if chromeHidden { withAnimation(.smooth(duration: 0.3)) { chromeHidden = false; model.railHidden = false } }; return }
                     // وبعد كلّ تبدّلٍ مهلةٌ قصيرة: تغيّرُ المساحة نفسُه يحرّك الموضع، فلا يُحسب حركةً من المستخدم
                     guard !searching else { return }   // والكاتب في البحث لا تهرب منه كبسولته
                     guard Date.now.timeIntervalSince(lastToggle) > 0.45 else { return }
@@ -76,7 +76,7 @@ struct LibraryView: View {
                     let hide: Bool? = new.y < 60 ? false : (d > 6 ? true : (d < -6 ? false : nil))
                     if let hide, hide != chromeHidden {
                         lastToggle = .now
-                        withAnimation(.smooth(duration: 0.32)) { chromeHidden = hide }
+                        withAnimation(.smooth(duration: 0.32)) { chromeHidden = hide; model.railHidden = hide }
                     }
                 }
             }

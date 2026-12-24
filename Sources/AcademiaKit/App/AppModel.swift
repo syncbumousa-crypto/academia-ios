@@ -38,6 +38,8 @@ final class AppModel {
     private(set) var choreo: ChoreoPhase = .idle
     private(set) var choreoTarget: Community?
     private(set) var layer: Double = 0
+    /// التمرير للأسفل في المكتبة يُخفي الشريط الجانبيّ للآيباد مع الكبسولة
+    var railHidden = false
 
     let session = SessionStore()
     let icons = AppIconManager()
