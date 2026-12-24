@@ -86,3 +86,46 @@ struct ScreenBackground: View {
             .ignoresSafeArea()
     }
 }
+
+
+// MARK: - زجاج أبل السائل (iOS 26) — وبديلٌ مقلَّد لما قبله
+
+extension View {
+    /// يلبس الشكل زجاج أبل السائل الحقيقيّ (‎glassEffect‎: يكسر ما خلفه كعدسة ويلمع ويتفاعل باللمس) على iOS 26،
+    /// وإلا فالبديل المرسوم
+    @ViewBuilder
+    func liquidGlass<S: Shape, F: View>(_ shape: S, interactive: Bool = true, tint: Color? = nil,
+                                         @ViewBuilder fallback: (Self) -> F) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            let g: Glass = {
+                var x = Glass.regular
+                if let tint { x = x.tint(tint) }
+                return interactive ? x.interactive() : x
+            }()
+            self.glassEffect(g, in: shape)
+        } else {
+            fallback(self)
+        }
+        #else
+        fallback(self)
+        #endif
+    }
+}
+
+/// حاويةٌ تجمع الزجاج المتجاور فيمتزج وينساب بعضه في بعض (iOS 26)
+struct LiquidGlassGroup<C: View>: View {
+    var spacing: CGFloat = 16
+    @ViewBuilder var content: C
+    var body: some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: spacing) { content }
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
+    }
+}

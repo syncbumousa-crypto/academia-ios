@@ -144,10 +144,12 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
             // مفتوحةً: قائمةٌ عريضة · مطويّةً: عمودٌ ضيّقٌ كالموقع — يبدّلها زرٌّ يمين كبسولة البحث
             // لوحٌ مفصولٌ مدوَّر الزوايا بهامشٍ عن الحوافّ (كالموقع)، لا عمودٌ يأخذ الشاشة من أعلاها لأسفلها
             HStack(spacing: 0) {
-                Group { if sidebarOpen { wideSidebar.transition(.opacity) } else { siteRail.transition(.opacity) } }
-                    .background(alignment: .topLeading) { lens }
-                    .coordinateSpace(name: "rail")
-                    .background { glassPanel }
+                LiquidGlassGroup(spacing: 10) {
+                    Group { if sidebarOpen { wideSidebar.transition(.opacity) } else { siteRail.transition(.opacity) } }
+                        .background(alignment: .topLeading) { lens }
+                        .coordinateSpace(name: "rail")
+                        .liquidGlass(RoundedRectangle(cornerRadius: 26, style: .continuous)) { $0.background { glassPanel } }
+                }
                     .simultaneousGesture(liquidDrag)
                     .padding(.leading, 12).padding(.vertical, 12)
                 pages
@@ -187,12 +189,14 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
     @ViewBuilder private var lens: some View {
         if let r = frames[hover ?? tab] {
             let k = 1 + min(abs(stretch) / 260, 0.12)
-            RoundedRectangle(cornerRadius: sidebarOpen ? 13 : 15, style: .continuous)
-                .fill(theme.ink.opacity(hover != nil ? 0.16 : 0.11))
-                .overlay(RoundedRectangle(cornerRadius: sidebarOpen ? 13 : 15, style: .continuous)
-                    .strokeBorder(LinearGradient(colors: [.white.opacity(theme.isDark ? 0.28 : 0.8), .white.opacity(0.04)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
-                .shadow(color: .black.opacity(hover != nil ? 0.22 : 0.1), radius: hover != nil ? 10 : 4, y: 3)
+            let shape = RoundedRectangle(cornerRadius: sidebarOpen ? 13 : 15, style: .continuous)
+            Color.clear
                 .frame(width: r.width, height: r.height)
+                .liquidGlass(shape, tint: theme.ink.opacity(0.08)) { v in
+                    v.background(shape.fill(theme.ink.opacity(hover != nil ? 0.16 : 0.11)))
+                        .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(theme.isDark ? 0.28 : 0.8), .white.opacity(0.04)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
+                        .shadow(color: .black.opacity(hover != nil ? 0.22 : 0.1), radius: hover != nil ? 10 : 4, y: 3)
+                }
                 .scaleEffect(x: k, y: hover != nil ? 1.06 : 1, anchor: .center)
                 .offset(x: r.minX + stretch * 0.08, y: r.minY)
                 .animation(.spring(response: 0.32, dampingFraction: 0.66), value: hover)

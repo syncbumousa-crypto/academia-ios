@@ -615,8 +615,16 @@ struct ScrollProbe: Equatable {
 struct FloatingGlassCapsule: ViewModifier {
     @Environment(\.theme) private var theme
     func body(content: Content) -> some View {
+        content.liquidGlass(Capsule()) { $0.modifier(DrawnGlassCapsule()) }
+    }
+}
+
+/// البديل المرسوم لما قبل iOS 26
+struct DrawnGlassCapsule: ViewModifier {
+    @Environment(\.theme) private var theme
+    func body(content: Content) -> some View {
         let shape = Capsule()
-        content
+        return content
             .background {
                 ZStack {
                     shape.fill(.ultraThinMaterial)
@@ -755,6 +763,12 @@ struct NotificationsButton: View {
 
 /// «طافٍ زجاجيّ» في دائرة — جلد الكبسولة نفسه
 struct FloatingGlassCircle: ViewModifier {
+    func body(content: Content) -> some View {
+        content.liquidGlass(Circle()) { $0.modifier(DrawnGlassCircle()) }
+    }
+}
+
+struct DrawnGlassCircle: ViewModifier {
     @Environment(\.theme) private var theme
     func body(content: Content) -> some View {
         content
