@@ -145,15 +145,21 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
             // لوحٌ مفصولٌ مدوَّر الزوايا بهامشٍ عن الحوافّ (كالموقع)، لا عمودٌ يأخذ الشاشة من أعلاها لأسفلها
             HStack(spacing: 0) {
                 // (لا حاويةَ دمج: كانت تمزج العدسة بزجاج اللوح فيسيل منها ضوءٌ غريبٌ إلى أسفل)
-                Group { if sidebarOpen { wideSidebar.transition(.opacity) } else { siteRail.transition(.opacity) } }
-                    .background(alignment: .topLeading) { lens }
-                    .coordinateSpace(name: "rail")
-                    .liquidGlass(RoundedRectangle(cornerRadius: 26, style: .continuous), interactive: false) { $0.background { glassPanel } }
-                    .simultaneousGesture(liquidDrag)
-                    .padding(.leading, 12).padding(.vertical, 12)
+                // النزول في المكتبة يُزيح الشريط إلى خارج الشاشة من جهة البداية (يمينًا بالعربي)، والصعود يعيده
+                if !model.railHidden {
+                    Group { if sidebarOpen { wideSidebar.transition(.opacity) } else { siteRail.transition(.opacity) } }
+                        .background(alignment: .topLeading) { lens }
+                        .coordinateSpace(name: "rail")
+                        .liquidGlass(RoundedRectangle(cornerRadius: 26, style: .continuous), interactive: false) { $0.background { glassPanel } }
+                        .simultaneousGesture(liquidDrag)
+                        .padding(.leading, 12).padding(.vertical, 12)
+                        .transition(.move(edge: .leading).combined(with: .opacity))
+                }
                 pages
             }
             .animation(.spring(response: 0.4, dampingFraction: 0.86), value: sidebarOpen)
+            .animation(.smooth(duration: 0.32), value: model.railHidden)
+            .onChange(of: tab) { _, _ in model.railHidden = false }
         case .floatingRail:
             pages.overlay(alignment: .leading) { floatingRail.padding(.leading, 14) }
         case .bottomDock, .apple:
