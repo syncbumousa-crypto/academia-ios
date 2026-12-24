@@ -180,6 +180,7 @@ struct LibraryView: View {
                 .fieldAlignment()
                 .frame(maxWidth: .infinity)
                 .accessibilityLabel(L("ابحث عن مادة", "Search courses"))
+                .zIndex(0)
             if searching || settled {
                 Text(countText)
                     .font(.plex(.caption, weight: .bold)).monospacedDigit().foregroundStyle(theme.inkSoft)
@@ -197,8 +198,11 @@ struct LibraryView: View {
                                 .frame(width: 16, height: 16).background(Circle().fill(theme.pill))
                         }
                     }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                // فوق الحقل في اللمس: حقل النصّ (مقلوب الاتّجاه لمحاذاته) قد يمتدّ لمسُه فوق الزرّ على عرض الآيباد
+                .zIndex(2)
                 .transition(.scale.combined(with: .opacity))
                 .accessibilityLabel(L("الفلاتر", "Filters"))
             }
