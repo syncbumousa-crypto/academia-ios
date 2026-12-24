@@ -33,6 +33,9 @@ struct CourseSections: View {
     @State private var hover: CourseTab?
     @State private var stretch: CGFloat = 0
     @State private var tabFrames: [CourseTab: CGRect] = [:]
+    /// اقتراحات «السائل» تُجرَّب من الشريط فوق الأقسام
+    @AppStorage("liquidTabs") private var liquidRaw = LiquidTabs.glass.rawValue
+    private var liquid: LiquidTabs { LiquidTabs(rawValue: liquidRaw) ?? .glass }
 
     private var isLab: Bool { labChoice?.wrappedValue ?? lab }
     private var store: CourseStore { CourseStoreCache.shared.store(community, course.key(lab: isLab)) }
@@ -49,6 +52,7 @@ struct CourseSections: View {
                 .pickerStyle(.segmented)
                 .frame(width: 200)
             }
+            LiquidTabsPicker(raw: $liquidRaw)
             // الشريط والخطّ تحته قطعةٌ واحدة: «الميدان» يقف على الخطّ متّصلًا به
             Group {
                 switch tabsStyle {
@@ -158,7 +162,33 @@ struct CourseSections: View {
     }
 
     /// العدسة الزجاجيّة: صبغةٌ بحافّةٍ مضيئة من أعلاها وظلٍّ خفيف — تتمطّط مع الانتقال وتنتفخ تحت الإصبع
-    private func lens(_ t: CourseTab) -> some View {
+    @ViewBuilder private func lens(_ t: CourseTab) -> some View {
+        let sx = 1 + stretch * 0.22, sy = (1 - stretch * 0.12) * (hover != nil ? 1.08 : 1)
+        switch liquid {
+        case .glass:
+            // زجاج أبل الحقيقيّ (iOS 26): العدسة نفسها زجاجٌ يكسر ما خلفه
+            Capsule().fill(Color.clear)
+                .liquidGlass(Capsule(), interactive: false, tint: tabColor(t).opacity(0.3)) { $0.background(Capsule().fill(.ultraThinMaterial)).background(Capsule().fill(tabColor(t).opacity(0.22))) }
+                .overlay(Capsule().strokeBorder(.white.opacity(theme.isDark ? 0.18 : 0.5), lineWidth: 0.8))
+                .scaleEffect(x: sx, y: sy)
+        case .shine:
+            Capsule().fill(tabColor(t).opacity(0.2))
+                .overlay(LiquidRim(shape: Capsule(), dark: theme.isDark, strong: true))
+                .overlay(alignment: .top) { Specular().frame(height: 9).padding(.horizontal, 10).padding(.top, 2) }
+                .shadow(color: .black.opacity(0.14), radius: 5, y: 2)
+                .scaleEffect(x: sx, y: sy)
+        case .magnify:
+            Capsule().fill(.ultraThinMaterial)
+                .overlay(Capsule().fill(tabColor(t).opacity(0.16)))
+                .overlay(LiquidRim(shape: Capsule(), dark: theme.isDark, strong: false))
+                .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
+                .scaleEffect(x: sx * 1.06, y: sy * 1.12)
+        case .drops, .classic:
+            classicLens(t)
+        }
+    }
+
+    private func classicLens(_ t: CourseTab) -> some View {
         Capsule()
             .fill(tabColor(t).opacity(hover != nil ? 0.3 : 0.22))
             .overlay(Capsule().strokeBorder(LinearGradient(colors: [.white.opacity(theme.isDark ? 0.28 : 0.75), .white.opacity(0.04)],
@@ -218,13 +248,23 @@ struct CourseSections: View {
                     Button { pick(t) } label: {
                         HStack(spacing: 5) {
                             icon(t, on: on, size: 18)
-                                .scaleEffect(hover == t ? 1.18 : 1)
+                                .scaleEffect(hover == t ? 1.18 : (liquid == .magnify && on ? 1.22 : 1))
                                 .animation(.spring(response: 0.3, dampingFraction: 0.55), value: hover == t)
                             if on { Text(t.title(community).now).font(.plex(.caption, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1).fixedSize()
                                 .transition(.opacity.combined(with: .scale(scale: 0.8))) }
                         }
                         .padding(.horizontal, on ? 12 : 9).frame(height: 38)
                         .frame(maxWidth: on ? nil : .infinity)
+                        .background {
+                            // قطرات: كلّ قسمٍ قطرةٌ زجاجيّة، والمختار تنتفخ قطرته
+                            if liquid == .drops {
+                                Capsule().fill(Color.clear)
+                                    .liquidGlass(Capsule(), interactive: false, tint: lit ? tabColor(t).opacity(0.32) : nil) { $0.background(Capsule().fill(.ultraThinMaterial)) }
+                                    .overlay(LiquidRim(shape: Capsule(), dark: theme.isDark, strong: lit))
+                                    .padding(2)
+                                    .scaleEffect(lit ? 1 + stretch * 0.15 : 0.92)
+                            }
+                        }
                         .background {
                             if lit { lens(t).matchedGeometryEffect(id: "gb", in: ns) }
                         }
@@ -387,10 +427,7 @@ struct CourseSections: View {
             .background(trackTab(t, "tongues"))
             .background {
                 // كلّ قسمٍ لسانٌ مدوَّر الأعلى نازلٌ إلى الخطّ، و«الميدان» أبرزُها لونًا
-                UnevenRoundedRectangle(cornerRadii: .init(topLeading: 16, bottomLeading: 0, bottomTrailing: 0, topTrailing: 16),
-                                       style: .continuous)
-                    .fill(lit ? tabColor(t).opacity(theme.isDark ? (hover == t ? 0.24 : 0.18) : (hover == t ? 0.21 : 0.16))
-                             : (field ? tabColor(t).opacity(theme.isDark ? 0.12 : 0.13) : theme.ink.opacity(0.05)))
+                tongue(t, lit: lit, field: field)
                     .overlay(alignment: .bottom) {
                         // الخطّ المضيء ينزلق سائلًا: يتمطّط لحظة انطلاقه ويرتدّ في مكانه
                         if lit { Capsule().fill(tabColor(t)).frame(height: 3).padding(.horizontal, 12)
@@ -410,6 +447,45 @@ struct CourseSections: View {
         }
         .accessibilityLabel(t.title(community).now)
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    /// اللسان بحسب اقتراح «السائل»
+    @ViewBuilder private func tongue(_ t: CourseTab, lit: Bool, field: Bool) -> some View {
+        let shape = UnevenRoundedRectangle(cornerRadii: .init(topLeading: 16, bottomLeading: 0, bottomTrailing: 0, topTrailing: 16), style: .continuous)
+        let fill: Color = lit ? tabColor(t).opacity(theme.isDark ? (hover == t ? 0.24 : 0.18) : (hover == t ? 0.21 : 0.16))
+                              : (field ? tabColor(t).opacity(theme.isDark ? 0.12 : 0.13) : theme.ink.opacity(0.05))
+        switch liquid {
+        case .classic:
+            shape.fill(fill)
+        case .glass:
+            // كلّ لسانٍ زجاجٌ حقيقيّ، والمضيء مصبوغٌ بلونه
+            shape.fill(Color.clear)
+                .liquidGlass(shape, interactive: false, tint: lit ? tabColor(t).opacity(0.28) : (field ? tabColor(t).opacity(0.14) : nil)) {
+                    $0.background(shape.fill(.ultraThinMaterial)).background(shape.fill(fill))
+                }
+                .overlay(LiquidRim(shape: shape, dark: theme.isDark, strong: lit))
+        case .shine:
+            // حوافّ لامعة: حافّةٌ مضيئة تنحدر من الزوايا العليا، ولمعةٌ على قمّة المضيء
+            shape.fill(fill)
+                .overlay(LiquidRim(shape: shape, dark: theme.isDark, strong: lit))
+                .overlay(alignment: .top) { if lit { Specular().frame(height: 12).padding(.horizontal, 14).padding(.top, 3) } }
+        case .magnify:
+            // عدسة مكبّرة: المضيء يرتفع ضبابًا زجاجيًّا بظلّ، وأيقونته تكبر
+            shape.fill(lit ? AnyShapeStyle(.ultraThinMaterial) : AnyShapeStyle(fill))
+                .overlay(shape.fill(lit ? tabColor(t).opacity(0.12) : .clear))
+                .overlay(LiquidRim(shape: shape, dark: theme.isDark, strong: lit))
+                .shadow(color: .black.opacity(lit ? 0.22 : 0), radius: 10, y: -2)
+                .scaleEffect(lit ? 1.04 : 1, anchor: .bottom)
+        case .drops:
+            // قطرات: لسانٌ مدوّرٌ كلّه يطفو فوق الخطّ قليلًا
+            RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.clear)
+                .liquidGlass(RoundedRectangle(cornerRadius: 18, style: .continuous), interactive: false, tint: lit ? tabColor(t).opacity(0.3) : nil) {
+                    $0.background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.ultraThinMaterial))
+                }
+                .overlay(LiquidRim(shape: RoundedRectangle(cornerRadius: 18, style: .continuous), dark: theme.isDark, strong: lit))
+                .padding(.bottom, 6)
+                .scaleEffect(lit ? 1 + stretch * 0.06 : 0.96)
+        }
     }
 
     static func symbol(_ t: CourseTab, filled: Bool) -> String {
@@ -951,5 +1027,76 @@ struct BouncingArrow: View {
             .offset(y: up ? -8 : 0)
             .onAppear { withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) { up = true } }
             .accessibilityLabel(L("اختر قسمًا من فوق", "Pick a section above"))
+    }
+}
+
+
+// MARK: اقتراحات «السائل» للأقسام
+
+enum LiquidTabs: String, CaseIterable, Identifiable {
+    case classic, glass, shine, magnify, drops
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .classic: L("الحالي", "Current")
+        case .glass: L("زجاج أبل", "Apple glass")
+        case .shine: L("حوافّ لامعة", "Shiny rims")
+        case .magnify: L("عدسة مكبّرة", "Magnifier")
+        case .drops: L("قطرات", "Drops")
+        }
+    }
+}
+
+/// شريطٌ فوق الأقسام لتجربة الاقتراحات
+struct LiquidTabsPicker: View {
+    @Environment(\.theme) private var theme
+    @Binding var raw: String
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                Text(L("السائل:", "Liquid:")).font(.plex(.caption, weight: .bold)).foregroundStyle(theme.inkSoft)
+                ForEach(LiquidTabs.allCases) { o in
+                    let on = raw == o.rawValue
+                    Button { withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) { raw = o.rawValue } } label: {
+                        Text(o.label).font(.plex(.caption, weight: on ? .bold : .medium))
+                            .foregroundStyle(on ? theme.ink : theme.inkSoft)
+                            .padding(.horizontal, 11).frame(height: 28)
+                            .background(Capsule().fill(theme.ink.opacity(on ? 0.14 : 0.05)))
+                            .overlay(Capsule().strokeBorder(theme.ink.opacity(on ? 0.3 : 0.08), lineWidth: 0.8))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+    }
+}
+
+/// حافّةٌ زجاجيّة مضيئة: بيضاء من أعلى تذوب نحو الأسفل، وومضةٌ على الزوايا العليا
+struct LiquidRim<S: InsettableShape>: View {
+    let shape: S
+    let dark: Bool
+    var strong: Bool
+    var body: some View {
+        shape.strokeBorder(
+            LinearGradient(stops: [
+                .init(color: .white.opacity(strong ? (dark ? 0.5 : 0.95) : (dark ? 0.22 : 0.6)), location: 0),
+                .init(color: .white.opacity(dark ? 0.06 : 0.15), location: 0.45),
+                .init(color: .white.opacity(0.02), location: 0.75),
+                .init(color: .white.opacity(strong ? (dark ? 0.16 : 0.35) : 0.06), location: 1)
+            ], startPoint: .top, endPoint: .bottom),
+            lineWidth: strong ? 1.2 : 0.8)
+        .allowsHitTesting(false)
+    }
+}
+
+/// لمعةٌ منحنية على قمّة الزجاج (انعكاس الضوء)
+struct Specular: View {
+    var body: some View {
+        Capsule()
+            .fill(LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0)], startPoint: .top, endPoint: .bottom))
+            .blur(radius: 1.5)
+            .blendMode(.plusLighter)
+            .allowsHitTesting(false)
     }
 }
