@@ -176,19 +176,16 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
             Spacer()
             ForEach(items.filter(\.isAccount)) { it in railButton(it) }.padding(.bottom, 12)
         }
-        .frame(width: 78)
+        .frame(width: 70)
     }
 
     private func railButton(_ it: RailItem<V>) -> some View {
         let on = tab == it.value
         return Button { pick(it.value) } label: {
-            VStack(spacing: 4) {
-                glyph(it, size: 20, on: on).frame(height: 28)
-                Text(it.title).font(.plex(size: 10.5, weight: on ? .bold : .semibold)).lineLimit(1).minimumScaleFactor(0.8)
-            }
+            // مطويًّا: الأيقونة وحدها بلا اسم
+            glyph(it, size: 20, on: on)
             .foregroundStyle(on ? theme.ink : theme.inkSoft)
-            // التظليل يشمل الأيقونة واسمها معًا
-            .frame(width: 64).padding(.vertical, 8)
+            .frame(width: 54, height: 48)
             .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(on ? theme.ink.opacity(0.12) : .clear))
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .hoverEffect(.highlight)
