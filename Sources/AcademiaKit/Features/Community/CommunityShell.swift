@@ -149,12 +149,14 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
             // الشريط لوحٌ فوق الصفحة، والصفحة تفسح له بهامشٍ من جهة البداية — فالنزول يُزيحه إلى خارج الشاشة
             // انزلاقًا (كالكبسولة إلى أعلى)، والهامش يذوب معه، فلا تغطّيه الصفحة
             let w: CGFloat = (sidebarOpen ? 230 : 70) + 12
+            // الصفحة تفسح للعمود الضيّق وحده دائمًا — والقائمة العريضة تطفو فوق العناصر، لا تقتطع من مقاس الصفحة
+            let pad: CGFloat = 70 + 12
             // خفّة: الصفحة لا يُعاد ترتيبها مع الانسحاب (كان الهامش المتحرّك يعيد رصّ الصفحة كلّها في كلّ إطار) —
             // هامشها ثابت، والشريط وحده يُزاح بإزاحةٍ رسوميّةٍ رخيصة
             // الصفحة تتمدّد وتنساب إلى مكانها بلا ثقل: يُعاد رصّها مرّةً واحدةً فورًا (لا في كلّ إطار)، ثمّ تُزاح
             // رسوميًّا من موضعها القديم إلى الجديد — فالحركة إزاحةٌ رخيصة، والمساحة تتّسع
             pages
-                .padding(.leading, railCollapsed ? 0 : w)
+                .padding(.leading, railCollapsed ? 0 : pad)
                 .offset(x: pageShift)
                 .overlay(alignment: .leading) {
                     Group { if sidebarOpen { wideSidebar.transition(.opacity) } else { siteRail.transition(.opacity) } }
@@ -170,7 +172,7 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
                 .onChange(of: tab) { _, _ in model.railHidden = false }
                 .onChange(of: model.railHidden) { _, h in
                     var t = Transaction(); t.disablesAnimations = true
-                    withTransaction(t) { railCollapsed = h; pageShift = h ? w : -w }
+                    withTransaction(t) { railCollapsed = h; pageShift = h ? pad : -pad }
                     DispatchQueue.main.async { withAnimation(.smooth(duration: 0.3)) { pageShift = 0 } }
                 }
                 .onChange(of: sidebarOpen) { _, _ in model.railHidden = false }
