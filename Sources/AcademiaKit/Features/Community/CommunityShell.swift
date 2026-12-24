@@ -113,6 +113,11 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
     @Environment(AppModel.self) private var model
     @AppStorage("sidebarOpen") private var sidebarOpen = true
     @Environment(\.theme) private var theme
+    /// العدسة السائلة: مواضع البنود، والبند تحت الإصبع، وموضع الإصبع (للمعة) وإزاحته (لتمدّد العدسة)
+    @State private var frames: [V: CGRect] = [:]
+    @State private var hover: V?
+    @State private var touch: CGPoint?
+    @State private var stretch: CGFloat = 0
     let community: Community
     let style: RailStyle
     @Binding var tab: V
@@ -140,11 +145,10 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
             // لوحٌ مفصولٌ مدوَّر الزوايا بهامشٍ عن الحوافّ (كالموقع)، لا عمودٌ يأخذ الشاشة من أعلاها لأسفلها
             HStack(spacing: 0) {
                 Group { if sidebarOpen { wideSidebar.transition(.opacity) } else { siteRail.transition(.opacity) } }
-                    .background {
-                        RoundedRectangle(cornerRadius: 24, style: .continuous).fill(theme.surface.opacity(theme.isDark ? 0.75 : 0.9))
-                            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(theme.border, lineWidth: 1))
-                            .shadow(color: .black.opacity(theme.isDark ? 0.3 : 0.08), radius: 12, y: 4)
-                    }
+                    .background(alignment: .topLeading) { lens }
+                    .coordinateSpace(name: "rail")
+                    .background { glassPanel }
+                    .simultaneousGesture(liquidDrag)
                     .padding(.leading, 12).padding(.vertical, 12)
                 pages
             }
@@ -156,7 +160,67 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
         }
     }
 
-    private func pick(_ v: V) { withAnimation(.smooth(duration: 0.25)) { tab = v } }
+    private func pick(_ v: V) { withAnimation(.spring(response: 0.38, dampingFraction: 0.72)) { tab = v } }
+
+    // MARK: الزجاج السائل
+
+    /// لوحٌ زجاجيّ: ضبابٌ يُري ما خلفه، وصبغة السطح، ولمعةٌ تتبع الإصبع، وحافّةٌ مضيئةٌ من أعلاها
+    private var glassPanel: some View {
+        let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
+        return ZStack {
+            shape.fill(.ultraThinMaterial)
+            shape.fill(theme.surface.opacity(theme.isDark ? 0.42 : 0.5))
+            if let touch {
+                RadialGradient(colors: [.white.opacity(theme.isDark ? 0.14 : 0.35), .clear], center: .zero, startRadius: 0, endRadius: 140)
+                    .offset(x: touch.x, y: touch.y)
+                    .clipShape(shape)
+                    .blendMode(.plusLighter)
+                    .transition(.opacity)
+            }
+        }
+        .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(theme.isDark ? 0.22 : 0.7), .white.opacity(0.03), .white.opacity(theme.isDark ? 0.08 : 0.25)],
+                                                   startPoint: .top, endPoint: .bottom), lineWidth: 1))
+        .shadow(color: .black.opacity(theme.isDark ? 0.35 : 0.12), radius: 18, y: 6)
+    }
+
+    /// العدسة: قطرةٌ زجاجيّة تنزلق إلى البند تحت الإصبع (أو المختار)، وتتمدّد مع سحبه وتنكمش حين تُترك
+    @ViewBuilder private var lens: some View {
+        if let r = frames[hover ?? tab] {
+            let k = 1 + min(abs(stretch) / 260, 0.12)
+            RoundedRectangle(cornerRadius: sidebarOpen ? 13 : 15, style: .continuous)
+                .fill(theme.ink.opacity(hover != nil ? 0.16 : 0.11))
+                .overlay(RoundedRectangle(cornerRadius: sidebarOpen ? 13 : 15, style: .continuous)
+                    .strokeBorder(LinearGradient(colors: [.white.opacity(theme.isDark ? 0.28 : 0.8), .white.opacity(0.04)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
+                .shadow(color: .black.opacity(hover != nil ? 0.22 : 0.1), radius: hover != nil ? 10 : 4, y: 3)
+                .frame(width: r.width, height: r.height)
+                .scaleEffect(x: k, y: hover != nil ? 1.06 : 1, anchor: .center)
+                .offset(x: r.minX + stretch * 0.08, y: r.minY)
+                .animation(.spring(response: 0.32, dampingFraction: 0.66), value: hover)
+                .animation(.spring(response: 0.38, dampingFraction: 0.72), value: tab)
+                .animation(.interactiveSpring(response: 0.25, dampingFraction: 0.7), value: stretch)
+                .allowsHitTesting(false)
+        }
+    }
+
+    /// السحب داخل اللوح: العدسة تتبع البند تحت الإصبع بلمسةٍ لمسة (ومع كلّ بندٍ نبضةٌ خفيفة)، والإفلات يختاره
+    private var liquidDrag: some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .named("rail"))
+            .onChanged { v in
+                touch = v.location
+                stretch = v.translation.width
+                let under = frames.first { $0.value.insetBy(dx: -8, dy: -3).contains(v.location) }?.key
+                if under != hover { hover = under }
+            }
+            .onEnded { _ in
+                if let h = hover { pick(h) }
+                withAnimation(.spring(response: 0.4, dampingFraction: 0.6)) { hover = nil; stretch = 0 }
+                withAnimation(.easeOut(duration: 0.35)) { touch = nil }
+            }
+    }
+
+    private func track(_ v: V) -> some View {
+        Color.clear.onGeometryChange(for: CGRect.self) { $0.frame(in: .named("rail")) } action: { frames[v] = $0 }
+    }
 
     @ViewBuilder private func glyph(_ it: RailItem<V>, size: CGFloat, on: Bool) -> some View {
         if it.isAccount, model.session.isSignedIn, let img = AccountAvatar.shared.image {
@@ -177,16 +241,19 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
             ForEach(items.filter(\.isAccount)) { it in railButton(it) }.padding(.bottom, 12)
         }
         .frame(width: 70)
+        .sensoryFeedback(.selection, trigger: hover)
     }
 
     private func railButton(_ it: RailItem<V>) -> some View {
         let on = tab == it.value
         return Button { pick(it.value) } label: {
             // مطويًّا: الأيقونة وحدها بلا اسم
-            glyph(it, size: 20, on: on)
-            .foregroundStyle(on ? theme.ink : theme.inkSoft)
+            glyph(it, size: 20, on: on || hover == it.value)
+            .foregroundStyle(on || hover == it.value ? theme.ink : theme.inkSoft)
+            .scaleEffect(hover == it.value ? 1.12 : 1)
+            .animation(.spring(response: 0.3, dampingFraction: 0.6), value: hover == it.value)
             .frame(width: 54, height: 48)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(on ? theme.ink.opacity(0.12) : .clear))
+            .background(track(it.value))
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .hoverEffect(.highlight)
         }
@@ -206,6 +273,7 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
         }
         .padding(.horizontal, 10)
         .frame(width: 230)
+        .sensoryFeedback(.selection, trigger: hover)
     }
 
     private func sideRow(_ it: RailItem<V>) -> some View {
@@ -216,9 +284,9 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
                 Text(it.title).font(.plex(size: 15, weight: on ? .bold : .medium))
                 Spacer()
             }
-            .foregroundStyle(on ? theme.ink : theme.inkSoft)
+            .foregroundStyle(on || hover == it.value ? theme.ink : theme.inkSoft)
             .padding(.horizontal, 12).frame(height: 44)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(on ? theme.ink.opacity(0.1) : .clear))
+            .background(track(it.value))
             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .hoverEffect(.highlight)
         }
