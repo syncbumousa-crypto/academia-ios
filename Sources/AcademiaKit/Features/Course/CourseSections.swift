@@ -29,6 +29,10 @@ struct CourseSections: View {
     @State private var composing: CourseTab? = nil
     @State private var editingPack = false
     @Namespace private var ns
+    /// السائل: البند تحت الإصبع (العدسة تتبعه)، وتمدّد العدسة لحظة انتقالها، ومواضع البنود
+    @State private var hover: CourseTab?
+    @State private var stretch: CGFloat = 0
+    @State private var tabFrames: [CourseTab: CGRect] = [:]
 
     private var isLab: Bool { labChoice?.wrappedValue ?? lab }
     private var store: CourseStore { CourseStoreCache.shared.store(community, course.key(lab: isLab)) }
@@ -118,7 +122,50 @@ struct CourseSections: View {
 
     // MARK: أشكالٌ أخرى للدخول إلى الأقسام (للتجربة)
 
-    private func pick(_ t: CourseTab) { withAnimation(Motion.morph) { selected = t } }
+    /// الانتقال السائل: العدسة تتمطّط لحظة انطلاقها ثمّ تنكمش في مكانها الجديد بارتدادةٍ خفيفة
+    private func pick(_ t: CourseTab) {
+        guard t != selected else { return }
+        withAnimation(.spring(response: 0.16, dampingFraction: 0.9)) { stretch = 1 }
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.7)) { selected = t }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+            withAnimation(.spring(response: 0.38, dampingFraction: 0.5)) { stretch = 0 }
+        }
+    }
+
+    /// السحب السائل: ضغطةٌ قصيرة ثمّ انزلاقٌ على الأقسام — العدسة تتبع الإصبع، ومع كلّ قسمٍ نبضة، والإفلات يختار.
+    /// (ضغطٌ أوّلًا لا سحبٌ فوريّ: فتمرير الصفحة رأسيًّا لا يُختطف)
+    private func liquidDrag(_ space: String) -> some Gesture {
+        LongPressGesture(minimumDuration: 0.12)
+            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named(space)))
+            .onChanged { v in
+                switch v {
+                case .first(true):
+                    if hover == nil { withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { hover = selected } }
+                case .second(true, let d?):
+                    let under = tabFrames.first { $0.value.insetBy(dx: -4, dy: -30).contains(d.location) }?.key
+                    if let under, under != hover { withAnimation(.spring(response: 0.3, dampingFraction: 0.68)) { hover = under } }
+                default: break
+                }
+            }
+            .onEnded { _ in
+                if let h = hover { pick(h) }
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) { hover = nil }
+            }
+    }
+
+    private func trackTab(_ t: CourseTab, _ space: String) -> some View {
+        Color.clear.onGeometryChange(for: CGRect.self) { $0.frame(in: .named(space)) } action: { tabFrames[t] = $0 }
+    }
+
+    /// العدسة الزجاجيّة: صبغةٌ بحافّةٍ مضيئة من أعلاها وظلٍّ خفيف — تتمطّط مع الانتقال وتنتفخ تحت الإصبع
+    private func lens(_ t: CourseTab) -> some View {
+        Capsule()
+            .fill(tabColor(t).opacity(hover != nil ? 0.3 : 0.22))
+            .overlay(Capsule().strokeBorder(LinearGradient(colors: [.white.opacity(theme.isDark ? 0.28 : 0.75), .white.opacity(0.04)],
+                                                           startPoint: .top, endPoint: .bottom), lineWidth: 1))
+            .shadow(color: .black.opacity(hover != nil ? 0.22 : 0.08), radius: hover != nil ? 8 : 3, y: 2)
+            .scaleEffect(x: 1 + stretch * 0.22, y: (1 - stretch * 0.12) * (hover != nil ? 1.08 : 1))
+    }
     private func icon(_ t: CourseTab, on: Bool, size: CGFloat) -> some View {
         Group {
             if t == .maydan { Image(systemName: on ? "square.grid.2x2.fill" : "square.grid.2x2").font(.system(size: size * 0.85, weight: .semibold)) }
@@ -167,21 +214,29 @@ struct CourseSections: View {
             HStack(spacing: 2) {
                 ForEach(tabs) { t in
                     let on = selected == t
+                    let lit = (hover ?? selected) == t
                     Button { pick(t) } label: {
                         HStack(spacing: 5) {
                             icon(t, on: on, size: 18)
+                                .scaleEffect(hover == t ? 1.18 : 1)
+                                .animation(.spring(response: 0.3, dampingFraction: 0.55), value: hover == t)
                             if on { Text(t.title(community).now).font(.plex(.caption, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1).fixedSize()
                                 .transition(.opacity.combined(with: .scale(scale: 0.8))) }
                         }
                         .padding(.horizontal, on ? 12 : 9).frame(height: 38)
                         .frame(maxWidth: on ? nil : .infinity)
                         .background {
-                            if on { Capsule().fill(tabColor(t).opacity(0.24)).matchedGeometryEffect(id: "gb", in: ns) }
+                            if lit { lens(t).matchedGeometryEffect(id: "gb", in: ns) }
                         }
+                        .background(trackTab(t, "gbar"))
                     }
                     .buttonStyle(.plain)
                 }
             }
+            .coordinateSpace(name: "gbar")
+            .simultaneousGesture(liquidDrag("gbar"))
+            .sensoryFeedback(.selection, trigger: hover)
+            .sensoryFeedback(.impact(weight: .light), trigger: selected)
             .padding(4)
             .modifier(FloatingGlassCapsule())
         }
@@ -292,16 +347,21 @@ struct CourseSections: View {
 
             ForEach(tabs) { t in tabButton(t, spread: spread) }
         }
+        .coordinateSpace(name: "tongues")
+        .simultaneousGesture(liquidDrag("tongues"))
+        .sensoryFeedback(.selection, trigger: hover)
+        .sensoryFeedback(.impact(weight: .light), trigger: selected)
         .padding(.horizontal, spread ? 24 : 16)
         .padding(.top, 10)
     }
 
     private func tabButton(_ t: CourseTab, spread: Bool = false) -> some View {
         let on = selected == t
+        let lit = (hover ?? selected) == t       // اللسان المضيء: تحت الإصبع إن وُجد، وإلا المختار
         let faces = store.faces(t, me: me)
         let field = t == .maydan
         return Button {
-            withAnimation(Motion.morph) { selected = t }
+            pick(t)
         } label: {
             // الأيقونة فوق الاسم والوجوه تحتهما (كأقسام الموقع)؛ و«الميدان» إطارُ ساحاته واسمه محفورٌ في حافّته
             VStack(spacing: 3) {
@@ -324,14 +384,18 @@ struct CourseSections: View {
             .frame(width: field || spread ? nil : Live.num("tabs.width", 92))
             .frame(maxWidth: spread && !field ? .infinity : nil)
             .frame(height: Live.num(spread ? "tabs.heightWide" : "tabs.height", spread ? 86 : 78))
+            .background(trackTab(t, "tongues"))
             .background {
                 // كلّ قسمٍ لسانٌ مدوَّر الأعلى نازلٌ إلى الخطّ، و«الميدان» أبرزُها لونًا
                 UnevenRoundedRectangle(cornerRadii: .init(topLeading: 16, bottomLeading: 0, bottomTrailing: 0, topTrailing: 16),
                                        style: .continuous)
-                    .fill(on ? tabColor(t).opacity(theme.isDark ? 0.18 : 0.16)
+                    .fill(lit ? tabColor(t).opacity(theme.isDark ? (hover == t ? 0.24 : 0.18) : (hover == t ? 0.21 : 0.16))
                              : (field ? tabColor(t).opacity(theme.isDark ? 0.12 : 0.13) : theme.ink.opacity(0.05)))
                     .overlay(alignment: .bottom) {
-                        if on { Capsule().fill(tabColor(t)).frame(height: 3).padding(.horizontal, 12).matchedGeometryEffect(id: "ul", in: ns) }
+                        // الخطّ المضيء ينزلق سائلًا: يتمطّط لحظة انطلاقه ويرتدّ في مكانه
+                        if lit { Capsule().fill(tabColor(t)).frame(height: 3).padding(.horizontal, 12)
+                            .scaleEffect(x: 1 + stretch * 0.4, y: 1 + stretch * 0.3)
+                            .matchedGeometryEffect(id: "ul", in: ns) }
                     }
             }
         }
