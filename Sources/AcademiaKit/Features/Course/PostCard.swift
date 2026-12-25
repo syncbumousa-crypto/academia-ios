@@ -690,7 +690,9 @@ struct ClampedText: View {
 
     private func height(_ s: String, _ w: CGFloat) -> CGFloat {
         let p = NSMutableParagraphStyle()
-        p.lineSpacing = lineSpacing
+        // القياس بلا تباعد: تكسير الأسطر لا يتعلّق به — وكان القياس يضيف التباعد بعد السطر الأخير أيضًا، فيظنّ السطرين
+        // أطول من حدّهما (مع تباعد ١٢ على الآيباد) فيقصّ النصّ إلى كلماتٍ قليلة
+        p.lineSpacing = 0
         p.baseWritingDirection = dir == .rightToLeft ? .rightToLeft : .leftToRight
         let r = (s as NSString).boundingRect(with: CGSize(width: w, height: .greatestFiniteMagnitude),
                                               options: [.usesLineFragmentOrigin, .usesFontLeading],
@@ -702,7 +704,7 @@ struct ClampedText: View {
     private func fit(_ w: CGFloat) -> String? {
         guard w > 0 else { return nil }
         let f = uiFont
-        let maxH = CGFloat(lines) * f.lineHeight + CGFloat(lines - 1) * lineSpacing + 2
+        let maxH = CGFloat(lines) * f.lineHeight + 2
         if height(text, w) <= maxH { return nil }
         let words = text.split(separator: " ", omittingEmptySubsequences: false)
         var lo = 0, hi = words.count, best = 0
