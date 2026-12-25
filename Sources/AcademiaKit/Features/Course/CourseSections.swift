@@ -36,6 +36,9 @@ struct CourseSections: View {
     /// اقتراحات «السائل» تُجرَّب من الشريط فوق الأقسام
     @AppStorage("liquidTabs") private var liquidRaw = LiquidTabs.glass.rawValue
     private var liquid: LiquidTabs { .magnify }   // المختار: عدسة مكبّرة
+    /// اقتراحات إضاءة «الميدان» حين يُلمس
+    @AppStorage("maydanLit") private var maydanLitRaw = MaydanLit.current.rawValue
+    private var maydanLit: MaydanLit { MaydanLit(rawValue: maydanLitRaw) ?? .current }
 
     private var isLab: Bool { labChoice?.wrappedValue ?? lab }
     private var store: CourseStore { CourseStoreCache.shared.store(community, course.key(lab: isLab)) }
@@ -52,6 +55,7 @@ struct CourseSections: View {
                 .pickerStyle(.segmented)
                 .frame(width: 200)
             }
+            if wide { MaydanLitPicker(raw: $maydanLitRaw) }
             // الشريط والخطّ تحته قطعةٌ واحدة: «الميدان» يقف على الخطّ متّصلًا به
             Group {
                 switch tabsStyle {
@@ -454,6 +458,18 @@ struct CourseSections: View {
             shape.fill(fill)
                 .overlay(LiquidRim(shape: shape, dark: theme.isDark, strong: lit))
                 .overlay(alignment: .top) { if lit { Specular().frame(height: 12).padding(.horizontal, 14).padding(.top, 3) } }
+        case .magnify where field && maydanLit != .current:
+            // «الميدان»: زواياه الزجاجيّة باقية، وإضاءته حين يُلمس بحسب الاقتراح
+            let m = maydanLit
+            shape.fill(tabColor(t).opacity(theme.isDark ? 0.12 : 0.13))
+                .overlay(shape.fill(tabColor(t).opacity(lit && m == .calm ? 0.07 : 0)))
+                .overlay(shape.fill(LinearGradient(colors: [.white.opacity(lit && m == .sheen ? (theme.isDark ? 0.07 : 0.16) : 0), .clear],
+                                                   startPoint: .top, endPoint: .bottom)))
+                .overlay(LiquidRim(shape: shape, dark: theme.isDark, strong: lit && (m == .rim || m == .calm)))
+                .overlay(shape.strokeBorder(tabColor(t).opacity(lit && m == .rim ? 0.45 : 0), lineWidth: 1))
+                .scaleEffect(lit && m == .lift ? 1.03 : 1, anchor: .bottom)
+                .shadow(color: .black.opacity(lit && m == .lift ? 0.16 : 0), radius: 6, y: -1)
+                .animation(.easeOut(duration: 0.25), value: lit)
         case .magnify:
             // عدسة مكبّرة: المضيء يرتفع ضبابًا زجاجيًّا بظلّ، وأيقونته تكبر
             // ويضيء: نورٌ ينبع من داخله (توهّجٌ من أعلاه يذوب نحو الخطّ) وهالةٌ خفيفة حوله
@@ -1089,5 +1105,47 @@ struct Specular: View {
             .blur(radius: 1.5)
             .blendMode(.plusLighter)
             .allowsHitTesting(false)
+    }
+}
+
+
+// MARK: اقتراحات إضاءة «الميدان»
+
+enum MaydanLit: String, CaseIterable, Identifiable {
+    case current, calm, line, sheen, rim, lift
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .current: L("الحالي", "Current")
+        case .calm: L("هادئ", "Calm")
+        case .line: L("الخط فقط", "Line only")
+        case .sheen: L("لمعة خفيفة", "Soft sheen")
+        case .rim: L("حافّة ملوّنة", "Tinted rim")
+        case .lift: L("ارتفاع بلا ضوء", "Lift, no glow")
+        }
+    }
+}
+
+struct MaydanLitPicker: View {
+    @Environment(\.theme) private var theme
+    @Binding var raw: String
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                Text(L("إضاءة الميدان:", "Maydan glow:")).font(.plex(.caption, weight: .bold)).foregroundStyle(theme.inkSoft)
+                ForEach(MaydanLit.allCases) { o in
+                    let on = raw == o.rawValue
+                    Button { withAnimation(.easeOut(duration: 0.25)) { raw = o.rawValue } } label: {
+                        Text(o.label).font(.plex(.caption, weight: on ? .bold : .medium))
+                            .foregroundStyle(on ? theme.ink : theme.inkSoft)
+                            .padding(.horizontal, 11).frame(height: 28)
+                            .background(Capsule().fill(theme.ink.opacity(on ? 0.14 : 0.05)))
+                            .overlay(Capsule().strokeBorder(theme.ink.opacity(on ? 0.3 : 0.08), lineWidth: 0.8))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 16)
+        }
     }
 }
