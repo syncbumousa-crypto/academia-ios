@@ -31,9 +31,10 @@ struct PostCard: View {
 
     private var infoRow: some View {
         let d = InfoData(post.data)
-        return HStack(alignment: .top, spacing: 10) {
-            PostAvatar(post: post, size: 40)
-            VStack(alignment: .leading, spacing: 6) {
+        // قواعد الموقع (عمود القراءة): الصورة ٤٦ والفجوة ١٤ والحشوة ٢٢ على الآيباد — ٤٠ و١٦ على الآيفون
+        return HStack(alignment: .top, spacing: compact ? 10 : 14) {
+            PostAvatar(post: post, size: compact ? 40 : 46)
+            VStack(alignment: .leading, spacing: compact ? 6 : 5) {
                 if post.isPinned {
                     HStack(spacing: 3) {
                         Image(systemName: "pin.fill").font(.system(size: 8, weight: .bold))
@@ -46,19 +47,23 @@ struct PostCard: View {
                 meta
                 InfoPeek(data: d, expanded: $expanded)
                 reactRow(completeness: compact ? d.completeness : nil)
+                    .padding(.top, compact ? 0 : 4)
                 if let error { Text(error).font(.plex(.caption)).foregroundStyle(Theme.danger) }
             }
+            .frame(maxWidth: compact ? .infinity : 820, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
-            // الآيباد: عمود الطرف (دائرة الاكتمال والنقاط) كالموقع — والآيفون: النصّ يمتدّ إلى الطرف، وهما في سطريهما
+        }
+        .padding(.trailing, compact ? 0 : 76)
+        // الآيباد: دائرة الاكتمال (٢٠ باهتة) والنقاط في الطرف، بمحاذاة منتصف المساهمة كالموقع (‎top:50%‎)
+        .overlay(alignment: .trailing) {
             if !compact {
-                HStack(spacing: 8) {
-                    CompletenessDot(value: d.completeness)
+                HStack(spacing: 10) {
+                    CompletenessDot(value: d.completeness).frame(width: 20, height: 20).opacity(0.4)
                     menu(vertical: true)
                 }
-                .padding(.top, 8)
             }
         }
-        .padding(.vertical, 10)
+        .padding(.vertical, compact ? 10 : 22)
         .padding(.horizontal, 4)
         .confirmationDialog(L("حذف مشاركتي؟", "Delete my contribution?"), isPresented: $confirmDelete, titleVisibility: .visible) {
             Button(L("حذف", "Delete"), role: .destructive) { Task { do { try await store.delete(post) } catch { self.error = error.localizedDescription } } }
@@ -67,8 +72,8 @@ struct PostCard: View {
 
     /// الاسم ثمّ «• قبل …» (يُبدَّل بالتاريخ الكامل بالضغط)
     private var meta: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(post.authorName).font(.display(size: 15, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1)
+        HStack(alignment: .firstTextBaseline, spacing: compact ? 6 : 7) {
+            Text(post.authorName).font(.display(size: compact ? 15 : 16, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1)
             if isMine, let st = post.st, let v = Visibility(rawValue: st), v != .pub {
                 Text(v.title.now).font(.postText(size: 10, weight: .bold)).padding(.horizontal, 6).frame(height: 17)
                     .background(Capsule().fill(theme.gold.opacity(0.2))).foregroundStyle(theme.ink)
@@ -78,7 +83,7 @@ struct PostCard: View {
                     HStack(spacing: 4) {
                         Circle().strokeBorder(theme.inkSoft, lineWidth: 1).frame(width: 5, height: 5)
                         Text(absoluteDate ? date.formatted(date: .abbreviated, time: .omitted) : date.formatted(.relative(presentation: .named)))
-                            .font(.postText(size: 11, weight: .medium)).foregroundStyle(theme.inkSoft)
+                            .font(.postText(size: compact ? 11 : 12.5, weight: .medium)).foregroundStyle(theme.inkSoft.opacity(compact ? 1 : 0.8))
                     }
                 }
                 .buttonStyle(.plain)
@@ -98,10 +103,11 @@ struct PostCard: View {
                 Task { do { try await store.toggleLike(post) } catch { self.error = error.localizedDescription } }
             } label: {
                 HStack(spacing: 5) {
-                    Image(systemName: post.liked ? "hand.thumbsup.fill" : "hand.thumbsup").font(.system(size: 14, weight: .medium))
-                    Text(verbatim: "\(post.likes ?? 0)").font(.postText(size: 12, weight: .bold)).monospacedDigit()
+                    // إبهام الموقع نفسه (خطّيّ ١٫٧)، والعدد بوزنٍ هادئ — باهتان حتى يُختارا
+                    Image("thumb-up").renderingMode(.template).resizable().frame(width: 16, height: 16).opacity(0.8)
+                    Text(verbatim: "\(post.likes ?? 0)").font(.postText(size: 12, weight: .medium)).monospacedDigit()
                 }
-                .foregroundStyle(post.liked ? Color(hex: 0x2c5e65).mix(with: .white, by: theme.isDark ? 0.45 : 0) : theme.inkSoft)
+                .foregroundStyle(post.liked ? (theme.isDark ? Color(hex: 0x9fd0d8) : Color(hex: 0x2c5e65)).opacity(0.8) : theme.inkSoft.opacity(0.55))
             }
             .buttonStyle(.plain)
             .disabled(isMine)
@@ -110,10 +116,10 @@ struct PostCard: View {
             let down = store.dislikes.contains(post.id)
             Button { store.toggleDislike(post) } label: {
                 HStack(spacing: 5) {
-                    Image(systemName: down ? "hand.thumbsdown.fill" : "hand.thumbsdown").font(.system(size: 14, weight: .medium))
-                    Text(verbatim: "\(down ? 1 : 0)").font(.postText(size: 12, weight: .bold)).monospacedDigit()
+                    Image("thumb-down").renderingMode(.template).resizable().frame(width: 16, height: 16).opacity(0.8)
+                    Text(verbatim: "\(down ? 1 : 0)").font(.postText(size: 12, weight: .medium)).monospacedDigit()
                 }
-                .foregroundStyle(down ? Color(hex: 0xc2596a) : theme.inkSoft)
+                .foregroundStyle(down ? (theme.isDark ? Color(hex: 0xeaa3ae) : Color(hex: 0xc2596a)).opacity(0.8) : theme.inkSoft.opacity(0.55))
             }
             .buttonStyle(.plain)
             .accessibilityLabel(L("غير مفيد", "Not helpful"))
@@ -593,7 +599,7 @@ struct InfoPeek: View {
                 // القصّ بالأسطر لا بعدد الحروف: يُقاس النصّ على عرضه الفعليّ ويوقَف عند آخر كلمةٍ تتّسع
                 // مع «…» والسهم في السطر الأخير — سطران على الآيباد (كالموقع) وثلاثة على الآيفون
                 ClampedText(text: full, lines: Int(Live.num(hSize == .compact ? "info.linesPhone" : "info.lines", hSize == .compact ? 3 : 2)),
-                            size: 15, lineSpacing: 5, expanded: $expanded)
+                            size: hSize == .compact ? 15 : 17, lineSpacing: hSize == .compact ? 5 : 12, expanded: $expanded)
             } else if chips.isEmpty {
                 Text(L("لا توجد معلومات بعد", "No information yet")).font(.postText(size: 14)).foregroundStyle(theme.inkSoft)
             }
@@ -859,7 +865,11 @@ struct PostAvatar: View {
     var body: some View {
         ZStack {
             Circle().fill(theme.ink.opacity(theme.isDark ? 0.10 : 0.08))
-            if let img = post.u?.img, !img.hasPrefix("data:"), let url = APIClient.assetURL(img) {
+            if let ch = letter {
+                // حرفُ من لا صورة له (صور الحروف من المنتدى): دائرةٌ بلونٍ ثابتٍ للحرف وحرفٌ أبيض واقف — كالموقع
+                Circle().fill(Color(hex: PostAvatar.letterColors[Int(ch.unicodeScalars.first!.value) % PostAvatar.letterColors.count]))
+                Text(verbatim: ch).font(.plex(size: size * 0.41, weight: .semibold)).foregroundStyle(.white)
+            } else if let img = post.u?.img, !img.hasPrefix("data:"), let url = APIClient.assetURL(img) {
                 RemoteImage(url: url) { flat }
             } else {
                 flat
@@ -868,8 +878,17 @@ struct PostAvatar: View {
         .frame(width: size, height: size)
         .clipShape(Circle())
         .overlay(alignment: .bottomTrailing) {
-            if let source { ImportMark(source: source, size: size * 0.36).offset(x: 2, y: 2) }
+            if let source { ImportMark(source: source, size: size >= 44 ? 13 : size * 0.33).offset(x: 2, y: 2) }
         }
+    }
+
+    static let letterColors: [UInt32] = [0x2c5e65, 0x3f7fb8, 0x8a5bb0, 0xb9803a, 0x3f8f55, 0xb85a78, 0x5a68b8, 0x4b949a]
+    /// ‎letter_avatar_proxy/vN/letter/X/‎ ⇐ الحرف
+    private var letter: String? {
+        guard let img = post.u?.img, let r = img.range(of: #"letter_avatar_proxy/v\d+/letter/([^/])/"#, options: .regularExpression) else { return nil }
+        let seg = img[r].split(separator: "/")
+        guard seg.count >= 4 else { return nil }
+        return String(seg[3]).uppercased()
     }
 
     /// الشخص المسطّح: رأسٌ وكتفان، يقف على القاع فيُقصّ من تحت
