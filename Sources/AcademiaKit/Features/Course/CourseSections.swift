@@ -37,8 +37,7 @@ struct CourseSections: View {
     @AppStorage("liquidTabs") private var liquidRaw = LiquidTabs.glass.rawValue
     private var liquid: LiquidTabs { .magnify }   // المختار: عدسة مكبّرة
     /// اقتراحات إضاءة «الميدان» حين يُلمس
-    @AppStorage("maydanLit") private var maydanLitRaw = MaydanLit.current.rawValue
-    private var maydanLit: MaydanLit { MaydanLit(rawValue: maydanLitRaw) ?? .current }
+    private var maydanLit: MaydanLit { .lift }   // المختار: ارتفاعٌ بلا ضوء
 
     private var isLab: Bool { labChoice?.wrappedValue ?? lab }
     private var store: CourseStore { CourseStoreCache.shared.store(community, course.key(lab: isLab)) }
@@ -55,7 +54,6 @@ struct CourseSections: View {
                 .pickerStyle(.segmented)
                 .frame(width: 200)
             }
-            if wide { MaydanLitPicker(raw: $maydanLitRaw) }
             // الشريط والخطّ تحته قطعةٌ واحدة: «الميدان» يقف على الخطّ متّصلًا به
             Group {
                 switch tabsStyle {
