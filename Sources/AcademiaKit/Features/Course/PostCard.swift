@@ -73,11 +73,18 @@ struct PostCard: View {
     /// الاسم ثمّ «• قبل …» (يُبدَّل بالتاريخ الكامل بالضغط)
     private var meta: some View {
         HStack(alignment: .firstTextBaseline, spacing: compact ? 6 : 7) {
-            Text(post.authorName).font(.display(size: compact ? 15 : 16, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1)
-            if isMine, let st = post.st, let v = Visibility(rawValue: st), v != .pub {
-                Text(v.title.now).font(.postText(size: 10, weight: .bold)).padding(.horizontal, 6).frame(height: 17)
-                    .background(Capsule().fill(theme.gold.opacity(0.2))).foregroundStyle(theme.ink)
+            // شارة الوضع قبل الاسم لصاحب المساهمة وحده — أيقونة الموقع بلونها (‎pstPostBadge‎): غير مدرجة خضراء،
+            // عامّة زرقاء، خاصّة بلون النصّ الثانويّ — وبلا وضعٍ مسجَّل فهي خاصّة كالموقع
+            if isMine {
+                let v = Visibility(rawValue: post.st ?? "") ?? .priv
+                Image("pst-\(v.rawValue)").renderingMode(.template).resizable().frame(width: 12, height: 12)
+                    .foregroundStyle(v == .unlist ? Color(hex: 0x48a05e) : v == .pub ? Color(hex: 0x3f8fb8) : theme.inkSoft)
+                    .padding(.horizontal, 2)
+                    .padding(.trailing, -4.5)
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+                    .accessibilityLabel(v.title.now)
             }
+            Text(post.authorName).font(.display(size: compact ? 15 : 16, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1)
             if let date = post.date {
                 Button { absoluteDate.toggle() } label: {
                     HStack(spacing: 4) {
