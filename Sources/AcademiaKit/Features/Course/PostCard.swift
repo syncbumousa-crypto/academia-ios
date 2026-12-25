@@ -706,7 +706,9 @@ struct ClampedText: View {
         let f = uiFont
         let maxH = CGFloat(lines) * f.lineHeight + 2
         if height(text, w) <= maxH { return nil }
-        let words = text.split(separator: " ", omittingEmptySubsequences: false)
+        // كالموقع (‎fitPeeks‎): الكلمات بأيّ فراغٍ (‎/\s+/‎) — فالأسطر الجديدة تذوب في المقصوص ويملأ الكلامُ السطرين،
+        // ولا يقف عند أوّل سطرٍ قصير. والنصّ كاملًا (مفتوحًا أو قصيرًا) يبقى بأسطره
+        let words = text.split(whereSeparator: { $0.isWhitespace || $0.isNewline })
         var lo = 0, hi = words.count, best = 0
         let tail = "…   ⌄"
         while lo <= hi {
@@ -714,7 +716,7 @@ struct ClampedText: View {
             let cand = words.prefix(mid).joined(separator: " ") + tail
             if height(cand, w) <= maxH { best = mid; lo = mid + 1 } else { hi = mid - 1 }
         }
-        return words.prefix(max(1, best)).joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines) + "… "
+        return words.prefix(max(1, best)).joined(separator: " ") + "… "
     }
 
     var body: some View {
