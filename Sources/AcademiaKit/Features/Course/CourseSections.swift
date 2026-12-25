@@ -142,8 +142,7 @@ struct CourseSections: View {
             .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named(space)))
             .onChanged { v in
                 switch v {
-                case .first(true):
-                    if hover == nil { withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { hover = selected } }
+                // (لا يُعلَّق شيءٌ بمجرّد الضغط: كان يثبّت الخطّ على القسم القديم إن لم يتبعه سحب)
                 case .second(true, let d?):
                     let under = tabFrames.first { $0.value.insetBy(dx: -4, dy: -30).contains(d.location) }?.key
                     if let under, under != hover { withAnimation(.spring(response: 0.3, dampingFraction: 0.68)) { hover = under } }
@@ -369,6 +368,7 @@ struct CourseSections: View {
             ForEach(tabs) { t in tabButton(t, spread: spread) }
         }
         .coordinateSpace(name: "tongues")
+        .onChange(of: selected) { _, _ in hover = nil }
         .simultaneousGesture(liquidDrag("tongues"))
         .sensoryFeedback(.selection, trigger: hover)
         .sensoryFeedback(.impact(weight: .light), trigger: selected)
