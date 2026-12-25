@@ -705,10 +705,11 @@ struct ClampedText: View {
         guard w > 0 else { return nil }
         let f = uiFont
         let maxH = CGFloat(lines) * f.lineHeight + 2
-        if height(text, w) <= maxH { return nil }
         // كالموقع (‎fitPeeks‎): الكلمات بأيّ فراغٍ (‎/\s+/‎) — فالأسطر الجديدة تذوب في المقصوص ويملأ الكلامُ السطرين،
         // ولا يقف عند أوّل سطرٍ قصير. والنصّ كاملًا (مفتوحًا أو قصيرًا) يبقى بأسطره
         let words = text.split(whereSeparator: { $0.isWhitespace || $0.isNewline })
+        // «النصّ كلّه يسعه سطران؟» يُقاس مجموعًا بفراغاتٍ كالموقع — فلا قصّ ولا سهم
+        if height(words.joined(separator: " "), w) <= maxH { return nil }
         var lo = 0, hi = words.count, best = 0
         let tail = "…   ⌄"
         while lo <= hi {
