@@ -410,8 +410,10 @@ struct CourseSections: View {
                 // كلّ قسمٍ لسانٌ مدوَّر الأعلى نازلٌ إلى الخطّ، و«الميدان» أبرزُها لونًا
                 tongue(t, lit: lit, field: field)
                     .overlay(alignment: .bottom) {
-                        // لا خطَّ ينزلق: المختار نفسه يضيء (اللسان يتوهّج في مكانه)
-                        EmptyView()
+                        // الخطّ ينزلق تحت المختار (ويتبع الإصبع حين يُسحب على الأقسام)
+                        if lit { Capsule().fill(tabColor(t)).frame(height: 3).padding(.horizontal, 12)
+                            .scaleEffect(x: 1 + stretch * 0.4, y: 1 + stretch * 0.3)
+                            .matchedGeometryEffect(id: "ul", in: ns) }
                     }
             }
         }
@@ -433,6 +435,10 @@ struct CourseSections: View {
         let shape = UnevenRoundedRectangle(cornerRadii: .init(topLeading: 16, bottomLeading: 0, bottomTrailing: 0, topTrailing: 16), style: .continuous)
         let fill: Color = lit ? tabColor(t).opacity(theme.isDark ? (hover == t ? 0.24 : 0.18) : (hover == t ? 0.21 : 0.16))
                               : (field ? tabColor(t).opacity(theme.isDark ? 0.12 : 0.13) : theme.ink.opacity(0.05))
+        if !field && wide {
+            // الآيباد: الأقسام الخمسة على الخلفية مباشرةً بلا شكل — و«الميدان» وحده بلسانه
+            Color.clear
+        } else {
         switch liquid {
         case .classic:
             shape.fill(fill)
@@ -469,6 +475,7 @@ struct CourseSections: View {
                 .overlay(LiquidRim(shape: RoundedRectangle(cornerRadius: 18, style: .continuous), dark: theme.isDark, strong: lit))
                 .padding(.bottom, 6)
                 .scaleEffect(lit ? 1 + stretch * 0.06 : 0.96)
+        }
         }
     }
 
