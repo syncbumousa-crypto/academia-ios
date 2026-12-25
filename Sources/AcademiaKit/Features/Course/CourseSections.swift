@@ -52,7 +52,7 @@ struct CourseSections: View {
                 .pickerStyle(.segmented)
                 .frame(width: 200)
             }
-            LiquidTabsPicker(raw: $liquidRaw)
+            if wide { LiquidTabsPicker(raw: $liquidRaw) }   // الاقتراحات للآيباد وحده — شريط الآيفون كما كان
             // الشريط والخطّ تحته قطعةٌ واحدة: «الميدان» يقف على الخطّ متّصلًا به
             Group {
                 switch tabsStyle {
@@ -244,39 +244,21 @@ struct CourseSections: View {
             HStack(spacing: 2) {
                 ForEach(tabs) { t in
                     let on = selected == t
-                    let lit = (hover ?? selected) == t
-                    Button { pick(t) } label: {
+                    Button { withAnimation(Motion.morph) { selected = t } } label: {
                         HStack(spacing: 5) {
                             icon(t, on: on, size: 18)
-                                .scaleEffect(hover == t ? 1.18 : (liquid == .magnify && on ? 1.22 : 1))
-                                .animation(.spring(response: 0.3, dampingFraction: 0.55), value: hover == t)
                             if on { Text(t.title(community).now).font(.plex(.caption, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1).fixedSize()
                                 .transition(.opacity.combined(with: .scale(scale: 0.8))) }
                         }
                         .padding(.horizontal, on ? 12 : 9).frame(height: 38)
                         .frame(maxWidth: on ? nil : .infinity)
                         .background {
-                            // قطرات: كلّ قسمٍ قطرةٌ زجاجيّة، والمختار تنتفخ قطرته
-                            if liquid == .drops {
-                                Capsule().fill(Color.clear)
-                                    .liquidGlass(Capsule(), interactive: false, tint: lit ? tabColor(t).opacity(0.32) : nil) { $0.background(Capsule().fill(.ultraThinMaterial)) }
-                                    .overlay(LiquidRim(shape: Capsule(), dark: theme.isDark, strong: lit))
-                                    .padding(2)
-                                    .scaleEffect(lit ? 1 + stretch * 0.15 : 0.92)
-                            }
+                            if on { Capsule().fill(tabColor(t).opacity(0.24)).matchedGeometryEffect(id: "gb", in: ns) }
                         }
-                        .background {
-                            if lit { lens(t).matchedGeometryEffect(id: "gb", in: ns) }
-                        }
-                        .background(trackTab(t, "gbar"))
                     }
                     .buttonStyle(.plain)
                 }
             }
-            .coordinateSpace(name: "gbar")
-            .simultaneousGesture(liquidDrag("gbar"))
-            .sensoryFeedback(.selection, trigger: hover)
-            .sensoryFeedback(.impact(weight: .light), trigger: selected)
             .padding(4)
             .modifier(FloatingGlassCapsule())
         }
