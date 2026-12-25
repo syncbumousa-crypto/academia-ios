@@ -35,7 +35,7 @@ struct CourseSections: View {
     @State private var tabFrames: [CourseTab: CGRect] = [:]
     /// اقتراحات «السائل» تُجرَّب من الشريط فوق الأقسام
     @AppStorage("liquidTabs") private var liquidRaw = LiquidTabs.glass.rawValue
-    private var liquid: LiquidTabs { LiquidTabs(rawValue: liquidRaw) ?? .glass }
+    private var liquid: LiquidTabs { .magnify }   // المختار: عدسة مكبّرة
 
     private var isLab: Bool { labChoice?.wrappedValue ?? lab }
     private var store: CourseStore { CourseStoreCache.shared.store(community, course.key(lab: isLab)) }
@@ -52,7 +52,6 @@ struct CourseSections: View {
                 .pickerStyle(.segmented)
                 .frame(width: 200)
             }
-            if wide { LiquidTabsPicker(raw: $liquidRaw) }   // الاقتراحات للآيباد وحده — شريط الآيفون كما كان
             // الشريط والخطّ تحته قطعةٌ واحدة: «الميدان» يقف على الخطّ متّصلًا به
             Group {
                 switch tabsStyle {
@@ -411,10 +410,8 @@ struct CourseSections: View {
                 // كلّ قسمٍ لسانٌ مدوَّر الأعلى نازلٌ إلى الخطّ، و«الميدان» أبرزُها لونًا
                 tongue(t, lit: lit, field: field)
                     .overlay(alignment: .bottom) {
-                        // الخطّ المضيء ينزلق سائلًا: يتمطّط لحظة انطلاقه ويرتدّ في مكانه
-                        if lit { Capsule().fill(tabColor(t)).frame(height: 3).padding(.horizontal, 12)
-                            .scaleEffect(x: 1 + stretch * 0.4, y: 1 + stretch * 0.3)
-                            .matchedGeometryEffect(id: "ul", in: ns) }
+                        // لا خطَّ ينزلق: المختار نفسه يضيء (اللسان يتوهّج في مكانه)
+                        EmptyView()
                     }
             }
         }
@@ -453,11 +450,16 @@ struct CourseSections: View {
                 .overlay(alignment: .top) { if lit { Specular().frame(height: 12).padding(.horizontal, 14).padding(.top, 3) } }
         case .magnify:
             // عدسة مكبّرة: المضيء يرتفع ضبابًا زجاجيًّا بظلّ، وأيقونته تكبر
+            // ويضيء: نورٌ ينبع من داخله (توهّجٌ من أعلاه يذوب نحو الخطّ) وهالةٌ خفيفة حوله
             shape.fill(lit ? AnyShapeStyle(.ultraThinMaterial) : AnyShapeStyle(fill))
                 .overlay(shape.fill(lit ? tabColor(t).opacity(0.12) : .clear))
+                .overlay(shape.fill(LinearGradient(colors: [.white.opacity(lit ? (theme.isDark ? 0.16 : 0.4) : 0), .clear],
+                                                   startPoint: .top, endPoint: .bottom)))
                 .overlay(LiquidRim(shape: shape, dark: theme.isDark, strong: lit))
+                .shadow(color: (theme.isDark ? Color.white : tabColor(t)).opacity(lit ? 0.18 : 0), radius: 14)
                 .shadow(color: .black.opacity(lit ? 0.22 : 0), radius: 10, y: -2)
                 .scaleEffect(lit ? 1.04 : 1, anchor: .bottom)
+                .animation(.easeOut(duration: 0.28), value: lit)
         case .drops:
             // قطرات: لسانٌ مدوّرٌ كلّه يطفو فوق الخطّ قليلًا
             RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.clear)
