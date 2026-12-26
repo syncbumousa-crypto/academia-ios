@@ -1,4 +1,5 @@
 import SwiftUI
+import ImageIO
 import UIKit
 
 /// المبدّل ذو الكبسولة الذهبية — «المكتبة / الركن / الاختبارات» في رأس الجوال.
@@ -194,6 +195,21 @@ enum ImageLoader {
 
     static func cached(_ url: URL) -> UIImage? { cache.object(forKey: url as NSURL) }
 
+    /// يفكّ الصورة مصغَّرةً (أطولُ ضلعٍ ٦٠٠ نقطةً ضوئيّة — تكفي غلافًا وصورةَ حساب) ومهيّأةً للرسم
+    nonisolated static func decode(_ data: Data) -> UIImage? {
+        let opts = [kCGImageSourceShouldCache: false] as CFDictionary
+        guard let src = CGImageSourceCreateWithData(data as CFData, opts) else { return UIImage(data: data) }
+        let t: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: 600
+        ]
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, t as CFDictionary) else { return UIImage(data: data) }
+        let img = UIImage(cgImage: cg)
+        return img.preparingForDisplay() ?? img
+    }
+
     /// تشخيص: سبب آخر تعثّرٍ لكلّ رابط (رمز الخادم أو خطأ الشبكة أو تعذّر فكّ الصورة) — يُعرض بالضغط المطوّل على الصورة
     static var failures: [URL: String] = [:]
 
@@ -207,7 +223,8 @@ enum ImageLoader {
                 let type = http?.value(forHTTPHeaderField: "Content-Type") ?? "?"
                 let final = resp.url?.host ?? "?"
                 if (200..<300).contains(code) || http == nil {
-                    if let img = UIImage(data: data) {
+                    // الفكّ والتصغير خارج الخيط الرئيسيّ: كان فكُّ صورٍ كاملة الحجم (أغلفة وصور حسابات) فيه يعلق التمرير
+                    if let img = await Task.detached(priority: .userInitiated, operation: { ImageLoader.decode(data) }).value {
                         cache.setObject(img, forKey: url as NSURL)
                         failures[url] = nil
                         return img

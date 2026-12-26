@@ -773,10 +773,10 @@ struct ClampedText: View {
 
     /// عدد الأسطر كما يرصّها النصّ فعلًا (‎TextKit‎) — لا بالارتفاع: سطرٌ عربيّ بحروفٍ إنجليزيّة أو إيموجي أطولُ من
     /// ‎lineHeight‎ فكان القياسُ بالارتفاع يظنّ السطرين ثلاثةً فيقصّ مبكّرًا («Term 132…» وحدها)
-    private func lineCount(_ s: String, _ w: CGFloat) -> Int {
+    nonisolated private static func lineCount(_ s: String, _ w: CGFloat, font: UIFont, rtl: Bool) -> Int {
         let p = NSMutableParagraphStyle()
-        p.baseWritingDirection = dir == .rightToLeft ? .rightToLeft : .leftToRight
-        let storage = NSTextStorage(string: s, attributes: [.font: uiFont, .paragraphStyle: p])
+        p.baseWritingDirection = rtl ? .rightToLeft : .leftToRight
+        let storage = NSTextStorage(string: s, attributes: [.font: font, .paragraphStyle: p])
         let lm = NSLayoutManager()
         let tc = NSTextContainer(size: CGSize(width: w, height: .greatestFiniteMagnitude))
         tc.lineFragmentPadding = 0
@@ -793,25 +793,26 @@ struct ClampedText: View {
         return n
     }
 
-    private static let fitCache = NSCache<NSString, NSString>()
+    nonisolated(unsafe) private static let fitCache = NSCache<NSString, NSString>()
 
-    /// أطول بدايةٍ (على حدّ كلمة) تتّسع مع «… ⌄» في الأسطر المسموحة — أو nil إن اتّسع النصّ كلّه
-    private func fit(_ w: CGFloat) -> String? {
-        guard w > 0 else { return nil }
-        let key = "\(lines)|\(Int(w))|\(size)|\(text)" as NSString
-        if let hit = Self.fitCache.object(forKey: key) { return hit.length == 0 ? nil : hit as String }
-        let r = fitCompute(w)
-        Self.fitCache.setObject((r ?? "") as NSString, forKey: key)
-        return r
+    private var fitKey: String { "\(lines)|\(Int(width))|\(size)|\(dir == .rightToLeft)|\(text)" }
+    /// القصّ المحسوب: ‎.some(nil)‎ = يتّسع كلّه، ‎nil‎ = لم يُحسب بعد
+    private var cachedFit: String?? {
+        guard let hit = Self.fitCache.object(forKey: fitKey as NSString) else { return nil }
+        return .some(hit.length == 0 ? nil : hit as String)
     }
 
-    private func fitCompute(_ w: CGFloat) -> String? {
-        // النصّ يُعرض كما كُتب (بأسطره وفراغاته) — القصّ يقيس حجمه بهيئته الأصليّة ويقف عند حدّه، ولا يضغط أسطره.
-        // القطع: كلمةٌ مع ما يليها من فراغٍ أو سطرٍ جديد، فبادئةُ القطع هي النصّ الأصليّ نفسه حتّى موضع القصّ
-        if lineCount(bidi(text), w) <= lines { return nil }
-        // في المطويّ وحده: الأسطر الفارغة لا تأكل السطرين (كان «Term 132» وحده ثمّ سطرٌ فارغ فيُقصّ) —
-        // والأسطرُ المكتوبة تبقى أسطرًا، والمفتوحُ بهيئته كاملة
-        let src = text.split(separator: "\n", omittingEmptySubsequences: false)
+    /// أطول بدايةٍ (على حدّ كلمة) تتّسع مع «… ⌄» في الأسطر المسموحة — أو nil إن اتّسع النصّ كلّه.
+    /// يُحسب خارج الخيط الرئيسيّ: كان قياسُه (عدّةُ رصّاتٍ كاملة لكلّ مساهمة) في رسم الصفحة نفسه، فيعلق فتحُ القسم
+    nonisolated private static func fitCompute(_ text: String, _ w: CGFloat, lines: Int, font: UIFont, rtl: Bool) -> String? {
+        func bidi(_ s: String) -> String { rtl ? "\u{200F}" + s.replacingOccurrences(of: "\n", with: "\n\u{200F}") : s }
+        // لا يُقاس من الطويل إلّا ما قد يسعه السطران (مع سعة): فالنصّ الطويل جدًّا لا يُرصّ كلّه مرّاتٍ
+        let perLine = max(40, Int(w / max(1, font.pointSize * 0.3)))
+        let cap = perLine * (lines + 2)
+        let head = text.count > cap ? String(text.prefix(cap)) : text
+        if head.count == text.count, lineCount(bidi(text), w, font: font, rtl: rtl) <= lines { return nil }
+        // في المطويّ وحده: الأسطر الفارغة لا تأكل السطرين — والأسطرُ المكتوبة تبقى أسطرًا
+        let src = head.split(separator: "\n", omittingEmptySubsequences: false)
             .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.joined(separator: "\n")
         var chunks: [Substring] = []
         var start = src.startIndex, inSpace = false
@@ -822,14 +823,15 @@ struct ClampedText: View {
         }
         chunks.append(src[start...])
         let prefix: (Int) -> String = { n in
-            String(chunks.prefix(n).joined()).replacingOccurrences(of: #"\s+$"#, with: "", options: .regularExpression)
+            var s = String(chunks.prefix(n).joined())
+            while let l = s.last, l.isWhitespace || l.isNewline { s.removeLast() }
+            return s
         }
         var lo = 1, hi = chunks.count, best = 1
-        // مكان «…» والسهم بحروفٍ من الخطّ نفسه (رمز ⌄ ليس فيه فيُقاس بخطٍّ أطول سطرًا)
         let tail = "… oo"
         while lo <= hi {
             let mid = (lo + hi) / 2
-            if lineCount(bidi(prefix(mid) + tail), w) <= lines { best = mid; lo = mid + 1 } else { hi = mid - 1 }
+            if lineCount(bidi(prefix(mid) + tail), w, font: font, rtl: rtl) <= lines { best = mid; lo = mid + 1 } else { hi = mid - 1 }
         }
         return prefix(best) + "… "
     }
@@ -840,9 +842,15 @@ struct ClampedText: View {
         dir == .rightToLeft ? "\u{200F}" + s.replacingOccurrences(of: "\n", with: "\n\u{200F}") : s
     }
 
+    @State private var computed = ""
+
     var body: some View {
         // سطران على عرض الجهاز نفسه — فكلُّ مساهمةٍ مطويّةٍ بالقدر نفسه، والسهمُ آخرَ السطر الثاني دائمًا
-        let cut = expanded ? nil : fit(width)
+        // قبل أن يُحسب القصّ: سطران بحدّ النظام (نفس الارتفاع تقريبًا) — فلا يعلق شيءٌ ولا تقفز الصفحة
+        let _ = computed            // يُقرأ ليُعاد الرسم حين يصل القصّ المحسوب
+        let fitted = cachedFit
+        let pending = !expanded && fitted == nil
+        let cut = expanded ? nil : (fitted ?? nil)
         let long = expanded || cut != nil
         let base = Text(bidi(cut ?? text)).foregroundStyle(theme.ink)
         let line = long
@@ -852,11 +860,19 @@ struct ClampedText: View {
             line
                 .font(.postText(size: size, weight: .regular))
                 .lineSpacing(lineSpacing)
+                .lineLimit(pending ? lines : nil)
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .buttonStyle(.plain)
         .background { Color.clear.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 } }
+        .task(id: fitKey) {
+            guard width > 0, cachedFit == nil else { return }
+            let key = fitKey, t = text, w = width, n = lines, f = uiFont, rtl = dir == .rightToLeft
+            let r = await Task.detached(priority: .userInitiated) { Self.fitCompute(t, w, lines: n, font: f, rtl: rtl) }.value
+            Self.fitCache.setObject((r ?? "") as NSString, forKey: key as NSString)
+            if !Task.isCancelled { computed = key }
+        }
     }
 }
 
