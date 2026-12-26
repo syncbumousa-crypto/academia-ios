@@ -118,7 +118,8 @@ struct CourseSections: View {
 
     /// زرّ الترتيب: أيقونةٌ وحدها في دائرة، لصق عدد المساهمات
     private var sortGlyph: some View {
-        Image(systemName: "line.3.horizontal.decrease").font(.system(size: 13, weight: .bold)).foregroundStyle(theme.ink)
+        // أيقونة الموقع نفسها (‎SORT_IC‎): سهمٌ نازل وثلاثة أسطرٍ تقصر — ١٨ بلون النصّ الخافت
+        Image("ic-sort", bundle: .app).renderingMode(.template).resizable().frame(width: 18, height: 18).foregroundStyle(theme.inkSoft)
             // على الخلفية مباشرةً: بلا دائرةٍ ولا إضاءةِ مرور
             .frame(width: 32, height: 32).contentShape(Rectangle())
     }
