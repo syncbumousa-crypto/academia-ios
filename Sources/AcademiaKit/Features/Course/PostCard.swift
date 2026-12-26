@@ -493,6 +493,10 @@ struct DoctorEntryRow: View {
     var onDoctor: () -> Void
     @State private var expanded = false
     @State private var absoluteDate = false
+    /// كلّ كبسولةٍ تفتح منبثقة الدكتور الجامعة لمعلوماته كلّها (كالموقع: ‎data-dri‎) — لا فلترًا
+    @State private var drPop = false
+
+    private func openDr() { var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { drPop = true } }
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -512,7 +516,7 @@ struct DoctorEntryRow: View {
                     }
                 }
                 FlowLayout(spacing: 6) {
-                    Button(action: onDoctor) {
+                    Button(action: openDr) {
                         // الدكتور: صورته الدائريّة الصغيرة يمين اسمه داخل الكبسولة (‎.dr-badge‎)
                         HStack(spacing: 5) {
                             AvatarView(name: group.name, img: group.img, size: 17)
@@ -521,9 +525,17 @@ struct DoctorEntryRow: View {
                         .calmChip(dark: theme.isDark)
                     }
                     .buttonStyle(.plain)
-                    if let t = entry.teach { mini(L("الشرح", "Teaching"), t) }
-                    if let g = entry.grade { mini(L("التصحيح", "Grading"), g) }
-                    if let em = entry.email, !em.isEmpty { pill(Image(systemName: "envelope"), em) }
+                    Group {
+                        if let t = entry.teach { mini(L("الشرح", "Teaching"), t) }
+                        if let g = entry.grade { mini(L("التصحيح", "Grading"), g) }
+                        if let em = entry.email, !em.isEmpty { pill(Image(systemName: "envelope"), em) }
+                    }
+                    .contentShape(Capsule())
+                    .onTapGesture(perform: openDr)
+                }
+                .fullScreenCover(isPresented: $drPop) {
+                    DoctorPopup(name: group.name, img: group.img, entry: entry)
+                        .presentationBackground(Color.black.opacity(0.45))
                 }
                 if let rv = entry.review, !rv.isEmpty {
                     ClampedText(text: rv, lines: 2, size: 15, lineSpacing: 5, expanded: $expanded)
@@ -531,19 +543,19 @@ struct DoctorEntryRow: View {
                 HStack(spacing: 18) {
                     Button { Task { try? await store.toggleLike(post) } } label: {
                         HStack(spacing: 5) {
-                            Image(systemName: post.liked ? "hand.thumbsup.fill" : "hand.thumbsup").font(.system(size: 14, weight: .medium))
-                            Text(verbatim: "\(post.likes ?? 0)").font(.postText(size: 12, weight: .bold)).monospacedDigit()
+                            Image("thumb-up", bundle: .app).renderingMode(.template).resizable().frame(width: 16, height: 16).opacity(0.8)
+                            Text(verbatim: "\(post.likes ?? 0)").font(.postText(size: 12, weight: .medium)).monospacedDigit()
                         }
-                        .foregroundStyle(theme.inkSoft)
+                        .foregroundStyle(post.liked ? (theme.isDark ? Color(hex: 0x9fd0d8) : Color(hex: 0x2c5e65)).opacity(0.8) : theme.inkSoft.opacity(0.55))
                     }
                     .buttonStyle(.plain)
                     let down = store.dislikes.contains(post.id)
                     Button { store.toggleDislike(post) } label: {
                         HStack(spacing: 5) {
-                            Image(systemName: down ? "hand.thumbsdown.fill" : "hand.thumbsdown").font(.system(size: 14, weight: .medium))
-                            Text(verbatim: "\(down ? 1 : 0)").font(.postText(size: 12, weight: .bold)).monospacedDigit()
+                            Image("thumb-down", bundle: .app).renderingMode(.template).resizable().frame(width: 16, height: 16).opacity(0.8)
+                            Text(verbatim: "\(down ? 1 : 0)").font(.postText(size: 12, weight: .medium)).monospacedDigit()
                         }
-                        .foregroundStyle(down ? Color(hex: 0xc2596a) : theme.inkSoft)
+                        .foregroundStyle(down ? (theme.isDark ? Color(hex: 0xeaa3ae) : Color(hex: 0xc2596a)).opacity(0.8) : theme.inkSoft.opacity(0.55))
                     }
                     .buttonStyle(.plain)
                 }
@@ -572,7 +584,6 @@ struct DoctorEntryRow: View {
                 .environment(\.layoutDirection, .leftToRight)
         }
         .calmChip(dark: theme.isDark)
-        .textSelection(.enabled)
     }
 }
 
@@ -1232,6 +1243,129 @@ struct ImportPopup: View {
             .opacity(shown ? 1 : 0)
         }
         .onAppear { withAnimation(.spring(response: 0.26, dampingFraction: 0.72)) { shown = true } }
+    }
+
+    private func close() {
+        withAnimation(.easeIn(duration: 0.14)) { shown = false }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+            var t = Transaction(); t.disablesAnimations = true
+            withTransaction(t) { dismiss() }
+        }
+    }
+}
+
+
+/// منبثقة الدكتور (‎.cmt-book.cmt-dr‎): صورته دائرةً كبيرة، واسمه رقاقةً يمينها زرّ نسخه، ثمّ صفوفٌ لما عُبّئ وحده:
+/// الإيميل (ونسخه) · الساعات المكتبيّة · المكتب · وتقييما الشرح والتصحيح جنبًا إلى جنب
+struct DoctorPopup: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
+    let name: String
+    let img: String?
+    let entry: DoctorEntry
+    @State private var shown = false
+
+    var body: some View {
+        ZStack {
+            Color.clear.contentShape(Rectangle()).onTapGesture { close() }
+            VStack(spacing: 16) {
+                avatar
+                HStack(spacing: 8) {
+                    CopyButton(text: name, size: .large).frame(width: 44)
+                    Text(name).font(.postText(size: 15, weight: .bold)).foregroundStyle(theme.ink)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 18).padding(.vertical, 10)
+                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(theme.ink.opacity(0.08)))
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(theme.isDark ? 0.08 : 0.4), lineWidth: 1))
+                        .environment(\.layoutDirection, .leftToRight)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                VStack(spacing: 4) {
+                    if let e = entry.email, !e.isEmpty {
+                        row(L("الإيميل", "Email")) {
+                            Text(verbatim: e).environment(\.layoutDirection, .leftToRight)
+                                .frame(maxWidth: .infinity, alignment: .trailing)
+                        } trailing: { CopyButton(text: e, size: .small).frame(width: 32, height: 32) }
+                    }
+                    if !entry.hours.isEmpty {
+                        row(L("الساعات المكتبيّة", "Office hours"), top: true) {
+                            VStack(alignment: .leading, spacing: 3) { ForEach(entry.hours, id: \.self) { Text(verbatim: $0.label) } }
+                        } trailing: { EmptyView() }
+                    }
+                    let office = [entry.building, entry.room].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+                    if !office.isEmpty {
+                        row(L("المكتب", "Office")) { Text(verbatim: office) } trailing: { EmptyView() }
+                    }
+                    if entry.teach != nil || entry.grade != nil {
+                        HStack(spacing: 6) {
+                            if let t = entry.teach { rate(L("الشرح", "Teaching"), t) }
+                            if let g = entry.grade { rate(L("سخاء وعدل تصحيحه", "Grading"), g) }
+                        }
+                    }
+                }
+                .padding(.top, 2)
+            }
+            .padding(.horizontal, 30).padding(.top, 28).padding(.bottom, 24)
+            .frame(width: min(400, UIScreen.main.bounds.width * 0.92))
+            .background {
+                RoundedRectangle(cornerRadius: 26, style: .continuous).fill(.ultraThinMaterial)
+                    .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(theme.surface.opacity(0.84)))
+            }
+            .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(.white.opacity(theme.isDark ? 0.08 : 0.5), lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .shadow(color: .black.opacity(0.4), radius: 25, y: 16)
+            .scaleEffect(shown ? 1 : 0.9)
+            .opacity(shown ? 1 : 0)
+        }
+        .onAppear { withAnimation(.spring(response: 0.26, dampingFraction: 0.72)) { shown = true } }
+    }
+
+    private var avatar: some View {
+        ZStack {
+            Circle().fill(theme.ink.opacity(0.08))
+            if let url = APIClient.assetURL(img), !(img ?? "").hasPrefix("data:") {
+                RemoteImage(url: url) { flat }
+            } else { flat }
+        }
+        .frame(width: 96, height: 96)
+        .clipShape(Circle())
+        .overlay(Circle().strokeBorder(.white.opacity(theme.isDark ? 0.08 : 0.4), lineWidth: 1))
+        .shadow(color: .black.opacity(0.3), radius: 14, y: 10)
+    }
+
+    private var flat: some View {
+        Image(systemName: "person.fill").resizable().scaledToFit()
+            .foregroundStyle(theme.ink.opacity(0.55))
+            .frame(width: 70, height: 70).offset(y: 14)
+    }
+
+    private func row<V: View, T: View>(_ k: String, top: Bool = false, @ViewBuilder value: () -> V, @ViewBuilder trailing: () -> T) -> some View {
+        HStack(alignment: top ? .top : .center, spacing: 10) {
+            Text(k).font(.postText(size: 12, weight: .semibold)).foregroundStyle(theme.ink.opacity(0.58))
+                .frame(minWidth: 90, alignment: .leading)
+            value().font(.postText(size: 13.5, weight: .bold)).foregroundStyle(theme.ink)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            trailing()
+        }
+        .padding(.leading, 12).padding(.trailing, 8).padding(.vertical, top ? 10 : 6)
+        .frame(minHeight: 42)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(theme.ink.opacity(0.05)))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(theme.isDark ? 0.06 : 0.35), lineWidth: 1))
+    }
+
+    /// «10/3» كالموقع (‎rateVal‎: الكلّ ثمّ الشرطة ثمّ الدرجة، يسارًا إلى يمين بالعربيّ)
+    private func rate(_ k: String, _ v: Double) -> some View {
+        let n = v.formatted(.number.precision(.fractionLength(0...1)))
+        return HStack(spacing: 8) {
+            Text(k).font(.postText(size: 12, weight: .semibold)).foregroundStyle(theme.ink.opacity(0.58))
+            Spacer(minLength: 0)
+            Text(verbatim: L10n.current == .ar ? "10/\(n)" : "\(n)/10").font(.postText(size: 14, weight: .heavy)).foregroundStyle(theme.ink)
+                .environment(\.layoutDirection, .leftToRight)
+        }
+        .padding(.horizontal, 12).frame(minHeight: 42)
+        .frame(maxWidth: .infinity)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(theme.ink.opacity(0.05)))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(theme.isDark ? 0.06 : 0.35), lineWidth: 1))
     }
 
     private func close() {

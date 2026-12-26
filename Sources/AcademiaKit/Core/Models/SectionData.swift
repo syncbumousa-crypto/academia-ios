@@ -57,8 +57,38 @@ struct InfoData: Hashable, Sendable {
 
 struct OfficeHour: Hashable, Sendable {
     var day: Int        // ٠ الأحد … ٤ الخميس
-    var from: String
+    var from: String    // «HH:MM» بنظام ٢٤ ساعة
     var to: String
+
+    /// الوقت كما يحفظه الموقع: نصٌّ «13:30» أو كائنٌ ‎{h, m, ap}‎ (‎normTime‎) ⇐ «HH:MM»
+    static func time(_ v: JSONValue?) -> String {
+        if let s = v?.string { return s }
+        guard let v else { return "" }
+        let h = Int(v["h"]?.string ?? v["h"]?.int.map(String.init) ?? "") ?? 0
+        let m = v["m"]?.string ?? v["m"]?.int.map { String(format: "%02d", $0) } ?? "00"
+        guard h > 0 || !(v["m"]?.string ?? "").isEmpty else { return "" }
+        let pm = (v["ap"]?.string ?? "am") == "pm"
+        let H = (h % 12) + (pm ? 12 : 0)
+        return String(format: "%02d:", H) + (m.isEmpty ? "00" : m)
+    }
+
+    static let daysAr = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس"]
+    static let daysEn = ["Sun", "Mon", "Tue", "Wed", "Thu"]
+
+    /// «11:00 ص» كالموقع (‎fmtTime‎)
+    static func fmt(_ t: String) -> String {
+        let p = t.split(separator: ":")
+        guard p.count >= 2, let H = Int(p[0]) else { return "؟" }
+        var h12 = H % 12; if h12 == 0 { h12 = 12 }
+        return "\(h12):\(p[1].prefix(2)) " + (H >= 12 ? L("م", "PM") : L("ص", "AM"))
+    }
+
+    /// «الأحد 11:00 ص–12:00 م»
+    var label: String {
+        let days = L10n.current == .ar ? Self.daysAr : Self.daysEn
+        let d = days.indices.contains(day) ? days[day] : ""
+        return "\(d) \(Self.fmt(from))–\(Self.fmt(to))"
+    }
 }
 
 struct DoctorEntry: Hashable, Identifiable, Sendable {
@@ -87,7 +117,7 @@ struct DoctorEntry: Hashable, Identifiable, Sendable {
         grade = j["grade"]?.double
         hours = (j["hours"]?.array ?? []).compactMap { h in
             guard let d = h["day"]?.int else { return nil }
-            return OfficeHour(day: d, from: h["from"]?.string ?? "", to: h["to"]?.string ?? "")
+            return OfficeHour(day: d, from: OfficeHour.time(h["from"]), to: OfficeHour.time(h["to"]))
         }
     }
 
