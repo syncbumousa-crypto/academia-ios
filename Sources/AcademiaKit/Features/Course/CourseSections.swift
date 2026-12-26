@@ -119,7 +119,8 @@ struct CourseSections: View {
     /// زرّ الترتيب: أيقونةٌ وحدها في دائرة، لصق عدد المساهمات
     private var sortGlyph: some View {
         Image(systemName: "line.3.horizontal.decrease").font(.system(size: 13, weight: .bold)).foregroundStyle(theme.ink)
-            .frame(width: 32, height: 32).background(Circle().fill(theme.ink.opacity(0.06)))
+            // على الخلفية مباشرةً: بلا دائرةٍ ولا إضاءةِ مرور
+            .frame(width: 32, height: 32).contentShape(Rectangle())
     }
 
     /// الأقسام من «المادة» إلى «المصادر» بهويّةٍ محايدة (حبر الصفحة) كالموقع — و«الميدان» وحده بألوان ساحاته
@@ -624,6 +625,7 @@ struct CourseSections: View {
                         }
                 }
                 .buttonStyle(.plain)
+                .hoverEffectDisabled()
                 .accessibilityLabel(L("الترتيب والفلاتر", "Sort & filters"))
             } else {
                 Menu {
@@ -631,6 +633,9 @@ struct CourseSections: View {
                 } label: {
                     sortGlyph
                 }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .hoverEffectDisabled()
                 .accessibilityLabel(L("الترتيب: \(sort.label.now)", "Sort: \(sort.label.now)"))
             }
             Spacer()
