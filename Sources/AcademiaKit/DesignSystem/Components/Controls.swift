@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// المبدّل ذو الكبسولة الذهبية — «المكتبة / الركن / الاختبارات» في رأس الجوال.
 /// المختار تدرّجٌ ذهبيّ ونصّه كحليّ داكن في الجلدين، والكبسولة الواحدة **تنزلق** (لا تُستبدل).
@@ -152,14 +153,53 @@ struct RemoteImage<Placeholder: View>: View {
     let url: URL?
     var contentMode: ContentMode = .fill
     @ViewBuilder var placeholder: () -> Placeholder
+    @State private var image: UIImage?
 
     var body: some View {
-        AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.22))) { phase in
-            switch phase {
-            case .success(let img): img.resizable().aspectRatio(contentMode: contentMode)
-            default: placeholder()
-            }
+        Group {
+            if let image { Image(uiImage: image).resizable().aspectRatio(contentMode: contentMode).transition(.opacity) }
+            else { placeholder() }
         }
+        .task(id: url) {
+            guard let url else { image = nil; return }
+            if let hit = ImageLoader.cached(url) { image = hit; return }
+            image = nil
+            if let got = await ImageLoader.load(url) { withAnimation(.easeOut(duration: 0.22)) { image = got } }
+        }
+    }
+}
+
+/// محمّل الصور: بدل ‎AsyncImage‎ (يلغي تحميله عند التمرير ولا يحفظ شيئًا، ويرسل هويّة «تطبيق» يردّها بعضُ الخوادم
+/// كمنتدى STKFUPM خلف حمايته) — طلبٌ بهويّة متصفّح كالموقع، وذاكرةٌ تبقى بين الصفوف، ومحاولةٌ ثانية عند التعثّر
+enum ImageLoader {
+    private static let cache: NSCache<NSURL, UIImage> = { let c = NSCache<NSURL, UIImage>(); c.countLimit = 600; return c }()
+    private static let session: URLSession = {
+        let cfg = URLSessionConfiguration.default
+        cfg.requestCachePolicy = .returnCacheDataElseLoad
+        cfg.urlCache = URLCache(memoryCapacity: 16 << 20, diskCapacity: 120 << 20)
+        cfg.timeoutIntervalForRequest = 20
+        cfg.httpAdditionalHeaders = [
+            "User-Agent": "Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+            "Accept": "image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8,*/*;q=0.5",
+            "Referer": "https://acdemia.com/"
+        ]
+        return URLSession(configuration: cfg)
+    }()
+
+    static func cached(_ url: URL) -> UIImage? { cache.object(forKey: url as NSURL) }
+
+    static func load(_ url: URL) async -> UIImage? {
+        for attempt in 0..<2 {
+            if Task.isCancelled { return nil }
+            if let (data, resp) = try? await session.data(from: url),
+               (resp as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
+               let img = UIImage(data: data) {
+                cache.setObject(img, forKey: url as NSURL)
+                return img
+            }
+            if attempt == 0 { try? await Task.sleep(nanoseconds: 600_000_000) }
+        }
+        return nil
     }
 }
 
