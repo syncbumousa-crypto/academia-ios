@@ -174,6 +174,9 @@ struct RemoteImage<Placeholder: View>: View {
 
 /// محمّل الصور: بدل ‎AsyncImage‎ (يلغي تحميله عند التمرير ولا يحفظ شيئًا، ويرسل هويّة «تطبيق» يردّها بعضُ الخوادم
 /// كمنتدى STKFUPM خلف حمايته) — طلبٌ بهويّة متصفّح كالموقع، وذاكرةٌ تبقى بين الصفوف، ومحاولةٌ ثانية عند التعثّر
+// على الخيط الرئيسيّ وحده: سجلّ التعثّر قاموسٌ عاديّ، وكانت التحميلاتُ المتوازية تكتبه معًا من خيوطٍ شتّى فيفسد
+// ويسقط التطبيق (‎-[__NSTaggedDate count]‎). والانتظارُ على الشبكة لا يحجز الخيط الرئيسيّ
+@MainActor
 enum ImageLoader {
     private static let cache: NSCache<NSURL, UIImage> = { let c = NSCache<NSURL, UIImage>(); c.countLimit = 600; return c }()
     private static let session: URLSession = {
@@ -192,7 +195,7 @@ enum ImageLoader {
     static func cached(_ url: URL) -> UIImage? { cache.object(forKey: url as NSURL) }
 
     /// تشخيص: سبب آخر تعثّرٍ لكلّ رابط (رمز الخادم أو خطأ الشبكة أو تعذّر فكّ الصورة) — يُعرض بالضغط المطوّل على الصورة
-    nonisolated(unsafe) static var failures: [URL: String] = [:]
+    static var failures: [URL: String] = [:]
 
     static func load(_ url: URL) async -> UIImage? {
         for attempt in 0..<2 {
