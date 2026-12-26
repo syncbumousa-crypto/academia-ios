@@ -1155,6 +1155,8 @@ struct InfoPopup: View {
             .opacity(shown ? 1 : 0)
         }
         .onAppear { withAnimation(.spring(response: 0.26, dampingFraction: 0.72)) { shown = true } }
+        // المنبثقة تُعرض فوق ما قد يكون مقلوبًا يسارًا (عناصر هندسيّة) — فاتّجاهها من لغة التطبيق صراحةً
+        .environment(\.layoutDirection, L10n.current == .ar ? .rightToLeft : .leftToRight)
     }
 
     private func close() {
@@ -1200,58 +1202,88 @@ struct InfoPopup: View {
         .padding(.horizontal, 24)
     }
 
-    // «مواضيع المادة»: عنوانٌ وعددٌ رقاقةً بتروليّة، وكلّ موضوعٍ صفّ: رقمه الذهبيّ · «فـ ٣» · الاسم · نسخ
+    // «مواضيع المادة» كالموقع (‎.cmt-topics‎): ورقةٌ مصمتة (بتروليّة في الداكن)، ترويسةٌ ذهبيّةٌ صلبة فيها العنوان
+    // والعدد رقاقةً كحليّة، وكلّ موضوعٍ صفّ: قرصُ ترتيبه الذهبيّ · «فـ٣» · الاسم · زرّ نسخٍ صغير في الطرف الآخر
     private var topicsCard: some View {
         let list = data.topicList
-        return glass(
-            VStack(spacing: 0) {
-                HStack {
-                    Text(L("مواضيع المادة", "Course topics")).font(.display(size: 15, weight: .regular)).foregroundStyle(theme.ink)
-                    Spacer()
-                    Text(verbatim: "\(list.count)").font(.postText(size: 12, weight: .bold)).foregroundStyle(.white)
-                        .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(Capsule().fill(Color(hex: 0x2c5e65)))
-                }
-                .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 10)
-                .overlay(alignment: .bottom) { Rectangle().fill(theme.ink.opacity(0.1)).frame(height: 1) }
-                .padding(.horizontal, 6)
-                ScrollView {
-                    VStack(spacing: 2) {
-                        if list.isEmpty {
-                            Text(L("لا توجد معلومات", "No data")).font(.postText(size: 12.5)).foregroundStyle(theme.ink.opacity(0.6)).padding(8)
-                        }
-                        ForEach(Array(list.enumerated()), id: \.offset) { i, x in
-                            HStack(spacing: 10) {
-                                Text(verbatim: "\(i + 1)").font(.postText(size: 9.5, weight: .heavy)).foregroundStyle(Color(hex: 0x14233f))
-                                    .frame(width: 17, height: 17).background(Circle().fill(Color(hex: 0xe1c172)))
-                                HStack(spacing: 8) {
-                                    if !x.num.isEmpty {
-                                        HStack(spacing: 3) {
-                                            Text(L("فـ", "Ch")).foregroundStyle(theme.ink.opacity(0.7))
-                                            Text(verbatim: x.num).fontWeight(.heavy).foregroundStyle(theme.ink)
-                                        }
-                                        .font(.postText(size: 11, weight: .bold))
-                                        .padding(.horizontal, 8).padding(.vertical, 2)
-                                        .background(Capsule().fill(theme.ink.opacity(0.08)))
-                                    }
-                                    Text(x.name.isEmpty ? "—" : x.name).font(.postText(size: 13, weight: .bold)).foregroundStyle(theme.ink)
-                                        .lineLimit(1).truncationMode(.tail)
-                                }
-                                Spacer(minLength: 0)
-                                if !x.name.isEmpty { CopyButton(text: x.name, size: .small) }
-                            }
-                            .padding(.horizontal, 8).padding(.vertical, 7)
-                        }
-                    }
-                    .padding(.leading, 10).padding(.trailing, 8).padding(.vertical, 6)
-                }
-                .frame(maxHeight: min(UIScreen.main.bounds.height * 0.58, 520))
-                .fixedSize(horizontal: false, vertical: true)
+        let k = Live.dbl("topics.scale", 1.2)
+        let dark = theme.isDark
+        let navy = Color(hex: 0x14233f), gold = Color(hex: 0xe1c172)
+        let body = dark ? Color(hex: 0x1f4850) : Color(hex: 0xf4f7f8)
+        let edge = dark ? Color(hex: 0x356169) : Color(hex: 0xc9d9dd)
+        let div = dark ? Color(hex: 0x2f5b63) : Color(hex: 0xdbe5e8)
+        let txt = dark ? Color(hex: 0xeef5f6) : navy
+        let tag = dark ? Color(hex: 0x9dc3ca) : Color(hex: 0x5d6b82)
+        let r = 14 * k
+        return VStack(spacing: 0) {
+            HStack(spacing: 10 * k) {
+                Text(L("مواضيع المادة", "Course topics")).font(.display(size: 13.5 * k, weight: .regular)).foregroundStyle(navy)
+                Spacer(minLength: 0)
+                Text(verbatim: "\(list.count)").font(.postText(size: 11 * k, weight: .bold)).foregroundStyle(gold)
+                    .padding(.horizontal, 9 * k).padding(.vertical, 4 * k)
+                    .background(Capsule().fill(navy))
+                    .environment(\.layoutDirection, .leftToRight)
             }
-            .padding(6)
-        )
-        .frame(maxWidth: 440)
+            .padding(.horizontal, 15 * k).padding(.vertical, 10 * k)
+            .background(gold)
+            ScrollView {
+                VStack(spacing: 0) {
+                    if list.isEmpty {
+                        Text(L("لا توجد معلومات", "No data")).font(.postText(size: 12.5 * k)).foregroundStyle(tag)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8 * k)
+                    }
+                    ForEach(Array(list.enumerated()), id: \.offset) { i, x in
+                        HStack(spacing: 9 * k) {
+                            Text(verbatim: "\(i + 1)").font(.postText(size: 9.5 * k, weight: .heavy)).foregroundStyle(navy)
+                                .frame(width: 17 * k, height: 17 * k).background(Circle().fill(gold))
+                            (x.num.isEmpty ? Text("") :
+                                Text(L("فـ", "Ch ")).foregroundStyle(tag) + Text(verbatim: x.num).foregroundStyle(tag) + Text(verbatim: "  "))
+                                .font(.postText(size: 12.5 * k, weight: .heavy))
+                            + Text(x.name.isEmpty ? "—" : x.name).font(.postText(size: 12.5 * k, weight: .bold)).foregroundStyle(txt)
+                            Spacer(minLength: 0)
+                            if !x.name.isEmpty { TopicCopy(text: x.name, side: 24 * k, dark: dark) }
+                        }
+                        .padding(.vertical, 7 * k)
+                        .overlay(alignment: .top) { if i > 0 { Rectangle().fill(div).frame(height: 1) } }
+                    }
+                }
+                .padding(.horizontal, 15 * k).padding(.top, 3 * k).padding(.bottom, 9 * k)
+            }
+            .frame(maxHeight: UIScreen.main.bounds.height * 0.58)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .background(body)
+        .clipShape(RoundedRectangle(cornerRadius: r, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: r, style: .continuous).strokeBorder(edge, lineWidth: 1))
+        .shadow(color: Color(hex: 0x0a1c22).opacity(0.9), radius: 23, y: 18)
+        .frame(maxWidth: 400 * k)
         .padding(.horizontal, 24)
+    }
+}
+
+/// زرّ النسخ الصغير في صفّ الموضوع (‎.cmt-copy--sm‎): مربّعٌ ٢٤ بزاوية ٧، ويصير ذهبيًّا بـ✓ لحظةً
+struct TopicCopy: View {
+    let text: String
+    let side: CGFloat
+    let dark: Bool
+    @State private var copied = false
+    var body: some View {
+        Button {
+            UIPasteboard.general.string = text
+            withAnimation(.easeOut(duration: 0.15)) { copied = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { withAnimation(.easeOut(duration: 0.15)) { copied = false } }
+        } label: {
+            Image(copied ? "ic-ok" : "ic-copy", bundle: .app).renderingMode(.template).resizable()
+                .frame(width: side * 0.54, height: side * 0.54)
+                .foregroundStyle(copied ? Color(hex: 0x14233f) : (dark ? Color(hex: 0xcfe0e3) : Color(hex: 0x46626b)))
+                .frame(width: side, height: side)
+                .background(RoundedRectangle(cornerRadius: side * 0.29, style: .continuous)
+                    .fill(copied ? Color(hex: 0xe1c172) : (dark ? Color(hex: 0x2c5e65) : Color(hex: 0xe6eef0))))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(.success, trigger: copied)
+        .accessibilityLabel(L("نسخ", "Copy"))
     }
 }
 
