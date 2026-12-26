@@ -23,7 +23,7 @@ struct PostCard: View {
 
     var body: some View {
         // «المادة» و«الغياب والتأخير» صفٌّ على الخلفية مباشرةً كالموقع (‎.post-yt‎) — لا مربّع
-        if [.info, .abs, .grade, .srcU, .srcP].contains(post.section) { infoRow } else { card }
+        if let sec = post.section, [PostSection.info, .abs, .grade, .srcU, .srcP].contains(sec) { infoRow } else { card }
     }
 
     // MARK: «المادة» كالموقع: على أرض الصفحة مباشرةً بلا مستطيل (‎.post.pk--info .post-yt‎)
@@ -34,7 +34,7 @@ struct PostCard: View {
         let d = InfoData(post.data)
         let absD = AbsView(post.data)
         let gD = GradeData(post.data)
-        let sD = SourcesData(post.data, channel: post.section)
+        let sD = SourcesData(post.data, channel: post.section ?? .srcU)
         let isSrc = post.section == .srcU || post.section == .srcP
         // ‎srcCompleteness‎: نصٌّ مكتوب (٥٠٪) + ملفٌّ مرفق (٥٠٪)
         let done = post.section == .abs ? absD.completeness : post.section == .grade ? min(100, gD.total) / 100
@@ -53,7 +53,7 @@ struct PostCard: View {
                     .background(RoundedRectangle(cornerRadius: 7).fill(theme.gold.opacity(0.16)))
                 }
                 meta
-                switch post.section {
+                switch post.section ?? .info {
                 case .abs: AbsPeek(data: absD)
                 case .grade: GradePeek(data: gD)
                 case .srcU, .srcP: SourcesPeek(data: sD, expanded: $expanded)

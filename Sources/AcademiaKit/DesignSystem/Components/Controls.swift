@@ -191,9 +191,9 @@ enum ImageLoader {
     static func load(_ url: URL) async -> UIImage? {
         for attempt in 0..<2 {
             if Task.isCancelled { return nil }
-            if let (data, resp) = try? await session.data(from: url),
-               (resp as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
-               let img = UIImage(data: data) {
+            if let r = try? await session.data(from: url),
+               (r.1 as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
+               let img = UIImage(data: r.0) {
                 cache.setObject(img, forKey: url as NSURL)
                 return img
             }
