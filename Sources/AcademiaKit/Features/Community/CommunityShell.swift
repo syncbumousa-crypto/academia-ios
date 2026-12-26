@@ -30,7 +30,7 @@ struct CommunityShell: View {
 
     private var railItems: [RailItem<Tab_>] {
         var xs: [RailItem<Tab_>] = [
-            .init(value: .library, title: L("المكتبة", "Library"), symbol: "book"),
+            .init(value: .library, title: L("اكتشف", "Discover"), symbol: "safari"),
             .init(value: .nook, title: L("الركن", "Nook"), symbol: "bookmark"),
             .init(value: .stats, title: L("البستان", "The Garden"), symbol: "tree"),
         ]
@@ -59,7 +59,7 @@ struct CommunityShell: View {
             } label: {
                 AccountTabLabel()
             }
-            Tab(L("المكتبة", "Library"), systemImage: "book", value: Tab_.library) {
+            Tab(L("اكتشف", "Discover"), systemImage: "safari", value: Tab_.library) {
                 LibraryView(community: community, showAccount: $showAccount)
                     .modifier(ContentTint())
             }
