@@ -22,8 +22,8 @@ struct LibraryView: View {
     @State private var mastH: CGFloat = 120
     @State private var lastToggle = Date.distantPast
     @FocusState private var searching: Bool
-    /// أسفلُ الصفحة الآمن (يشمل الشريطَ السفليّ) — موضعُ زرّ «+» فوقه
-    @State private var pageBottom: CGFloat = 0
+    /// بُعدُ أسفل الصفحة عن أسفل النافذة — منه يُحسب نزولُ زرّ «+» إلى سطر الشريط المصغَّر
+    @State private var fabGap: CGFloat = 0
     /// خطُّ البيت وحده (حافّة الشاشة الآمنة بلا شريط)
     static var homeInset: CGFloat {
         (UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow?.safeAreaInsets.bottom) ?? 0
@@ -101,18 +101,25 @@ struct LibraryView: View {
             // التمرير لا يُخفي الشريط بل يصغّره (أيقوناتٌ بلا أسماء) — ويغيب ما دام قسمٌ مفتوحًا
             // الشريط باقٍ دائمًا (قسمٌ مفتوحٌ دائمًا الآن — فإخفاؤه معه كان يُغيّبه على الآيباد كليًّا)
             .animation(.smooth(duration: 0.3), value: fab != nil)
-            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { pageBottom = $0 }
+            // بُعدُ أسفل حاوية الزرّ عن أسفل النافذة (الشريطُ السفليّ وخطُّ البيت)
+            .onGeometryChange(for: CGFloat.self) { g in
+                let win = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow?.bounds.height ?? 0
+                return max(0, win - g.frame(in: .global).maxY)
+            } action: { fabGap = $0 }
             .onPreferenceChange(ContributeFabKey.self) { fab = $0; model.fabShown = $0.map { !$0.disabled } ?? false }
             .overlay(alignment: .bottomTrailing) {     // جهة النهاية: يسارًا بالعربي، يمينًا بالإنجليزي
                 if let fab, !fab.disabled {        // من ساهم في القسم لا يُعرض له الزرّ
                     // يُقاس من حافّة الشاشة لا من فوق الشريط: فوقه بمسافته عادةً، وإذا صغُر الشريطُ بالنزول (الآيفون)
                     // نزل إلى سطر الشريط المصغَّر في زاويته — ارتفاعُه فوق خطّ البيت كارتفاع الشريط المصغَّر
+                    // الإزاحةُ = بُعدُ مركز الزرّ الآن عن حافّة النافذة − بُعدُ مركز الشريط المصغَّر عنها
                     let minimized = hSize == .compact && chromeHidden
+                    let nowCenter = fabGap + 16 + 23
+                    let pillCenter = Self.homeInset + Live.num("fab.pillCenter", 8)
                     ContributeFabButton(fab: fab)
-                        .padding(.trailing, 20)
-                        .padding(.bottom, minimized ? max(6, Self.homeInset - Live.num("fab.dropInset", 12)) : pageBottom + 16)
-                        .ignoresSafeArea(.container, edges: .bottom)
-                        .animation(.smooth(duration: 0.3), value: minimized)
+                        .padding(.trailing, 20).padding(.bottom, 16)
+                        .offset(y: minimized ? max(0, nowCenter - pillCenter) : 0)
+                        // بنابض الشريط نفسه تقريبًا: ينزل معه ويرتفع معه
+                        .animation(.spring(response: 0.42, dampingFraction: 0.86), value: minimized)
                         .transition(.scale(scale: 0.5).combined(with: .opacity))
                 }
             }
