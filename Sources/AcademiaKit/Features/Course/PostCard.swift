@@ -23,7 +23,7 @@ struct PostCard: View {
 
     var body: some View {
         // «المادة» و«الغياب والتأخير» صفٌّ على الخلفية مباشرةً كالموقع (‎.post-yt‎) — لا مربّع
-        if post.section == .info || post.section == .abs { infoRow } else { card }
+        if post.section == .info || post.section == .abs || post.section == .grade { infoRow } else { card }
     }
 
     // MARK: «المادة» كالموقع: على أرض الصفحة مباشرةً بلا مستطيل (‎.post.pk--info .post-yt‎)
@@ -33,7 +33,8 @@ struct PostCard: View {
     private var infoRow: some View {
         let d = InfoData(post.data)
         let absD = AbsView(post.data)
-        let done = post.section == .abs ? absD.completeness : d.completeness
+        let gD = GradeData(post.data)
+        let done = post.section == .abs ? absD.completeness : post.section == .grade ? min(100, gD.total) / 100 : d.completeness
         // قواعد الموقع (عمود القراءة): الصورة ٤٦ والفجوة ١٤ والحشوة ٢٢ على الآيباد — ٤٠ و١٦ على الآيفون
         return HStack(alignment: .top, spacing: compact ? 10 : 14) {
             PostAvatar(post: post, size: compact ? 40 : 46)
@@ -48,7 +49,11 @@ struct PostCard: View {
                     .background(RoundedRectangle(cornerRadius: 7).fill(theme.gold.opacity(0.16)))
                 }
                 meta
-                if post.section == .abs { AbsPeek(data: absD) } else { InfoPeek(data: d, course: course, expanded: $expanded) }
+                switch post.section {
+                case .abs: AbsPeek(data: absD)
+                case .grade: GradePeek(data: gD)
+                default: InfoPeek(data: d, course: course, expanded: $expanded)
+                }
                 reactRow(completeness: compact ? done : nil)
                     .padding(.top, compact ? 0 : 4)
                 if let error { Text(error).font(.plex(.caption)).foregroundStyle(Theme.danger) }
@@ -1524,5 +1529,122 @@ struct ChipPopup<C: View>: View {
             var t = Transaction(); t.disablesAnimations = true
             withTransaction(t) { dismiss() }
         }
+    }
+}
+
+
+// MARK: «توزيع الدرجات» كالموقع: كبسولة «توزيع الدرجة» ببارها ودلالاتها فوقه وتحته متناوبةً،
+// وكبسولة «طريقة التقييم»، ثمّ الملاحظة نصًّا كما كُتبت
+
+struct GradePeek: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.layoutDirection) private var dir
+    @Environment(\.horizontalSizeClass) private var hSize
+    let data: GradeData
+    @State private var pop: Int?
+    private var cs: CalmChipStyle { CalmChipStyle(dark: theme.isDark) }
+    static let colors: [UInt32] = [0x6fb094, 0xe1c172, 0x7ea8d8, 0xc98a8a, 0x9b8ec4, 0x5fb7c0, 0xd8a06a, 0x8aa0b4]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 6) {
+                Button { open(0) } label: { distChip(width: nil) }.buttonStyle(.plain)
+                if data.methodSet { Button { open(1) } label: { methodChip }.buttonStyle(.plain) }
+            }
+            if let n = data.note, !n.isEmpty {
+                Text(n).font(.postText(size: hSize == .compact ? 14 : 15.5, weight: .regular)).foregroundStyle(theme.ink)
+                    .lineSpacing(hSize == .compact ? 5 : 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .fullScreenCover(item: Binding(get: { pop.map { PopID(id: $0) } }, set: { pop = $0?.id })) { p in
+            ChipPopup { Group { if p.id == 0 { distChip(width: min(520, UIScreen.main.bounds.width - 60)) } else { methodChip.scaleEffect(1.5).padding(.horizontal, 30).padding(.vertical, 8) } } }
+                .presentationBackground(Color.black.opacity(0.45))
+        }
+    }
+
+    private struct PopID: Identifiable { let id: Int }
+    private func open(_ i: Int) { var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { pop = i } }
+
+    private func distChip(width: CGFloat?) -> some View {
+        HStack(spacing: 10) {
+            Text(L("توزيع الدرجة", "Distribution")).font(.postText(size: 11, weight: .semibold)).foregroundStyle(cs.label.opacity(0.85))
+            if data.items.isEmpty {
+                Text(verbatim: "—").font(.postText(size: 11, weight: .heavy)).foregroundStyle(cs.value)
+            } else {
+                GradeBar(rtl: dir == .rightToLeft, items: data.items, labelColor: cs.value, dark: theme.isDark)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(.horizontal, 20)
+        .frame(width: width)
+        .frame(maxWidth: width == nil ? .infinity : nil)
+        .calmChip(dark: theme.isDark)
+    }
+
+    private var methodChip: some View {
+        HStack(spacing: 5) {
+            Text(L("طريقة التقييم", "Grading method")).font(.postText(size: 11, weight: .semibold)).foregroundStyle(cs.label.opacity(0.85))
+            Text(verbatim: data.method == "std" ? "Standard" : "Average").font(.postText(size: 11, weight: .heavy)).foregroundStyle(cs.value)
+        }
+        .padding(.horizontal, 4)
+        .frame(minHeight: 30)
+        .calmChip(dark: theme.isDark)
+    }
+}
+
+/// البار: شرائح بألوان الموقع ونسبها داخلها (٤٪ فأكثر)، والباقي من المئة فارغ — والأسماء خارجه بخطّ الهويّة،
+/// الأوّل والثالث… تحته، والثاني والرابع… فوقه، كلٌّ في منتصف شريحته بعمودٍ صغيرٍ بلونها
+struct GradeBar: View {
+    let rtl: Bool       // يُمرَّر من الخارج: البار نفسه يُرسم بإحداثيّات يساريّة ثابتة
+    let items: [GradeItem]
+    let labelColor: Color
+    let dark: Bool
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let starts: [Double] = items.indices.map { i in items.prefix(i).reduce(0) { $0 + max(0, $1.pct) } }
+            ZStack(alignment: .topLeading) {
+                // البار
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 5).fill((dark ? Color.white : Color(hex: 0x14233f)).opacity(0.1))
+                    ForEach(items.indices, id: \.self) { i in
+                        let x = items[i]
+                        let segW = w * min(1, max(0, x.pct) / 100)
+                        let x0 = w * min(1, starts[i] / 100)
+                        Text(verbatim: x.pct >= 4 ? "\(x.pct.formatted(.number.precision(.fractionLength(0...1))))%" : "")
+                            .font(.display(size: 10, weight: .bold)).foregroundStyle(Color(hex: 0x14233f)).lineLimit(1)
+                            .frame(width: segW, height: 14)
+                            .background(Rectangle().fill(Color(hex: GradePeek.colors[i % GradePeek.colors.count])))
+                            .offset(x: rtl ? w - x0 - segW : x0)
+                    }
+                }
+                .frame(width: w, height: 14)
+                .clipShape(RoundedRectangle(cornerRadius: 5))
+                .offset(y: 21)
+                // الدلالات
+                ForEach(items.indices, id: \.self) { i in
+                    let x = items[i]
+                    let c = w * min(1, (starts[i] + max(0, x.pct) / 2) / 100)
+                    let cx = rtl ? w - c : c
+                    let top = i % 2 == 1
+                    VStack(spacing: 1) {
+                        if !top { stem(i) }
+                        Text(x.name.isEmpty ? "—" : x.name).font(.display(size: 10, weight: .bold)).foregroundStyle(labelColor)
+                            .lineLimit(1).fixedSize()
+                        if top { stem(i) }
+                    }
+                    .frame(width: 200)
+                    .position(x: cx, y: top ? 21 - 10 : 21 + 14 + 10)
+                }
+            }
+        }
+        .frame(height: 21 + 14 + 21)
+        .environment(\.layoutDirection, .leftToRight)
+    }
+
+    private func stem(_ i: Int) -> some View {
+        RoundedRectangle(cornerRadius: 2).fill(Color(hex: GradePeek.colors[i % GradePeek.colors.count])).opacity(0.85).frame(width: 2, height: 6)
     }
 }

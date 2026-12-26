@@ -199,9 +199,12 @@ struct GradeData: Hashable, Sendable {
     var method: String
     var items: [GradeItem]
     var note: String?
+    /// كُتبت طريقة التقييم فعلًا؟ (الموقع لا يرسم كبسولتها إلّا حينئذ)
+    var methodSet = false
 
     init(_ j: JSONValue?) {
         method = j?["method"]?.string ?? "avg"
+        methodSet = (j?["method"]?.string ?? "").isEmpty == false
         items = (j?["items"]?.array ?? []).enumerated().map { i, it in
             GradeItem(id: i, name: it["name"]?.string ?? "", pct: it["pct"]?.double ?? it["w"]?.double ?? 0)
         }
