@@ -45,7 +45,7 @@ struct PostCard: View {
                     .background(RoundedRectangle(cornerRadius: 7).fill(theme.gold.opacity(0.16)))
                 }
                 meta
-                InfoPeek(data: d, expanded: $expanded)
+                InfoPeek(data: d, course: course, expanded: $expanded)
                 reactRow(completeness: compact ? d.completeness : nil)
                     .padding(.top, compact ? 0 : 4)
                 if let error { Text(error).font(.plex(.caption)).foregroundStyle(Theme.danger) }
@@ -582,7 +582,10 @@ struct InfoPeek: View {
     @Environment(\.theme) private var theme
     @Environment(\.horizontalSizeClass) private var hSize
     let data: InfoData
+    let course: Course
     @Binding var expanded: Bool
+    /// منبثقتا الموقع (‎openChip‎): «الكتاب» كتابٌ كبيرٌ واسمه ونسخه، و«المواضيع» قائمتها كاملة
+    @State private var pop: InfoPopKind?
 
     private var chips: [(String?, String, String?)] {
         var c: [(String?, String, String?)] = []
@@ -595,11 +598,28 @@ struct InfoPeek: View {
     }
 
     var body: some View {
+        content
+            .fullScreenCover(item: $pop) { k in
+                InfoPopup(kind: k, data: data, course: course)
+                    .presentationBackground(Color.black.opacity(0.45))
+            }
+    }
+
+    @ViewBuilder private var content: some View {
         let full = data.desc ?? ""
         VStack(alignment: .leading, spacing: 6) {
             if !chips.isEmpty {
                 FlowLayout(spacing: 6) {
-                    ForEach(Array(chips.enumerated()), id: \.offset) { _, c in chip(c.0, c.1, c.2) }
+                    ForEach(Array(chips.enumerated()), id: \.offset) { _, c in
+                        // الكتاب والمواضيع يُضغطان (منبثقة)، واللغة والنوعيّة والترابط كلمةٌ تُقرأ في مكانها كالموقع
+                        let kind: InfoPopKind? = c.0 == nil ? .book : (c.0 == L("مواضيع المادة", "Course topics") ? .topics : nil)
+                        if let kind {
+                            Button { var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { pop = kind } } label: { chip(c.0, c.1, c.2) }
+                                .buttonStyle(.plain)
+                        } else {
+                            chip(c.0, c.1, c.2)
+                        }
+                    }
                 }
             }
             if !full.isEmpty {
@@ -968,5 +988,163 @@ extension View {
             .padding(.horizontal, 10).frame(minHeight: 24)
             .background(Capsule().fill(st.fill))
             .overlay(Capsule().strokeBorder(st.line, lineWidth: 1))
+    }
+}
+
+
+// MARK: منبثقتا «المادة» (كالموقع: ‎.cmt-book‎ و‎.cmt-topics‎ بزجاج المنبثقات)
+
+enum InfoPopKind: Int, Identifiable { case book, topics; var id: Int { rawValue } }
+
+struct InfoPopup: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
+    let kind: InfoPopKind
+    let data: InfoData
+    let course: Course
+    @State private var shown = false
+
+    var body: some View {
+        ZStack {
+            // لا تُغلق إلّا بلمسةٍ خارج اللوح
+            Color.clear.contentShape(Rectangle()).onTapGesture { close() }
+            Group {
+                switch kind {
+                case .book: bookCard
+                case .topics: topicsCard
+                }
+            }
+            .scaleEffect(shown ? 1 : 0.9)
+            .opacity(shown ? 1 : 0)
+        }
+        .onAppear { withAnimation(.spring(response: 0.26, dampingFraction: 0.72)) { shown = true } }
+    }
+
+    private func close() {
+        withAnimation(.easeIn(duration: 0.14)) { shown = false }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+            var t = Transaction(); t.disablesAnimations = true
+            withTransaction(t) { dismiss() }
+        }
+    }
+
+    /// لوح الزجاج: صبغة السطح ‎84%‎ وتمويه ما خلفه وحرفٌ شعريّ وظلٌّ ناعم وزاوية ٢٦
+    private func glass<V: View>(_ v: V) -> some View {
+        v.background {
+            RoundedRectangle(cornerRadius: 26, style: .continuous).fill(.ultraThinMaterial)
+                .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(theme.surface.opacity(0.84)))
+        }
+        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(.white.opacity(theme.isDark ? 0.08 : 0.5), lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .shadow(color: .black.opacity(0.4), radius: 25, y: 16)
+    }
+
+    // «الكتاب»: كتابٌ كبيرٌ ثلاثيّ الأبعاد، وتحته اسمه رقاقةً ويمينه زرّ النسخ
+    private var bookCard: some View {
+        let name = data.book ?? ""
+        return glass(
+            VStack(spacing: 20) {
+                BookCover(course: course, imageURL: APIClient.assetURL(data.bookImg), width: 150)
+                    .padding(.horizontal, 10)
+                HStack(spacing: 8) {
+                    CopyButton(text: name, size: .large)
+                    Text(name.isEmpty ? "—" : name)
+                        .font(.postText(size: 14.5, weight: .bold)).foregroundStyle(theme.ink)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(theme.ink.opacity(0.08)))
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(theme.isDark ? 0.08 : 0.4), lineWidth: 1))
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 34).padding(.top, 30).padding(.bottom, 26)
+        )
+        .frame(maxWidth: 560)
+        .padding(.horizontal, 24)
+    }
+
+    // «مواضيع المادة»: عنوانٌ وعددٌ رقاقةً بتروليّة، وكلّ موضوعٍ صفّ: رقمه الذهبيّ · «فـ ٣» · الاسم · نسخ
+    private var topicsCard: some View {
+        let list = data.topicList
+        return glass(
+            VStack(spacing: 0) {
+                HStack {
+                    Text(L("مواضيع المادة", "Course topics")).font(.display(size: 15, weight: .regular)).foregroundStyle(theme.ink)
+                    Spacer()
+                    Text(verbatim: "\(list.count)").font(.postText(size: 12, weight: .bold)).foregroundStyle(.white)
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(Capsule().fill(Color(hex: 0x2c5e65)))
+                }
+                .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 10)
+                .overlay(alignment: .bottom) { Rectangle().fill(theme.ink.opacity(0.1)).frame(height: 1) }
+                .padding(.horizontal, 6)
+                ScrollView {
+                    VStack(spacing: 2) {
+                        if list.isEmpty {
+                            Text(L("لا توجد معلومات", "No data")).font(.postText(size: 12.5)).foregroundStyle(theme.ink.opacity(0.6)).padding(8)
+                        }
+                        ForEach(Array(list.enumerated()), id: \.offset) { i, x in
+                            HStack(spacing: 10) {
+                                Text(verbatim: "\(i + 1)").font(.postText(size: 9.5, weight: .heavy)).foregroundStyle(Color(hex: 0x14233f))
+                                    .frame(width: 17, height: 17).background(Circle().fill(Color(hex: 0xe1c172)))
+                                HStack(spacing: 8) {
+                                    if !x.num.isEmpty {
+                                        HStack(spacing: 3) {
+                                            Text(L("فـ", "Ch")).foregroundStyle(theme.ink.opacity(0.7))
+                                            Text(verbatim: x.num).fontWeight(.heavy).foregroundStyle(theme.ink)
+                                        }
+                                        .font(.postText(size: 11, weight: .bold))
+                                        .padding(.horizontal, 8).padding(.vertical, 2)
+                                        .background(Capsule().fill(theme.ink.opacity(0.08)))
+                                    }
+                                    Text(x.name.isEmpty ? "—" : x.name).font(.postText(size: 13, weight: .bold)).foregroundStyle(theme.ink)
+                                        .lineLimit(1).truncationMode(.tail)
+                                }
+                                Spacer(minLength: 0)
+                                if !x.name.isEmpty { CopyButton(text: x.name, size: .small) }
+                            }
+                            .padding(.horizontal, 8).padding(.vertical, 7)
+                        }
+                    }
+                    .padding(.leading, 10).padding(.trailing, 8).padding(.vertical, 6)
+                }
+                .frame(maxHeight: min(UIScreen.main.bounds.height * 0.58, 520))
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(6)
+        )
+        .frame(maxWidth: 440)
+        .padding(.horizontal, 24)
+    }
+}
+
+/// زرّ النسخ: ينسخ ويصير ذهبيًّا بعلامة ✓ لحظةً (‎.cmt-copy.is-copied‎)
+struct CopyButton: View {
+    enum Size { case large, small }
+    @Environment(\.theme) private var theme
+    let text: String
+    var size: Size = .large
+    @State private var copied = false
+
+    var body: some View {
+        Button {
+            UIPasteboard.general.string = text
+            withAnimation(.easeOut(duration: 0.15)) { copied = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { withAnimation(.easeOut(duration: 0.15)) { copied = false } }
+        } label: {
+            Image(copied ? "ic-ok" : "ic-copy").renderingMode(.template).resizable()
+                .frame(width: size == .large ? 18 : 16, height: size == .large ? 18 : 16)
+                .foregroundStyle(copied ? Color(hex: 0x14233f) : theme.ink.opacity(size == .large ? 1 : 0.6))
+                .frame(width: size == .large ? 42 : 34)
+                .frame(maxHeight: size == .large ? .infinity : 34)
+                .frame(minHeight: size == .large ? 42 : 34)
+                .background(RoundedRectangle(cornerRadius: size == .large ? 14 : 12, style: .continuous)
+                    .fill(copied ? Color(hex: 0xe1c172) : theme.ink.opacity(size == .large ? 0.08 : 0)))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(.white.opacity(size == .large && !copied ? (theme.isDark ? 0.08 : 0.4) : 0), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(.success, trigger: copied)
+        .accessibilityLabel(L("نسخ", "Copy"))
     }
 }

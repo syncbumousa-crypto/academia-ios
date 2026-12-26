@@ -4,6 +4,11 @@ import Foundation
 
 // MARK: - «المادة» (info)
 
+struct InfoTopic: Hashable, Sendable {
+    var num: String
+    var name: String
+}
+
 struct InfoData: Hashable, Sendable {
     var book: String?
     var bookImg: String?
@@ -12,9 +17,16 @@ struct InfoData: Hashable, Sendable {
     var type: String?        // none | theory | practical | both
     var rel: Int?            // نسبة الترابط بالمنهج ٠–١٠٠
     var topics: Int = 0      // عدد المواضيع المكتوبة
+    /// المواضيع نفسها (رقم الفصل والاسم) — لمنبثقة «مواضيع المادة»
+    var topicList: [InfoTopic] = []
 
     init(_ j: JSONValue?) {
-        topics = (j?["topics"]?.array ?? []).filter { ($0["num"]?.string ?? "").isEmpty == false || ($0["name"]?.string ?? "").isEmpty == false }.count
+        topicList = (j?["topics"]?.array ?? []).compactMap { x in
+            let num = x["num"]?.string ?? x["num"]?.int.map(String.init) ?? ""
+            let name = x["name"]?.string ?? ""
+            return num.isEmpty && name.isEmpty ? nil : InfoTopic(num: num, name: name)
+        }
+        topics = topicList.count
         book = j?["book"]?.string
         bookImg = j?["bookImg"]?.string
         desc = j?["desc"]?.string ?? HTMLText.plain(j?["descH"]?.string)
