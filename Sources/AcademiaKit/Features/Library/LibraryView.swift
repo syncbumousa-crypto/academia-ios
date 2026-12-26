@@ -905,7 +905,7 @@ struct NotificationsPage: View {
 enum TabBarProbe {
     /// بُعد مركز الشريط المصغَّر عن أسفل النافذة (نقاط) — يُقاس على الجهاز مرّةً ثم يُستعمل؛ وقبل ذلك تقديرٌ من التسجيل
     @MainActor static var minFromBottom: CGFloat = {
-        let v = UserDefaults.standard.double(forKey: "tabbar.minFromBottom")
+        let v = UserDefaults.standard.double(forKey: "tabbar.minFromBottom2")
         return v > 0 ? v : 31
     }()
     @MainActor static var learnedAt: Date = .distantPast
@@ -927,7 +927,7 @@ enum TabBarProbe {
         let d = w.bounds.maxY - mid
         guard d > 10, d < 120, abs(d - minFromBottom) > 1 else { return }
         minFromBottom = d
-        UserDefaults.standard.set(Double(d), forKey: "tabbar.minFromBottom")
+        UserDefaults.standard.set(Double(d), forKey: "tabbar.minFromBottom2")
     }
     /// إطارُ الكبسولة الظاهرة فعلًا (أصغرُ طبقةٍ عريضة ظاهرة بارتفاع زرّ) — إن كان الشريط مصغَّرًا
     @MainActor static func pillFrame() -> CGRect? {
