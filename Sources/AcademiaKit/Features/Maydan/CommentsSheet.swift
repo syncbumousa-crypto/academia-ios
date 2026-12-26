@@ -84,7 +84,7 @@ struct CommentsSheet: View {
             HStack(spacing: 6) {
                 AvatarView(name: c.name, img: c.img, size: 24)
                 Text(c.name ?? "").font(.plex(.caption, weight: .bold)).foregroundStyle(theme.ink)
-                if let d = c.date { Text(d.formatted(.relative(presentation: .named))).font(.plex(.caption2)).foregroundStyle(theme.inkSoft) }
+                if let d = c.date { Text(verbatim: SiteDate.ago(d)).font(.plex(.caption2)).foregroundStyle(theme.inkSoft) }
                 Spacer()
                 Button { Task { await store.toggleLike(c) } } label: {
                     Label("\(c.lk?.int ?? 0)", systemImage: c.mine?.bool == true ? "heart.fill" : "heart")

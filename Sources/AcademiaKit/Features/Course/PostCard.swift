@@ -89,7 +89,7 @@ struct PostCard: View {
                 Button { absoluteDate.toggle() } label: {
                     HStack(spacing: 4) {
                         Circle().strokeBorder(theme.inkSoft, lineWidth: 1).frame(width: 5, height: 5)
-                        Text(absoluteDate ? date.formatted(date: .abbreviated, time: .omitted) : date.formatted(.relative(presentation: .named)))
+                        Text(verbatim: absoluteDate ? SiteDate.absolute(date) : SiteDate.ago(date))
                             .font(.postText(size: compact ? 11 : 12.5, weight: .medium)).foregroundStyle(theme.inkSoft.opacity(compact ? 1 : 0.8))
                     }
                 }
@@ -192,7 +192,7 @@ struct PostCard: View {
                 }
                 if let d = post.date {
                     Button { absoluteDate.toggle() } label: {
-                        Text(absoluteDate ? d.formatted(date: .abbreviated, time: .omitted) : d.formatted(.relative(presentation: .named)))
+                        Text(verbatim: absoluteDate ? SiteDate.absolute(d) : SiteDate.ago(d))
                             .font(.plex(.caption)).foregroundStyle(theme.inkSoft)
                     }
                     .buttonStyle(.plain)
@@ -504,7 +504,7 @@ struct DoctorEntryRow: View {
                         Button { absoluteDate.toggle() } label: {
                             HStack(spacing: 4) {
                                 Circle().strokeBorder(theme.inkSoft, lineWidth: 1).frame(width: 5, height: 5)
-                                Text(absoluteDate ? d.formatted(date: .abbreviated, time: .omitted) : d.formatted(.relative(presentation: .named)))
+                                Text(verbatim: absoluteDate ? SiteDate.absolute(d) : SiteDate.ago(d))
                                     .font(.postText(size: 11, weight: .medium)).foregroundStyle(theme.inkSoft)
                             }
                         }

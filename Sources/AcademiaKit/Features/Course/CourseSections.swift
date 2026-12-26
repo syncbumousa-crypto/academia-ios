@@ -590,7 +590,7 @@ struct CourseSections: View {
                                 Text(p.authorName).font(.display(size: 14, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1)
                                 HStack(spacing: 4) {
                                     if let t { Text(t.title(community).now) }
-                                    if let d = p.date { Text(verbatim: "·"); Text(d.formatted(.relative(presentation: .named))) }
+                                    if let d = p.date { Text(verbatim: "·"); Text(verbatim: SiteDate.ago(d)) }
                                 }
                                 .font(.postText(size: 11)).foregroundStyle(theme.inkSoft)
                             }
