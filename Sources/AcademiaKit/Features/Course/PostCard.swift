@@ -985,7 +985,12 @@ struct PostAvatar: View {
                 Circle().fill(Color(hex: PostAvatar.letterColors[Int(ch.unicodeScalars.first!.value) % PostAvatar.letterColors.count]))
                 Text(verbatim: ch).font(.plex(size: size * 0.41, weight: .semibold)).foregroundStyle(.white)
             } else if let img = post.u?.img, !img.hasPrefix("data:"), let url = APIClient.assetURL(img) {
-                RemoteImage(url: url) { flat }
+                // صور المنتدى من نسختنا أوّلًا (‎/api/avatar‎)، ثمّ من أصلها إن تعثّرت
+                if let mirror = APIClient.avatarMirror(url) {
+                    RemoteImage(url: mirror, fallback: url) { flat }
+                } else {
+                    RemoteImage(url: url) { flat }
+                }
             } else {
                 flat
             }
@@ -997,7 +1002,10 @@ struct PostAvatar: View {
             if let img = post.u?.img, let url = APIClient.assetURL(img) {
                 Text(verbatim: url.absoluteString)
                 Text(verbatim: ImageLoader.cached(url) != nil ? "OK — loaded" : (ImageLoader.failures[url] ?? "no result yet"))
-                Button { UIPasteboard.general.string = url.absoluteString + "\n" + (ImageLoader.failures[url] ?? "ok") } label: { Label("نسخ التشخيص", systemImage: "doc.on.doc") }
+                if let m = APIClient.avatarMirror(url) {
+                    Text(verbatim: "mirror: " + (ImageLoader.cached(m) != nil ? "OK — loaded" : (ImageLoader.failures[m] ?? "no result yet")))
+                }
+                Button { UIPasteboard.general.string = url.absoluteString + "\n" + (ImageLoader.failures[url] ?? "ok") + "\nmirror: " + (APIClient.avatarMirror(url).flatMap { ImageLoader.failures[$0] } ?? "ok/none") } label: { Label("نسخ التشخيص", systemImage: "doc.on.doc") }
             } else {
                 Text(verbatim: "no img: " + (post.u?.img ?? "nil"))
             }

@@ -151,6 +151,8 @@ struct Chip: View {
 /// صورة بعيدة بخبءٍ في الذاكرة والقرص (URLCache)
 struct RemoteImage<Placeholder: View>: View {
     let url: URL?
+    /// يُجرَّب إن تعثّر الأوّل (نسختُنا من الصورة ثمّ أصلُها)
+    var fallback: URL? = nil
     var contentMode: ContentMode = .fill
     @ViewBuilder var placeholder: () -> Placeholder
     @State private var image: UIImage?
@@ -162,9 +164,10 @@ struct RemoteImage<Placeholder: View>: View {
         }
         .task(id: url) {
             guard let url else { image = nil; return }
-            if let hit = ImageLoader.cached(url) { image = hit; return }
+            if let hit = ImageLoader.cached(url) ?? fallback.flatMap(ImageLoader.cached) { image = hit; return }
             image = nil
-            if let got = await ImageLoader.load(url) { withAnimation(.easeOut(duration: 0.22)) { image = got } }
+            if let got = await ImageLoader.load(url) { withAnimation(.easeOut(duration: 0.22)) { image = got }; return }
+            if let fb = fallback, let got = await ImageLoader.load(fb) { withAnimation(.easeOut(duration: 0.22)) { image = got } }
         }
     }
 }

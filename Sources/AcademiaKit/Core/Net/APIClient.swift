@@ -140,6 +140,14 @@ actor APIClient {
         return URL(string: s, relativeTo: site)?.absoluteURL
     }
 
+    /// صورة مساهمٍ منقولة من منتدى STKFUPM ⇐ نسختُها عندنا (‎/api/avatar‎): الخادمُ يجلبها أوّلَ مرّة ويحفظها
+    static func avatarMirror(_ url: URL?) -> URL? {
+        guard let url, url.host == "community.stkfupm.com" else { return nil }
+        var c = URLComponents(string: functionsRoot + "/api/avatar")
+        c?.queryItems = [URLQueryItem(name: "u", value: url.absoluteString)]
+        return c?.url
+    }
+
     /// صور البطائق تُخبز ثلاثًا: `original/` ⇐ `light/` أو `dark/` حسب الجلد
     static func cardImageVariant(_ html: String, dark: Bool) -> String {
         html.replacingOccurrences(of: "assets/cards/original/", with: "assets/cards/\(dark ? "dark" : "light")/")
