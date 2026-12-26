@@ -18,7 +18,7 @@ final class CourseStore {
         self.community = community
         self.key = key
         if let cached = DiskCache.load([Post].self, key: "posts.\(community.rawValue).\(key)") {
-            posts = cached
+            posts = cached + DemoPosts.posts(key)
         }
         dislikes = Set(LocalPrefs.get("dislikes", as: [String].self) ?? [])
     }
@@ -28,7 +28,7 @@ final class CourseStore {
         loading = true; defer { loading = false }
         do {
             let r: PostsResponse = try await APIClient.shared.json(.init(path: "/posts", query: [.init(name: "code", value: key)], community: community))
-            posts = r.posts
+            posts = r.posts + DemoPosts.posts(key)
             loaded = true
             error = nil
             DiskCache.save(r.posts, key: "posts.\(community.rawValue).\(key)")
@@ -137,5 +137,21 @@ final class CourseStoreCache {
         let s = CourseStore(community: community, key: key)
         stores[k] = s
         return s
+    }
+}
+
+
+/// مساهماتٌ وهميّة للتجربة (إسلامي 111): في التطبيق وحده — لا تُرسل للموقع ولا يراها أحد غيرك.
+/// تُطفأ بـ‎UserDefaults "demo.posts" = false‎ أو بحذف الملف
+enum DemoPosts {
+    nonisolated(unsafe) private static var memo: [Post]?
+    static func posts(_ key: String) -> [Post] {
+        guard key == "IAS 111", UserDefaults.standard.object(forKey: "demo.posts") as? Bool ?? true else { return [] }
+        if let memo { return memo }
+        guard let u = Bundle.app.url(forResource: "demo-IAS111", withExtension: "json"),
+              let d = try? Data(contentsOf: u),
+              let r = try? JSONDecoder().decode(PostsResponse.self, from: d) else { memo = []; return [] }
+        memo = r.posts
+        return r.posts
     }
 }
