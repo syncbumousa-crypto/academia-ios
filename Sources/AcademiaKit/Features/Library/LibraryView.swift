@@ -127,6 +127,7 @@ struct LibraryView: View {
             .task(id: barMinimized) {
                 guard barMinimized, hSize == .compact else { return }
                 var calm = 0
+                let since = Date.now
                 while !Task.isCancelled {
                     try? await Task.sleep(nanoseconds: 33_000_000)
                     // لا يكبر الشريطُ إلّا بصعود: فقراءةٌ «كبير» بلا صعودٍ بعد التصغير خطأُ قراءة تُهمَل،
@@ -134,7 +135,7 @@ struct LibraryView: View {
                     if upSinceMin, TabBarProbe.isMinimized() == false { calm += 1 } else { calm = 0 }
                     if calm >= 3 { withAnimation(.spring(response: 0.36, dampingFraction: 0.9)) { barMinimized = false }; return }
                     // بعد استقرار الشريط المصغَّر يُتعلَّم موضعُه الحقيقيّ مرّةً (للمرّات القادمة، لا يحرّك الزرّ الآن)
-                    TabBarProbe.learnMinimized()
+                    if Date.now.timeIntervalSince(since) > 0.6 { TabBarProbe.learnMinimized() }
                 }
             }
             .onPreferenceChange(ContributeFabKey.self) { fab = $0; model.fabShown = $0.map { !$0.disabled } ?? false }
@@ -150,7 +151,8 @@ struct LibraryView: View {
                             Button("نسخ تشخيص الشريط") { UIPasteboard.general.string = TabBarProbe.dump() }
                         }
                         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).midY } action: { fabMid = $0 }
-                        .padding(.trailing, 20).padding(.bottom, 16)
+                        // بُعدُه عن حافّة النافذة كبُعد كبسولة الشريط المصغَّر عن الحافّة الأخرى
+                        .padding(.trailing, Live.num("fab.edge", 9)).padding(.bottom, 16)
                         .offset(y: minimized ? drop : 0)
                         // بنابض شريط النظام (قريبٌ من منحناه): ينزل معه ويرتفع معه
                         .animation(.spring(response: 0.36, dampingFraction: 0.9), value: minimized)
@@ -904,7 +906,7 @@ enum TabBarProbe {
     /// بُعد مركز الشريط المصغَّر عن أسفل النافذة (نقاط) — يُقاس على الجهاز مرّةً ثم يُستعمل؛ وقبل ذلك تقديرٌ من التسجيل
     @MainActor static var minFromBottom: CGFloat = {
         let v = UserDefaults.standard.double(forKey: "tabbar.minFromBottom")
-        return v > 0 ? v : 30
+        return v > 0 ? v : 31
     }()
     @MainActor static var learnedAt: Date = .distantPast
 
@@ -919,9 +921,10 @@ enum TabBarProbe {
     }
     /// يقرأ إطار الشريط وهو مصغَّرٌ مستقرّ، ويحفظ بُعده عن أسفل النافذة
     @MainActor static func learnMinimized() {
-        guard Date.now.timeIntervalSince(learnedAt) > 2, let w = window(), let pill = pillFrame() else { return }
+        // إطارُ ‎UITabBar‎ نفسه بعد استقرار التصغير هو ما طابق الكبسولةَ في التسجيل (لا لحظةَ بدئه)
+        guard Date.now.timeIntervalSince(learnedAt) > 2, let w = window(), let mid = midY() else { return }
         learnedAt = .now
-        let d = w.bounds.maxY - pill.midY
+        let d = w.bounds.maxY - mid
         guard d > 10, d < 120, abs(d - minFromBottom) > 1 else { return }
         minFromBottom = d
         UserDefaults.standard.set(Double(d), forKey: "tabbar.minFromBottom")
