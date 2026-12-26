@@ -24,6 +24,8 @@ struct LibraryView: View {
     @FocusState private var searching: Bool
     /// الشريطُ السفليّ مصغَّرٌ الآن (بحكم التمرير كما يحكم النظام)، ومركزُه ومركزُ زرّ «+» في النافذة
     @State private var barMinimized = false
+    /// صعد القارئ منذ صغُر الشريط؟ (لا يكبر الشريط إلّا بصعود)
+    @State private var upSinceMin = false
     @State private var tabBarMid: CGFloat = 0
     @State private var fabMid: CGFloat = 0
     /// خطُّ البيت وحده (حافّة الشاشة الآمنة بلا شريط)
@@ -84,7 +86,9 @@ struct LibraryView: View {
                         // فيُقرأ حالُه هو (‎TabBarProbe.isMinimized‎) — إلّا إن تعذّرت قراءتُه
                         let real = TabBarProbe.isMinimized()
                         let m: Bool? = new.y < 8 || new.room < 1 ? false : (d > 1.5 ? true : (d < -1.5 && real == nil ? false : nil))
-                        if let m, m != barMinimized { barMinimized = m; if m { tabBarMid = TabBarProbe.midY() ?? tabBarMid } }
+                        if let m, m != barMinimized { barMinimized = m; if m { tabBarMid = TabBarProbe.midY() ?? tabBarMid; upSinceMin = false } }
+                        if barMinimized && d < -1.5 { upSinceMin = true }
+                        if barMinimized && d > 1.5 { upSinceMin = false }
                     }
                     // الصفحة القصيرة (لا قسمَ مفتوح) لا تُخفي شيئًا: كان الإخفاء يغيّر مساحتها فيردّها فيُظهر — فتتلقلق
                     guard new.room > 160 else { if chromeHidden { withAnimation(.smooth(duration: 0.3)) { chromeHidden = false; model.railHidden = false } }; return }
@@ -117,9 +121,13 @@ struct LibraryView: View {
             // ولا يرتفع وحده والشريطُ باقٍ صغيرًا
             .task(id: barMinimized) {
                 guard barMinimized, hSize == .compact else { return }
+                var calm = 0
                 while !Task.isCancelled {
                     try? await Task.sleep(nanoseconds: 33_000_000)
-                    if TabBarProbe.isMinimized() == false { barMinimized = false; return }
+                    // لا يكبر الشريطُ إلّا بصعود: فقراءةٌ «كبير» بلا صعودٍ بعد التصغير خطأُ قراءة تُهمَل،
+                    // ولا يُصدَّق إلّا ثلاثُ قراءاتٍ متتالية (~١٠٠ م.ث) — فلا يقفز «+» وحده والشريطُ صغير
+                    if upSinceMin, TabBarProbe.isMinimized() == false { calm += 1 } else { calm = 0 }
+                    if calm >= 3 { barMinimized = false; return }
                 }
             }
             .onPreferenceChange(ContributeFabKey.self) { fab = $0; model.fabShown = $0.map { !$0.disabled } ?? false }
@@ -908,6 +916,22 @@ enum TabBarProbe {
             return nil
         }
         guard let bar = find(win), bar.bounds.width > 100 else { return nil }
+        // أوّلًا: كم زرَّ تبويبٍ ظاهرًا فيه؟ كاملًا أزرارُه كلُّها، ومصغَّرًا زرٌّ واحد
+        var buttons = 0
+        func count(_ v: UIView, _ depth: Int) {
+            for s in v.subviews where !s.isHidden && s.alpha > 0.01 && s.bounds.width > 4 {
+                let name = String(describing: type(of: s))
+                if name.contains("TabBarButton") || name.contains("TabButton") {
+                    let f = s.convert(s.bounds, to: bar)
+                    if bar.bounds.insetBy(dx: -2, dy: -40).intersects(f) { buttons += 1 }
+                    continue
+                }
+                if depth < 5 { count(s, depth + 1) }
+            }
+        }
+        count(bar, 0)
+        if buttons >= 2 { return false }
+        if buttons == 1 { return true }
         var widest: CGFloat = 0
         func walk(_ v: UIView, _ depth: Int) {
             for s in v.subviews where !s.isHidden && s.alpha > 0.01 {
