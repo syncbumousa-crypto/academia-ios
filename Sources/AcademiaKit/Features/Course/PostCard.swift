@@ -756,7 +756,7 @@ struct ClampedText: View {
     private static var refWidth: CGFloat { Live.num("clamp.width", 820) }
     private static var refSize: CGFloat { Live.num("clamp.size", 17) }
     private var uiFont: UIFont {
-        UIFont(name: Typeface.plex.body(.regular), size: Self.refSize) ?? .systemFont(ofSize: Self.refSize)
+        UIFont(name: Typeface.plex.body(.regular), size: size) ?? .systemFont(ofSize: size)
     }
 
     private func height(_ s: String, _ w: CGFloat) -> CGFloat {
@@ -798,7 +798,7 @@ struct ClampedText: View {
     /// أطول بدايةٍ (على حدّ كلمة) تتّسع مع «… ⌄» في الأسطر المسموحة — أو nil إن اتّسع النصّ كلّه
     private func fit(_ w: CGFloat) -> String? {
         guard w > 0 else { return nil }
-        let key = "\(lines)|\(Int(w))|\(Self.refSize)|\(text)" as NSString
+        let key = "\(lines)|\(Int(w))|\(size)|\(text)" as NSString
         if let hit = Self.fitCache.object(forKey: key) { return hit.length == 0 ? nil : hit as String }
         let r = fitCompute(w)
         Self.fitCache.setObject((r ?? "") as NSString, forKey: key)
@@ -808,15 +808,19 @@ struct ClampedText: View {
     private func fitCompute(_ w: CGFloat) -> String? {
         // النصّ يُعرض كما كُتب (بأسطره وفراغاته) — القصّ يقيس حجمه بهيئته الأصليّة ويقف عند حدّه، ولا يضغط أسطره.
         // القطع: كلمةٌ مع ما يليها من فراغٍ أو سطرٍ جديد، فبادئةُ القطع هي النصّ الأصليّ نفسه حتّى موضع القصّ
-        if lineCount(text, w) <= lines { return nil }
+        if lineCount(bidi(text), w) <= lines { return nil }
+        // في المطويّ وحده: الأسطر الفارغة لا تأكل السطرين (كان «Term 132» وحده ثمّ سطرٌ فارغ فيُقصّ) —
+        // والأسطرُ المكتوبة تبقى أسطرًا، والمفتوحُ بهيئته كاملة
+        let src = text.split(separator: "\n", omittingEmptySubsequences: false)
+            .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.joined(separator: "\n")
         var chunks: [Substring] = []
-        var start = text.startIndex, inSpace = false
-        for idx in text.indices {
-            let ws = text[idx].isWhitespace || text[idx].isNewline
-            if inSpace && !ws { chunks.append(text[start..<idx]); start = idx }
+        var start = src.startIndex, inSpace = false
+        for idx in src.indices {
+            let ws = src[idx].isWhitespace || src[idx].isNewline
+            if inSpace && !ws { chunks.append(src[start..<idx]); start = idx }
             inSpace = ws
         }
-        chunks.append(text[start...])
+        chunks.append(src[start...])
         let prefix: (Int) -> String = { n in
             String(chunks.prefix(n).joined()).replacingOccurrences(of: #"\s+$"#, with: "", options: .regularExpression)
         }
@@ -825,15 +829,22 @@ struct ClampedText: View {
         let tail = "… oo"
         while lo <= hi {
             let mid = (lo + hi) / 2
-            if lineCount(prefix(mid) + tail, w) <= lines { best = mid; lo = mid + 1 } else { hi = mid - 1 }
+            if lineCount(bidi(prefix(mid) + tail), w) <= lines { best = mid; lo = mid + 1 } else { hi = mid - 1 }
         }
         return prefix(best) + "… "
     }
 
+    /// كلّ سطرٍ يبدأ بعلامة اتّجاهٍ يمينيّة في العربيّة: السطرُ الذي يبدأ بحرفٍ إنجليزيّ («Term 132») كان يُعدّ سطرًا
+    /// يساريًّا فيقع «…» والسهم في أوّله لا في آخره
+    private func bidi(_ s: String) -> String {
+        dir == .rightToLeft ? "\u{200F}" + s.replacingOccurrences(of: "\n", with: "\n\u{200F}") : s
+    }
+
     var body: some View {
-        let cut = expanded ? nil : fit(Self.refWidth)
+        // سطران على عرض الجهاز نفسه — فكلُّ مساهمةٍ مطويّةٍ بالقدر نفسه، والسهمُ آخرَ السطر الثاني دائمًا
+        let cut = expanded ? nil : fit(width)
         let long = expanded || cut != nil
-        let base = Text(cut ?? text).foregroundStyle(theme.ink)
+        let base = Text(bidi(cut ?? text)).foregroundStyle(theme.ink)
         let line = long
             ? base + Text(verbatim: expanded ? " " : "") + Text(Image(systemName: expanded ? "chevron.up" : "chevron.down")).font(.system(size: 11, weight: .bold)).foregroundStyle(theme.inkSoft)
             : base
