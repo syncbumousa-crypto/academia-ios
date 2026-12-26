@@ -1608,14 +1608,30 @@ struct AbsPeek: View {
         }
     }
 
+    /// الدلالاتُ لا تُقصّ أبدًا: إن لم يتّسع السطرُ للخرز ودلالاتها معًا نزلت الدلالاتُ سطرًا تحت الخرز
+    /// (كانت تُضغط إلى «…» حين يطول الشريط بتسع خرزاتٍ أو أكثر في النافذة الضيّقة)
     private func stripChip(big: Bool) -> some View {
-        HStack(spacing: 8) {
-            label(L("الغياب", "Absence"))
-            strip(big ? 24 : 13)
-            legend(big)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                label(L("الغياب", "Absence"))
+                strip(big ? 24 : 13)
+                legend(big).fixedSize()
+            }
+            .fixedSize()
+            .padding(.vertical, big ? 8 : 2)
+            .calmChip(dark: theme.isDark)
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 8) {
+                    label(L("الغياب", "Absence"))
+                    strip(big ? 24 : 13)
+                }
+                legend(big).fixedSize()
+            }
+            .fixedSize()
+            .padding(.horizontal, 10).padding(.vertical, big ? 12 : 6)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(cs.fill))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(cs.line, lineWidth: 1))
         }
-        .padding(.vertical, big ? 8 : 2)
-        .calmChip(dark: theme.isDark)
     }
 
     private var lateChip: some View {
