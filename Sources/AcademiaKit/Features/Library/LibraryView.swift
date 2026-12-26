@@ -30,7 +30,6 @@ struct LibraryView: View {
     @State private var upRun: CGFloat = 0
     @State private var tabBarMid: CGFloat = 0
     @State private var fabMid: CGFloat = 0
-    @State private var pillMid: CGFloat = 0
     /// خطُّ البيت وحده (حافّة الشاشة الآمنة بلا شريط)
     static var homeInset: CGFloat {
         (UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow?.safeAreaInsets.bottom) ?? 0
@@ -138,31 +137,6 @@ struct LibraryView: View {
                     // بعد استقرار الشريط المصغَّر يُتعلَّم موضعُه الحقيقيّ مرّةً (للمرّات القادمة، لا يحرّك الزرّ الآن)
                     if Date.now.timeIntervalSince(since) > 0.6 { TabBarProbe.learnMinimized() }
                 }
-            }
-            // كبسولة الشريط المصغَّر (اكتشف) بثوب «+»: قرصُنا فوق كبسولة النظام تمامًا، لا يأخذ اللمس —
-            // فاللمسةُ تصل الكبسولةَ تحتها فتكبّر الشريط كما يفعل النظام
-            .overlay(alignment: (fab.map { !$0.disabled } == true || L10n.current != .ar) ? .bottomLeading : .bottomTrailing) {
-                let shown = hSize == .compact && barMinimized
-                let lift = (tabBarMid > 0 && pillMid > 0) ? tabBarMid - pillMid : 0
-                let d = Live.num("pill.size", 48)
-                FabGlassDisk(d: d, solid: true)
-                    .overlay { FabGlassGlyph(systemName: "safari", size: d * 0.5, weight: .semibold) }
-                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).midY } action: { pillMid = $0 }
-                    .padding(.horizontal, Live.num("pill.edge", 7.5)).padding(.bottom, 16)
-                    .offset(y: lift)
-                    .opacity(shown ? 1 : 0)
-                    .scaleEffect(shown ? 1 : 0.85)
-                    .animation(shown ? .easeOut(duration: 0.18).delay(0.12) : .easeOut(duration: 0.08), value: shown)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-            .onAppear {
-                // لمسةٌ على الشريط (المصغَّر يكبر بها) تُعلَم فورًا: فيغيب قرصُنا ويرتفع «+» مع الشريط
-                TabBarProbe.onTap = {
-                    guard barMinimized else { return }
-                    withAnimation(.spring(response: 0.36, dampingFraction: 0.9)) { barMinimized = false }
-                }
-                TabBarProbe.installTap()
             }
             .onPreferenceChange(ContributeFabKey.self) { fab = $0; model.fabShown = $0.map { !$0.disabled } ?? false }
             .overlay(alignment: .bottomTrailing) {     // جهة النهاية: يسارًا بالعربي، يمينًا بالإنجليزي
@@ -928,30 +902,7 @@ struct NotificationsPage: View {
 
 
 /// مركزُ شريط التبويب السفليّ في النافذة: يُقرأ من شريط النظام (‎UITabBar‎) نفسه، فلا تخمينَ لارتفاعه
-/// يرصد اللمس على شريط النظام دون أن يأخذه منه
-final class TabBarTapWatcher: NSObject, UIGestureRecognizerDelegate {
-    @MainActor static let shared = TabBarTapWatcher()
-    @MainActor @objc func fired() { TabBarProbe.onTap?() }
-    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool { true }
-}
-
 enum TabBarProbe {
-    @MainActor static var onTap: (() -> Void)?
-    @MainActor static weak var tappedBar: UITabBar?
-    @MainActor static func installTap() {
-        // الشريط قد لا يكون في الشجرة بعدُ أوّلَ الظهور — فيُعاد بعد لحظة
-        for delay in [0.0, 0.5, 1.5] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated {
-                guard let w = window(), let bar = tabBar(w), bar !== tappedBar else { return }
-                let t = UITapGestureRecognizer(target: TabBarTapWatcher.shared, action: #selector(TabBarTapWatcher.fired))
-                t.cancelsTouchesInView = false
-                t.delaysTouchesEnded = false
-                t.delegate = TabBarTapWatcher.shared
-                bar.addGestureRecognizer(t)
-                tappedBar = bar
-            } }
-        }
-    }
     /// بُعد مركز الشريط المصغَّر عن أسفل النافذة (نقاط) — يُقاس على الجهاز مرّةً ثم يُستعمل؛ وقبل ذلك تقديرٌ من التسجيل
     @MainActor static var minFromBottom: CGFloat = {
         let v = UserDefaults.standard.double(forKey: "tabbar.minFromBottom2")
