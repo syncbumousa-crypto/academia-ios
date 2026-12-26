@@ -770,14 +770,44 @@ struct ClampedText: View {
         return ceil(r.height)
     }
 
+    /// عدد الأسطر كما يرصّها النصّ فعلًا (‎TextKit‎) — لا بالارتفاع: سطرٌ عربيّ بحروفٍ إنجليزيّة أو إيموجي أطولُ من
+    /// ‎lineHeight‎ فكان القياسُ بالارتفاع يظنّ السطرين ثلاثةً فيقصّ مبكّرًا («Term 132…» وحدها)
+    private func lineCount(_ s: String, _ w: CGFloat) -> Int {
+        let p = NSMutableParagraphStyle()
+        p.baseWritingDirection = dir == .rightToLeft ? .rightToLeft : .leftToRight
+        let storage = NSTextStorage(string: s, attributes: [.font: uiFont, .paragraphStyle: p])
+        let lm = NSLayoutManager()
+        let tc = NSTextContainer(size: CGSize(width: w, height: .greatestFiniteMagnitude))
+        tc.lineFragmentPadding = 0
+        lm.addTextContainer(tc)
+        storage.addLayoutManager(lm)
+        lm.ensureLayout(for: tc)
+        var n = 0, idx = 0
+        let g = lm.numberOfGlyphs
+        while idx < g {
+            var r = NSRange()
+            lm.lineFragmentRect(forGlyphAt: idx, effectiveRange: &r)
+            idx = max(idx + 1, NSMaxRange(r)); n += 1
+        }
+        return n
+    }
+
+    private static let fitCache = NSCache<NSString, NSString>()
+
     /// أطول بدايةٍ (على حدّ كلمة) تتّسع مع «… ⌄» في الأسطر المسموحة — أو nil إن اتّسع النصّ كلّه
     private func fit(_ w: CGFloat) -> String? {
         guard w > 0 else { return nil }
-        let f = uiFont
-        let maxH = CGFloat(lines) * f.lineHeight + 2
+        let key = "\(lines)|\(Int(w))|\(Self.refSize)|\(text)" as NSString
+        if let hit = Self.fitCache.object(forKey: key) { return hit.length == 0 ? nil : hit as String }
+        let r = fitCompute(w)
+        Self.fitCache.setObject((r ?? "") as NSString, forKey: key)
+        return r
+    }
+
+    private func fitCompute(_ w: CGFloat) -> String? {
         // النصّ يُعرض كما كُتب (بأسطره وفراغاته) — القصّ يقيس حجمه بهيئته الأصليّة ويقف عند حدّه، ولا يضغط أسطره.
         // القطع: كلمةٌ مع ما يليها من فراغٍ أو سطرٍ جديد، فبادئةُ القطع هي النصّ الأصليّ نفسه حتّى موضع القصّ
-        if height(text, w) <= maxH { return nil }
+        if lineCount(text, w) <= lines { return nil }
         var chunks: [Substring] = []
         var start = text.startIndex, inSpace = false
         for idx in text.indices {
@@ -794,7 +824,7 @@ struct ClampedText: View {
         let tail = "… oo"
         while lo <= hi {
             let mid = (lo + hi) / 2
-            if height(prefix(mid) + tail, w) <= maxH { best = mid; lo = mid + 1 } else { hi = mid - 1 }
+            if lineCount(prefix(mid) + tail, w) <= lines { best = mid; lo = mid + 1 } else { hi = mid - 1 }
         }
         return prefix(best) + "… "
     }
