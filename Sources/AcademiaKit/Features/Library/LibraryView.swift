@@ -26,6 +26,8 @@ struct LibraryView: View {
     @State private var barMinimized = false
     /// صعد القارئ منذ صغُر الشريط؟ (لا يكبر الشريط إلّا بصعود)
     @State private var upSinceMin = false
+    /// كم صعد القارئ (نقاط) منذ صغُر الشريط — الشريط لا يكبر بلمسة صعودٍ صغيرة
+    @State private var upRun: CGFloat = 0
     @State private var tabBarMid: CGFloat = 0
     @State private var fabMid: CGFloat = 0
     /// خطُّ البيت وحده (حافّة الشاشة الآمنة بلا شريط)
@@ -86,9 +88,12 @@ struct LibraryView: View {
                         // فيُقرأ حالُه هو (‎TabBarProbe.isMinimized‎) — إلّا إن تعذّرت قراءتُه
                         let real = TabBarProbe.isMinimized()
                         let m: Bool? = new.y < 8 || new.room < 1 ? false : (d > 1.5 ? true : (d < -1.5 && real == nil ? false : nil))
-                        if let m, m != barMinimized { barMinimized = m; if m { tabBarMid = TabBarProbe.midY() ?? tabBarMid; upSinceMin = false } }
-                        if barMinimized && d < -1.5 { upSinceMin = true }
-                        if barMinimized && d > 1.5 { upSinceMin = false }
+                        if let m, m != barMinimized {
+                            if m { tabBarMid = TabBarProbe.minimizedMid() ?? tabBarMid; upSinceMin = false; upRun = 0 }
+                            withAnimation(.spring(response: 0.36, dampingFraction: 0.9)) { barMinimized = m }
+                        }
+                        if barMinimized && d < -1.5 { upRun += -d; if upRun > 14 { upSinceMin = true } }
+                        if barMinimized && d > 1.5 { upSinceMin = false; upRun = 0 }
                     }
                     // الصفحة القصيرة (لا قسمَ مفتوح) لا تُخفي شيئًا: كان الإخفاء يغيّر مساحتها فيردّها فيُظهر — فتتلقلق
                     guard new.room > 160 else { if chromeHidden { withAnimation(.smooth(duration: 0.3)) { chromeHidden = false; model.railHidden = false } }; return }
@@ -127,7 +132,9 @@ struct LibraryView: View {
                     // لا يكبر الشريطُ إلّا بصعود: فقراءةٌ «كبير» بلا صعودٍ بعد التصغير خطأُ قراءة تُهمَل،
                     // ولا يُصدَّق إلّا ثلاثُ قراءاتٍ متتالية (~١٠٠ م.ث) — فلا يقفز «+» وحده والشريطُ صغير
                     if upSinceMin, TabBarProbe.isMinimized() == false { calm += 1 } else { calm = 0 }
-                    if calm >= 3 { barMinimized = false; return }
+                    if calm >= 3 { withAnimation(.spring(response: 0.36, dampingFraction: 0.9)) { barMinimized = false }; return }
+                    // بعد استقرار الشريط المصغَّر يُتعلَّم موضعُه الحقيقيّ مرّةً (للمرّات القادمة، لا يحرّك الزرّ الآن)
+                    TabBarProbe.learnMinimized()
                 }
             }
             .onPreferenceChange(ContributeFabKey.self) { fab = $0; model.fabShown = $0.map { !$0.disabled } ?? false }
@@ -139,6 +146,9 @@ struct LibraryView: View {
                     let minimized = hSize == .compact && barMinimized
                     let drop = (tabBarMid > 0 && fabMid > 0) ? max(0, tabBarMid - fabMid) : 0
                     ContributeFabButton(fab: fab)
+                        .contextMenu {
+                            Button("نسخ تشخيص الشريط") { UIPasteboard.general.string = TabBarProbe.dump() }
+                        }
                         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).midY } action: { fabMid = $0 }
                         .padding(.trailing, 20).padding(.bottom, 16)
                         .offset(y: minimized ? drop : 0)
@@ -891,6 +901,84 @@ struct NotificationsPage: View {
 
 /// مركزُ شريط التبويب السفليّ في النافذة: يُقرأ من شريط النظام (‎UITabBar‎) نفسه، فلا تخمينَ لارتفاعه
 enum TabBarProbe {
+    /// بُعد مركز الشريط المصغَّر عن أسفل النافذة (نقاط) — يُقاس على الجهاز مرّةً ثم يُستعمل؛ وقبل ذلك تقديرٌ من التسجيل
+    @MainActor static var minFromBottom: CGFloat = {
+        let v = UserDefaults.standard.double(forKey: "tabbar.minFromBottom")
+        return v > 0 ? v : 30
+    }()
+    @MainActor static var learnedAt: Date = .distantPast
+
+    @MainActor static func window() -> UIWindow? {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows).first(where: \.isKeyWindow)
+    }
+    /// مركز الشريط المصغَّر في إحداثيات النافذة — ثابتٌ من أسفلها، فلا يتغيّر بلحظة القراءة
+    @MainActor static func minimizedMid() -> CGFloat? {
+        guard let w = window() else { return nil }
+        return w.bounds.maxY - minFromBottom
+    }
+    /// يقرأ إطار الشريط وهو مصغَّرٌ مستقرّ، ويحفظ بُعده عن أسفل النافذة
+    @MainActor static func learnMinimized() {
+        guard Date.now.timeIntervalSince(learnedAt) > 2, let w = window(), let pill = pillFrame() else { return }
+        learnedAt = .now
+        let d = w.bounds.maxY - pill.midY
+        guard d > 10, d < 120, abs(d - minFromBottom) > 1 else { return }
+        minFromBottom = d
+        UserDefaults.standard.set(Double(d), forKey: "tabbar.minFromBottom")
+    }
+    /// إطارُ الكبسولة الظاهرة فعلًا (أصغرُ طبقةٍ عريضة ظاهرة بارتفاع زرّ) — إن كان الشريط مصغَّرًا
+    @MainActor static func pillFrame() -> CGRect? {
+        guard isMinimized() == true, let w = window(), let bar = tabBar(w) else { return nil }
+        var best: CGRect?
+        func walk(_ v: UIView, _ depth: Int) {
+            for s in v.subviews where !s.isHidden && s.alpha > 0.01 {
+                let f = s.convert(s.bounds, to: nil)
+                if f.height >= 36 && f.height <= 80 && f.width >= 36 && f.width < bar.bounds.width * 0.5 {
+                    if best == nil || f.width > best!.width { best = f }
+                }
+                if depth < 4 { walk(s, depth + 1) }
+            }
+        }
+        walk(bar, 0)
+        return best
+    }
+    @MainActor static func tabBar(_ v: UIView) -> UITabBar? {
+        if let t = v as? UITabBar, !t.isHidden, t.window != nil { return t }
+        for s in v.subviews { if let t = tabBar(s) { return t } }
+        return nil
+    }
+    /// الجزء الظاهر فعلًا من طبقةٍ: يُقصّ بكلّ أبٍ يقصّ أو له قناع، ويُضرب في شفافية الآباء
+    @MainActor static func visible(_ v: UIView, in bar: UIView) -> (CGRect, CGFloat) {
+        var r = v.convert(v.bounds, to: nil)
+        var a: CGFloat = 1
+        var p: UIView? = v
+        while let c = p {
+            a *= CGFloat(c.layer.presentation()?.opacity ?? c.layer.opacity)
+            if c !== v, c.clipsToBounds || c.layer.masksToBounds || c.layer.mask != nil || c.mask != nil {
+                var clip = c.convert(c.bounds, to: nil)
+                if let m = c.layer.mask { clip = c.convert(m.frame, to: nil) }
+                r = r.intersection(clip)
+            }
+            if c === bar.superview { break }
+            p = c.superview
+        }
+        return (r.isNull ? .zero : r, a)
+    }
+    /// نصّ يصف شجرة الشريط بحالها الآن — يُنسخ ويُرسل لنعرف تركيبه الحقيقيّ
+    @MainActor static func dump() -> String {
+        guard let w = window(), let bar = tabBar(w) else { return "no tab bar" }
+        var out = "bar \(bar.convert(bar.bounds, to: nil)) win \(w.bounds) safe \(w.safeAreaInsets) min=\(String(describing: isMinimized())) mfb=\(minFromBottom)\n"
+        func walk(_ v: UIView, _ depth: Int) {
+            for s in v.subviews {
+                let (r, a) = visible(s, in: bar)
+                out += String(repeating: "  ", count: depth) + "\(type(of: s)) f=\(s.convert(s.bounds, to: nil).integral) vis=\(r.integral) a=\(String(format: "%.2f", a))\(s.isHidden ? " H" : "")\(s.clipsToBounds ? " C" : "")\(s.layer.mask != nil ? " M" : "")\n"
+                if depth < 7 { walk(s, depth + 1) }
+            }
+        }
+        walk(bar, 0)
+        return out
+    }
+
     @MainActor static func midY() -> CGFloat? {
         guard let win = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
             .flatMap(\.windows).first(where: \.isKeyWindow) else { return nil }
@@ -922,8 +1010,9 @@ enum TabBarProbe {
             for s in v.subviews where !s.isHidden && s.alpha > 0.01 && s.bounds.width > 4 {
                 let name = String(describing: type(of: s))
                 if name.contains("TabBarButton") || name.contains("TabButton") {
-                    let f = s.convert(s.bounds, to: bar)
-                    if bar.bounds.insetBy(dx: -2, dy: -40).intersects(f) { buttons += 1 }
+                    // يُحسب الزرّ ظاهرًا فقط إن بقي منه بعد القصّ عرضٌ معتبر وشفافيّتُه الفعليّة عالية
+                    let (r, a) = visible(s, in: bar)
+                    if r.width > 20 && r.height > 20 && a > 0.5 { buttons += 1 }
                     continue
                 }
                 if depth < 5 { count(s, depth + 1) }
