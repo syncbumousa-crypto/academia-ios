@@ -1369,7 +1369,7 @@ struct ImportPopup: View {
                 }
             }
             .padding(.horizontal, 30).padding(.top, 26).padding(.bottom, 24)
-            .frame(width: min(340, UIScreen.main.bounds.width * 0.92))
+            .frame(maxWidth: 340)
             .background {
                 RoundedRectangle(cornerRadius: 26, style: .continuous).fill(.ultraThinMaterial)
                     .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(theme.surface.opacity(0.62)))
@@ -1379,8 +1379,10 @@ struct ImportPopup: View {
             .shadow(color: .black.opacity(0.4), radius: 25, y: 16)
             .scaleEffect(shown ? 1 : 0.9)
             .opacity(shown ? 1 : 0)
+            .padding(.horizontal, 22)
         }
         .onAppear { withAnimation(.spring(response: 0.26, dampingFraction: 0.72)) { shown = true } }
+        .environment(\.layoutDirection, L10n.current == .ar ? .rightToLeft : .leftToRight)
     }
 
     private func close() {
@@ -1444,7 +1446,8 @@ struct DoctorPopup: View {
                 .padding(.top, 2)
             }
             .padding(.horizontal, 30).padding(.top, 28).padding(.bottom, 24)
-            .frame(width: min(400, UIScreen.main.bounds.width * 0.92))
+            // بعرض النافذة لا الشاشة: على الآيباد بنافذةٍ ضيّقة كان عرضُ الشاشة كلّها يملؤها حتّى الحافّتين
+            .frame(maxWidth: 400)
             .background {
                 RoundedRectangle(cornerRadius: 26, style: .continuous).fill(.ultraThinMaterial)
                     .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(theme.surface.opacity(0.84)))
@@ -1454,8 +1457,10 @@ struct DoctorPopup: View {
             .shadow(color: .black.opacity(0.4), radius: 25, y: 16)
             .scaleEffect(shown ? 1 : 0.9)
             .opacity(shown ? 1 : 0)
+            .padding(.horizontal, 22)
         }
         .onAppear { withAnimation(.spring(response: 0.26, dampingFraction: 0.72)) { shown = true } }
+        .environment(\.layoutDirection, L10n.current == .ar ? .rightToLeft : .leftToRight)
     }
 
     private var avatar: some View {
@@ -1637,6 +1642,7 @@ struct ChipPopup<C: View>: View {
             .scaleEffect(shown ? 1 : 0.9).opacity(shown ? 1 : 0)
         }
         .onAppear { withAnimation(.spring(response: 0.26, dampingFraction: 0.72)) { shown = true } }
+        .environment(\.layoutDirection, L10n.current == .ar ? .rightToLeft : .leftToRight)
     }
     private func close() {
         withAnimation(.easeIn(duration: 0.14)) { shown = false }
@@ -1673,7 +1679,7 @@ struct GradePeek: View {
             }
         }
         .fullScreenCover(item: Binding(get: { pop.map { PopID(id: $0) } }, set: { pop = $0?.id })) { p in
-            ChipPopup { Group { if p.id == 0 { distChip(width: min(520, UIScreen.main.bounds.width - 60)) } else { methodChip.scaleEffect(1.5).padding(.horizontal, 30).padding(.vertical, 8) } } }
+            GeometryReader { g in ChipPopup { Group { if p.id == 0 { distChip(width: min(520, g.size.width - 60)) } else { methodChip.scaleEffect(1.5).padding(.horizontal, 30).padding(.vertical, 8) } } } }
                 .presentationBackground(Color.black.opacity(0.45))
         }
     }
