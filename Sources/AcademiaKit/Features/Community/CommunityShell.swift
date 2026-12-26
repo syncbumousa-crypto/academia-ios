@@ -56,31 +56,40 @@ struct CommunityShell: View {
             Tab(value: Tab_.account) {
                 AccountSheet()
                     .modifier(ContentTint())
+                    .modifier(PageDirection())
             } label: {
                 AccountTabLabel()
             }
             Tab(L("اكتشف", "Discover"), systemImage: "safari", value: Tab_.library) {
                 LibraryView(community: community, showAccount: $showAccount)
                     .modifier(ContentTint())
+                    .modifier(PageDirection())
             }
             Tab(L("الركن", "Nook"), systemImage: "bookmark", value: Tab_.nook) {
                 NookView(community: community, showAccount: $showAccount)
                     .modifier(ContentTint())
+                    .modifier(PageDirection())
             }
             Tab(L("البستان", "The Garden"), systemImage: "tree", value: Tab_.stats) {
                 StatsView(community: community, showAccount: $showAccount)
                     .modifier(ContentTint())
+                    .modifier(PageDirection())
             }
             if community.hasChatsTab {
                 Tab(L("المحادثات", "Chats"), systemImage: "bubble.left", value: Tab_.chats) {
                     ChatsView(community: community, showAccount: $showAccount)
                         .modifier(ContentTint())
+                        .modifier(PageDirection())
                 }
             }
         }
         .tabViewStyle(.sidebarAdaptable)
         .modifier(NeutralTabs())
         .modifier(MinimizingTabBar())
+        // الشريطُ المصغَّر (أيقونةُ القسم وحدها) يقع في جهة البداية: يمينًا بالعربي. وبلا زرّ «+» يُراد يسارًا —
+        // فإذا صغُر (والشريطُ الكاملُ غائب، فلا يُرى ترتيبُ الأقسام ينقلب) قُلب اتّجاهُ الشريط وحده، والصفحاتُ
+        // داخله باتّجاهها هي (‎PageDirection‎)
+        .environment(\.layoutDirection, model.railHidden && !model.fabShown && L10n.current == .ar ? .leftToRight : .rightToLeft.matching())
     }
 }
 
@@ -445,5 +454,18 @@ struct SidebarToggle: View {
         }
         .pressable()
         .accessibilityLabel(open ? L("اطوِ القائمة الجانبية", "Collapse sidebar") : L("افتح القائمة الجانبية", "Expand sidebar"))
+    }
+}
+
+
+extension LayoutDirection {
+    /// اتّجاه لغة التطبيق
+    func matching() -> LayoutDirection { L10n.current == .ar ? .rightToLeft : .leftToRight }
+}
+
+/// الصفحة باتّجاه لغة التطبيق أيًّا كان اتّجاهُ الشريط الذي يحملها
+struct PageDirection: ViewModifier {
+    func body(content: Content) -> some View {
+        content.environment(\.layoutDirection, L10n.current == .ar ? .rightToLeft : .leftToRight)
     }
 }

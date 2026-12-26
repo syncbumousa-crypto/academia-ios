@@ -95,11 +95,14 @@ struct LibraryView: View {
             // التمرير لا يُخفي الشريط بل يصغّره (أيقوناتٌ بلا أسماء) — ويغيب ما دام قسمٌ مفتوحًا
             // الشريط باقٍ دائمًا (قسمٌ مفتوحٌ دائمًا الآن — فإخفاؤه معه كان يُغيّبه على الآيباد كليًّا)
             .animation(.smooth(duration: 0.3), value: fab != nil)
-            .onPreferenceChange(ContributeFabKey.self) { fab = $0 }
+            .onPreferenceChange(ContributeFabKey.self) { fab = $0; model.fabShown = $0.map { !$0.disabled } ?? false }
             .overlay(alignment: .bottomTrailing) {     // جهة النهاية: يسارًا بالعربي، يمينًا بالإنجليزي
                 if let fab, !fab.disabled {        // من ساهم في القسم لا يُعرض له الزرّ
                     ContributeFabButton(fab: fab)
                         .padding(.trailing, 20).padding(.bottom, 16)
+                        // الآيفون: إذا صغُر الشريط السفليّ بالنزول نزل الزرّ معه إلى زاويته على سطره
+                        .offset(y: hSize == .compact && chromeHidden ? Live.num("fab.dropY", 54) : 0)
+                        .animation(.smooth(duration: 0.3), value: chromeHidden)
                         .transition(.scale(scale: 0.5).combined(with: .opacity))
                 }
             }
