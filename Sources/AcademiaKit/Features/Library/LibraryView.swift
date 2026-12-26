@@ -662,7 +662,7 @@ struct FlowLayout: Layout {
         let w = proposal.width ?? 360
         var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0
         for s in subviews {
-            let z = s.sizeThatFits(.unspecified)
+            let z = Self.size(s, max: w)
             if x + z.width > w, x > 0 { x = 0; y += row + spacing; row = 0 }
             x += z.width + spacing; row = max(row, z.height)
         }
@@ -671,11 +671,18 @@ struct FlowLayout: Layout {
     func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0
         for s in subviews {
-            let z = s.sizeThatFits(.unspecified)
+            let z = Self.size(s, max: b.width)
             if x + z.width > b.width, x > 0 { x = 0; y += row + spacing; row = 0 }
             s.place(at: CGPoint(x: b.minX + x, y: b.minY + y), proposal: ProposedViewSize(z))
             x += z.width + spacing; row = max(row, z.height)
         }
+    }
+    /// حجمُ العنصر بلا قيد — إلّا إن زاد على عرض السطر: فيُعطى عرضَ السطر فيقصّ نصَّه بـ«…» (اسم كتابٍ طويل)
+    private static func size(_ s: LayoutSubview, max w: CGFloat) -> CGSize {
+        let z = s.sizeThatFits(.unspecified)
+        guard z.width > w, w > 0 else { return z }
+        let c = s.sizeThatFits(ProposedViewSize(width: w, height: nil))
+        return CGSize(width: min(c.width, w), height: c.height)
     }
 }
 

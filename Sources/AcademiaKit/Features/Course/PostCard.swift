@@ -684,7 +684,7 @@ struct InfoPeek: View {
                 Image(systemName: "book.closed.fill").font(.system(size: 10))
             }
             if let label { Text(label).font(.postText(size: 11, weight: .semibold)).foregroundStyle(CalmChipStyle(dark: theme.isDark).label) }
-            if !value.isEmpty { Text(value).font(.postText(size: 11, weight: .heavy)).foregroundStyle(CalmChipStyle(dark: theme.isDark).value).lineLimit(1) }
+            if !value.isEmpty { Text(value).font(.postText(size: 11, weight: .heavy)).foregroundStyle(CalmChipStyle(dark: theme.isDark).value).lineLimit(1).truncationMode(.tail) }
         }
         .foregroundStyle(CalmChipStyle(dark: theme.isDark).value)
         .calmChip(dark: theme.isDark)
