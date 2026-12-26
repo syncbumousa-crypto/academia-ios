@@ -496,20 +496,33 @@ struct DoctorEntryRow: View {
     /// كلّ كبسولةٍ تفتح منبثقة الدكتور الجامعة لمعلوماته كلّها (كالموقع: ‎data-dri‎) — لا فلترًا
     @State private var drPop = false
 
+    @Environment(AppModel.self) private var model
+    private var isMine: Bool { post.uid != nil && post.uid == model.session.uid }
+
     private func openDr() { var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { drPop = true } }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            PostAvatar(post: post, size: 40)
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(post.authorName).font(.display(size: 15, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1)
+        // قواعد عمود القراءة نفسها التي في «المادة» (كلّ ما هو مشترك واحد): الصورة ٤٦ والفجوة ١٤ والحشوة ٢٢ على الآيباد
+        let compact = hSize == .compact
+        return HStack(alignment: .top, spacing: compact ? 10 : 14) {
+            PostAvatar(post: post, size: compact ? 40 : 46)
+            VStack(alignment: .leading, spacing: compact ? 6 : 5) {
+                HStack(alignment: .firstTextBaseline, spacing: compact ? 6 : 7) {
+                    if isMine {
+                        let v = Visibility(rawValue: post.st ?? "") ?? .priv
+                        Image("pst-\(v.rawValue)", bundle: .app).renderingMode(.template).resizable().frame(width: 12, height: 12)
+                            .foregroundStyle(v == .unlist ? Color(hex: 0x48a05e) : v == .pub ? Color(hex: 0x3f8fb8) : theme.inkSoft)
+                            .padding(.horizontal, 2).padding(.trailing, -4.5)
+                            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+                            .accessibilityLabel(v.title.now)
+                    }
+                    Text(post.authorName).font(.display(size: compact ? 15 : 16, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1)
                     if let d = post.date {
                         Button { absoluteDate.toggle() } label: {
                             HStack(spacing: 4) {
                                 Circle().strokeBorder(theme.inkSoft, lineWidth: 1).frame(width: 5, height: 5)
                                 Text(verbatim: absoluteDate ? SiteDate.absolute(d) : SiteDate.ago(d))
-                                    .font(.postText(size: 11, weight: .medium)).foregroundStyle(theme.inkSoft)
+                                    .font(.postText(size: compact ? 11 : 12.5, weight: .medium)).foregroundStyle(theme.inkSoft.opacity(compact ? 1 : 0.8))
                             }
                         }
                         .buttonStyle(.plain)
@@ -538,7 +551,7 @@ struct DoctorEntryRow: View {
                         .presentationBackground(Color.black.opacity(0.45))
                 }
                 if let rv = entry.review, !rv.isEmpty {
-                    ClampedText(text: rv, lines: 2, size: 15, lineSpacing: 5, expanded: $expanded)
+                    ClampedText(text: rv, lines: 2, size: compact ? 15 : 17, lineSpacing: compact ? 5 : 12, expanded: $expanded)
                 }
                 HStack(spacing: 18) {
                     Button { Task { try? await store.toggleLike(post) } } label: {
@@ -559,11 +572,13 @@ struct DoctorEntryRow: View {
                     }
                     .buttonStyle(.plain)
                 }
-                .padding(.top, 3)
+                .padding(.top, compact ? 3 : 4)
             }
+            .frame(maxWidth: compact ? .infinity : 820, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, 10)
+        .padding(.trailing, compact ? 0 : 76)
+        .padding(.vertical, compact ? 10 : 22)
         .padding(.horizontal, 4)
     }
 
