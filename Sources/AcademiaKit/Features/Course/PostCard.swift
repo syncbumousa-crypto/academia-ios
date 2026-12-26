@@ -526,7 +526,7 @@ struct DoctorEntryRow: View {
                     if let em = entry.email, !em.isEmpty { pill(Image(systemName: "envelope"), em) }
                 }
                 if let rv = entry.review, !rv.isEmpty {
-                    ClampedText(text: rv, lines: hSize == .compact ? 3 : 2, size: 15, lineSpacing: 5, expanded: $expanded)
+                    ClampedText(text: rv, lines: 2, size: 15, lineSpacing: 5, expanded: $expanded)
                 }
                 HStack(spacing: 18) {
                     Button { Task { try? await store.toggleLike(post) } } label: {
@@ -605,7 +605,7 @@ struct InfoPeek: View {
             if !full.isEmpty {
                 // القصّ بالأسطر لا بعدد الحروف: يُقاس النصّ على عرضه الفعليّ ويوقَف عند آخر كلمةٍ تتّسع
                 // مع «…» والسهم في السطر الأخير — سطران على الآيباد (كالموقع) وثلاثة على الآيفون
-                ClampedText(text: full, lines: Int(Live.num(hSize == .compact ? "info.linesPhone" : "info.lines", hSize == .compact ? 3 : 2)),
+                ClampedText(text: full, lines: 2,   // سطرا الكمبيوتر، في كلّ جهاز
                             size: hSize == .compact ? 15 : 17, lineSpacing: hSize == .compact ? 5 : 12, expanded: $expanded)
             } else if chips.isEmpty {
                 Text(L("لا توجد معلومات بعد", "No information yet")).font(.postText(size: 14)).foregroundStyle(theme.inkSoft)
@@ -691,8 +691,12 @@ struct ClampedText: View {
     @Binding var expanded: Bool
     @State private var width: CGFloat = 0
 
+    /// القصّ بمقياس الكمبيوتر لا الجهاز: كمّيّة الكلام الظاهرة هي نفسها في الآيفون والآيباد والموقع —
+    /// ما يسعه سطران في عمود القراءة على الكمبيوتر (‎.post-ytmain‎: عرض ٨٢٠ وخطّ ١٧) — ثمّ يلتفّ على عرض الجهاز كيف شاء
+    private static var refWidth: CGFloat { Live.num("clamp.width", 820) }
+    private static var refSize: CGFloat { Live.num("clamp.size", 17) }
     private var uiFont: UIFont {
-        UIFont(name: Typeface.plex.body(.regular), size: size * Live.num("font.scale", 1)) ?? .systemFont(ofSize: size)
+        UIFont(name: Typeface.plex.body(.regular), size: Self.refSize) ?? .systemFont(ofSize: Self.refSize)
     }
 
     private func height(_ s: String, _ w: CGFloat) -> CGFloat {
@@ -718,7 +722,9 @@ struct ClampedText: View {
         // «النصّ كلّه يسعه سطران؟» يُقاس مجموعًا بفراغاتٍ كالموقع — فلا قصّ ولا سهم
         if height(words.joined(separator: " "), w) <= maxH { return nil }
         var lo = 0, hi = words.count, best = 0
-        let tail = "…   ⌄"
+        // مكان «…» والسهم بحروفٍ من الخطّ نفسه: رمز ⌄ ليس في الخطّ، فكان يُقاس بخطٍّ بديلٍ أطول سطرًا
+        // فيُحسب السطران أطول من حدّهما ويُقصّ الكلام إلى سطرٍ أو أقلّ
+        let tail = "… oo"
         while lo <= hi {
             let mid = (lo + hi) / 2
             let cand = words.prefix(mid).joined(separator: " ") + tail
@@ -728,7 +734,7 @@ struct ClampedText: View {
     }
 
     var body: some View {
-        let cut = expanded ? nil : fit(width)
+        let cut = expanded ? nil : fit(Self.refWidth)
         let long = expanded || cut != nil
         let base = Text(cut ?? text).foregroundStyle(theme.ink)
         let line = long
