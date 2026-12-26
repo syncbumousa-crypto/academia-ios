@@ -1686,9 +1686,18 @@ struct GradePeek: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .center, spacing: 6) {
-                Button { open(0) } label: { distChip(width: nil) }.buttonStyle(.plain)
-                if data.methodSet { Button { open(1) } label: { methodChip }.buttonStyle(.plain) }
+            // البار يأخذ السطرَ كلّه، و«طريقة التقييم» لصقه إن اتّسع السطرُ لهما — وإلّا تحته:
+            // كانت تشاركه سطرَ النافذة الضيّقة فيُضغط البار وتتراكب أسماؤه
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: 6) {
+                    Button { open(0) } label: { distChip(width: nil) }.buttonStyle(.plain)
+                        .frame(minWidth: 380)
+                    if data.methodSet { Button { open(1) } label: { methodChip }.buttonStyle(.plain).fixedSize() }
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Button { open(0) } label: { distChip(width: nil) }.buttonStyle(.plain)
+                    if data.methodSet { Button { open(1) } label: { methodChip }.buttonStyle(.plain).fixedSize() }
+                }
             }
             if let n = data.note, !n.isEmpty {
                 Text(n).font(.postText(size: hSize == .compact ? 14 : 15.5, weight: .regular)).foregroundStyle(theme.ink)
@@ -1762,12 +1771,13 @@ struct GradeBar: View {
                 .frame(width: w, height: 14)
                 .clipShape(RoundedRectangle(cornerRadius: 5))
                 .offset(y: 21)
-                // الدلالات
+                // الدلالات: كلُّ اسمٍ في الصفّ (تحت/فوق) الذي لا يصطدم فيه بسابقه — لا تناوبًا أعمى
+                let lanes = Self.lanes(items, starts: starts, w: w)
                 ForEach(items.indices, id: \.self) { i in
                     let x = items[i]
                     let c = w * min(1, (starts[i] + max(0, x.pct) / 2) / 100)
                     let cx = rtl ? w - c : c
-                    let top = i % 2 == 1
+                    let top = lanes[i]
                     VStack(spacing: 1) {
                         if !top { stem(i) }
                         Text(x.name.isEmpty ? "—" : x.name).font(.display(size: 10, weight: .bold)).foregroundStyle(labelColor)
@@ -1785,6 +1795,25 @@ struct GradeBar: View {
 
     private func stem(_ i: Int) -> some View {
         RoundedRectangle(cornerRadius: 2).fill(Color(hex: GradePeek.colors[i % GradePeek.colors.count])).opacity(0.85).frame(width: 2, height: 6)
+    }
+
+    /// صفُّ كلّ اسم (‎true‎ فوق): يبدأ تحت، فإن صدم آخرَ اسمٍ تحته صعد، وإن صدم هناك أيضًا أخذ الأبعدَ عن الصدام
+    static func lanes(_ items: [GradeItem], starts: [Double], w: CGFloat) -> [Bool] {
+        let font = UIFont(name: Typeface.current.display(.bold), size: 10) ?? .boldSystemFont(ofSize: 10)
+        var lastEnd: [CGFloat] = [-.infinity, -.infinity]   // ٠ تحت · ١ فوق
+        var out: [Bool] = []
+        for (i, x) in items.enumerated() {
+            let c = w * min(1, (starts[i] + max(0, x.pct) / 2) / 100)
+            let tw = ((x.name.isEmpty ? "—" : x.name) as NSString).size(withAttributes: [.font: font]).width + 8
+            let lo = c - tw / 2
+            let lane: Int
+            if lo >= lastEnd[0] { lane = 0 }
+            else if lo >= lastEnd[1] { lane = 1 }
+            else { lane = lastEnd[0] <= lastEnd[1] ? 0 : 1 }
+            lastEnd[lane] = c + tw / 2
+            out.append(lane == 1)
+        }
+        return out
     }
 }
 
