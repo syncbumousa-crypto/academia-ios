@@ -992,6 +992,16 @@ struct PostAvatar: View {
         }
         .frame(width: size, height: size)
         .clipShape(Circle())
+        // تشخيص الصور: الضغط المطوّل يعرض الرابط وسبب تعثّره (مؤقّتًا لمعرفة سبب غياب صور المساهمين)
+        .contextMenu {
+            if let img = post.u?.img, let url = APIClient.assetURL(img) {
+                Text(verbatim: url.absoluteString)
+                Text(verbatim: ImageLoader.cached(url) != nil ? "OK — loaded" : (ImageLoader.failures[url] ?? "no result yet"))
+                Button { UIPasteboard.general.string = url.absoluteString + "\n" + (ImageLoader.failures[url] ?? "ok") } label: { Label("نسخ التشخيص", systemImage: "doc.on.doc") }
+            } else {
+                Text(verbatim: "no img: " + (post.u?.img ?? "nil"))
+            }
+        }
         .overlay(alignment: .bottomTrailing) {
             if let source {
                 // ضغطُ العلامة يفتح منبثقة «منقولة» كالموقع (‎impPop‎)

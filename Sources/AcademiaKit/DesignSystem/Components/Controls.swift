@@ -188,14 +188,31 @@ enum ImageLoader {
 
     static func cached(_ url: URL) -> UIImage? { cache.object(forKey: url as NSURL) }
 
+    /// تشخيص: سبب آخر تعثّرٍ لكلّ رابط (رمز الخادم أو خطأ الشبكة أو تعذّر فكّ الصورة) — يُعرض بالضغط المطوّل على الصورة
+    nonisolated(unsafe) static var failures: [URL: String] = [:]
+
     static func load(_ url: URL) async -> UIImage? {
         for attempt in 0..<2 {
             if Task.isCancelled { return nil }
-            if let r = try? await session.data(from: url),
-               (r.1 as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
-               let img = UIImage(data: r.0) {
-                cache.setObject(img, forKey: url as NSURL)
-                return img
+            do {
+                let (data, resp) = try await session.data(from: url)
+                let http = resp as? HTTPURLResponse
+                let code = http?.statusCode ?? 0
+                let type = http?.value(forHTTPHeaderField: "Content-Type") ?? "?"
+                let final = resp.url?.host ?? "?"
+                if (200..<300).contains(code) || http == nil {
+                    if let img = UIImage(data: data) {
+                        cache.setObject(img, forKey: url as NSURL)
+                        failures[url] = nil
+                        return img
+                    }
+                    failures[url] = "HTTP \(code) · \(type) · \(data.count) bytes · from \(final) — not a decodable image"
+                } else {
+                    failures[url] = "HTTP \(code) · \(type) · from \(final)"
+                }
+            } catch {
+                let e = error as NSError
+                failures[url] = "\(e.domain) \(e.code): \(e.localizedDescription)"
             }
             if attempt == 0 { try? await Task.sleep(nanoseconds: 600_000_000) }
         }
