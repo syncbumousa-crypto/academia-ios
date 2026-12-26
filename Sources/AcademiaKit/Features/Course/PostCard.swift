@@ -1406,6 +1406,8 @@ struct DoctorPopup: View {
     @State private var shown = false
 
     var body: some View {
+        // العرضُ محسوبٌ من النافذة نفسها لا مقترحًا: كانت المنبثقة تتمدّد حتّى تملأ النافذة الضيّقة من حافّةٍ لحافّة
+        GeometryReader { g in
         ZStack {
             Color.clear.contentShape(Rectangle()).onTapGesture { close() }
             VStack(spacing: 16) {
@@ -1445,9 +1447,8 @@ struct DoctorPopup: View {
                 }
                 .padding(.top, 2)
             }
-            .padding(.horizontal, 30).padding(.top, 28).padding(.bottom, 24)
-            // بعرض النافذة لا الشاشة: على الآيباد بنافذةٍ ضيّقة كان عرضُ الشاشة كلّها يملؤها حتّى الحافّتين
-            .frame(maxWidth: 400)
+            .padding(.horizontal, 24).padding(.top, 28).padding(.bottom, 24)
+            .frame(width: max(240, min(400, g.size.width - 44)))
             .background {
                 RoundedRectangle(cornerRadius: 26, style: .continuous).fill(.ultraThinMaterial)
                     .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(theme.surface.opacity(0.84)))
@@ -1457,7 +1458,8 @@ struct DoctorPopup: View {
             .shadow(color: .black.opacity(0.4), radius: 25, y: 16)
             .scaleEffect(shown ? 1 : 0.9)
             .opacity(shown ? 1 : 0)
-            .padding(.horizontal, 22)
+        }
+        .frame(width: g.size.width, height: g.size.height)
         }
         .onAppear { withAnimation(.spring(response: 0.26, dampingFraction: 0.72)) { shown = true } }
         .environment(\.layoutDirection, L10n.current == .ar ? .rightToLeft : .leftToRight)
