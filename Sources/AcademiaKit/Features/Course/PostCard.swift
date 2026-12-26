@@ -736,21 +736,28 @@ struct ClampedText: View {
         guard w > 0 else { return nil }
         let f = uiFont
         let maxH = CGFloat(lines) * f.lineHeight + 2
-        // كالموقع (‎fitPeeks‎): الكلمات بأيّ فراغٍ (‎/\s+/‎) — فالأسطر الجديدة تذوب في المقصوص ويملأ الكلامُ السطرين،
-        // ولا يقف عند أوّل سطرٍ قصير. والنصّ كاملًا (مفتوحًا أو قصيرًا) يبقى بأسطره
-        let words = text.split(whereSeparator: { $0.isWhitespace || $0.isNewline })
-        // «النصّ كلّه يسعه سطران؟» يُقاس مجموعًا بفراغاتٍ كالموقع — فلا قصّ ولا سهم
-        if height(words.joined(separator: " "), w) <= maxH { return nil }
-        var lo = 0, hi = words.count, best = 0
-        // مكان «…» والسهم بحروفٍ من الخطّ نفسه: رمز ⌄ ليس في الخطّ، فكان يُقاس بخطٍّ بديلٍ أطول سطرًا
-        // فيُحسب السطران أطول من حدّهما ويُقصّ الكلام إلى سطرٍ أو أقلّ
+        // النصّ يُعرض كما كُتب (بأسطره وفراغاته) — القصّ يقيس حجمه بهيئته الأصليّة ويقف عند حدّه، ولا يضغط أسطره.
+        // القطع: كلمةٌ مع ما يليها من فراغٍ أو سطرٍ جديد، فبادئةُ القطع هي النصّ الأصليّ نفسه حتّى موضع القصّ
+        if height(text, w) <= maxH { return nil }
+        var chunks: [Substring] = []
+        var start = text.startIndex, inSpace = false
+        for idx in text.indices {
+            let ws = text[idx].isWhitespace || text[idx].isNewline
+            if inSpace && !ws { chunks.append(text[start..<idx]); start = idx }
+            inSpace = ws
+        }
+        chunks.append(text[start...])
+        let prefix: (Int) -> String = { n in
+            String(chunks.prefix(n).joined()).replacingOccurrences(of: #"\s+$"#, with: "", options: .regularExpression)
+        }
+        var lo = 1, hi = chunks.count, best = 1
+        // مكان «…» والسهم بحروفٍ من الخطّ نفسه (رمز ⌄ ليس فيه فيُقاس بخطٍّ أطول سطرًا)
         let tail = "… oo"
         while lo <= hi {
             let mid = (lo + hi) / 2
-            let cand = words.prefix(mid).joined(separator: " ") + tail
-            if height(cand, w) <= maxH { best = mid; lo = mid + 1 } else { hi = mid - 1 }
+            if height(prefix(mid) + tail, w) <= maxH { best = mid; lo = mid + 1 } else { hi = mid - 1 }
         }
-        return words.prefix(max(1, best)).joined(separator: " ") + "… "
+        return prefix(best) + "… "
     }
 
     var body: some View {
