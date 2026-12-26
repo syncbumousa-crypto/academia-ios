@@ -1155,3 +1155,58 @@ struct MaydanLitPicker: View {
         }
     }
 }
+
+// MARK: - قرصُ «+» الزجاجيّ مفصولًا: لكبسولة الشريط المصغَّر أيضًا (اكتشف) فتلبس ثوبه نفسه
+
+/// القرص: زجاجٌ بلون السطح، حافّةٌ مضيئةٌ متدرّجة، وظلّ — كما في زرّ «+» تمامًا.
+/// ‎solid‎: تحته سطحٌ مصمت، ليغطّي ما تحته (كبسولة النظام)
+struct FabGlassDisk: View {
+    @Environment(\.theme) private var theme
+    let d: CGFloat
+    var solid = false
+    var body: some View {
+        ZStack {
+            if solid { Circle().fill(theme.surface) }
+            Color.clear.liquidGlass(Circle(), interactive: false, tint: theme.floatTint) { v in
+                v.background {
+                    ZStack {
+                        Circle().fill(.ultraThinMaterial)
+                        Circle().fill(theme.surface.opacity(theme.isDark ? 0.55 : 0.65))
+                    }
+                }
+            }
+        }
+        .frame(width: d, height: d)
+        .overlay {
+            Circle().strokeBorder(LinearGradient(colors: [.white.opacity(0.75), .white.opacity(0.08), .white.opacity(0.3)],
+                                                 startPoint: .top, endPoint: .bottom), lineWidth: 1)
+        }
+        .shadow(color: .black.opacity(0.28), radius: 10, y: 5)
+    }
+}
+
+/// الرمز البلّوريّ: أبيضُ متدرّج بحافّةٍ مضيئة وظلٍّ رقيق — كرمز «+»
+struct FabGlassGlyph: View {
+    @Environment(\.theme) private var theme
+    let systemName: String
+    let size: CGFloat
+    var weight: Font.Weight = .heavy
+    var body: some View {
+        let sym = Image(systemName: systemName)
+        ZStack {
+            sym.font(.system(size: size, weight: weight))
+                .foregroundStyle(.black.opacity(theme.isDark ? 0.35 : 0.18))
+                .offset(y: 1).blur(radius: 1.2)
+            sym.font(.system(size: size, weight: weight))
+                .foregroundStyle(LinearGradient(colors: [.white.opacity(0.95), .white.opacity(0.5), .white.opacity(0.75)],
+                                                startPoint: .top, endPoint: .bottom))
+            sym.font(.system(size: size, weight: weight))
+                .foregroundStyle(.ultraThinMaterial)
+                .opacity(0.55)
+            sym.font(.system(size: size, weight: weight))
+                .foregroundStyle(LinearGradient(colors: [.white, .clear], startPoint: .top, endPoint: .center))
+                .blendMode(.overlay)
+        }
+        .compositingGroup()
+    }
+}
