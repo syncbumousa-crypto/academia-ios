@@ -60,10 +60,22 @@ struct CommunityShell: View {
             } label: {
                 AccountTabLabel()
             }
-            Tab(L("اكتشف", "Discover"), systemImage: "safari", value: Tab_.library) {
+            Tab(value: Tab_.library) {
                 LibraryView(community: community, showAccount: $showAccount)
                     .modifier(ContentTint())
                     .modifier(PageDirection())
+            } label: {
+                // مصغَّرًا: بوصلةٌ مفرَّغة (لا قرصَ أبيض) — كزرّ «+» رمزٌ فاتح على زجاجٍ داكن.
+                // صورةُ ‎UIImage‎ لا يبدّلها النظام إلى ‎safari.fill‎ عند الاختيار
+                Label {
+                    Text(L("اكتشف", "Discover"))
+                } icon: {
+                    if model.railHidden, let ui = UIImage(systemName: "safari") {
+                        Image(uiImage: ui.withRenderingMode(.alwaysTemplate))
+                    } else {
+                        Image(systemName: "safari")
+                    }
+                }
             }
             Tab(L("الركن", "Nook"), systemImage: "bookmark", value: Tab_.nook) {
                 NookView(community: community, showAccount: $showAccount)
