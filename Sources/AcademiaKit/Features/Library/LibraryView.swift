@@ -152,7 +152,8 @@ struct LibraryView: View {
         let settled = !searching && !filter.query.isEmpty
         return HStack(spacing: 10) {
             // على الآيباد العلامة والاسم ومبدّلهما في رأس القائمة الجانبيّة — فلا تتكرّر هنا
-            if !searching && !settled && hSize != .regular {
+            // العلامة تعود بعد «تم» أيضًا (لا تختفي إلّا والكاتب يكتب)
+            if !searching && hSize != .regular {
                 SpaceSwitcher(title: community.brand.now, markSize: 22, titleSize: 17)
                     .transition(.asymmetric(
                         insertion: .scale(scale: 0.6, anchor: .leading).combined(with: .opacity).combined(with: .offset(x: dir == .rightToLeft ? 24 : -24)),
@@ -222,6 +223,10 @@ struct LibraryView: View {
         }
         .padding(.leading, 16).padding(.trailing, 10)
         .frame(height: 54)
+        // لمسُ أيّ موضعٍ في الكبسولة يعيد الكتابة (والأزرار داخلها تأخذ لمستها أوّلًا) — كان الحقلُ بعد «تم»
+        // لا يُلمس: محاذاتُه المقلوبة تُزيح موضعَ لمسه عن نصّه
+        .contentShape(Capsule())
+        .onTapGesture { if !searching { searching = true } }
         .modifier(FloatingGlassCapsule())
         .animation(.spring(response: 0.42, dampingFraction: 0.82), value: searching)
         .animation(.spring(response: 0.42, dampingFraction: 0.82), value: filter.query.isEmpty)
