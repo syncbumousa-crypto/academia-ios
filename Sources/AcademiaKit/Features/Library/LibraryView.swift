@@ -193,8 +193,9 @@ struct LibraryView: View {
             if !searching {
                 Button { showFilter = true } label: {
                     ZStack(alignment: .topTrailing) {
-                        Image(systemName: "line.3.horizontal.decrease").font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(theme.isDark ? theme.accentA : theme.gold)
+                        // أيقونة الموقع نفسها التي جنب عدد المساهمات (‎SORT_IC‎)، بلونها الخافت
+                        Image("ic-sort", bundle: .app).renderingMode(.template).resizable().frame(width: 18, height: 18)
+                            .foregroundStyle(theme.inkSoft)
                             .frame(width: 34, height: 34)
                         if filter.activeCount > 0 {
                             Text(verbatim: "\(filter.activeCount)").font(.plex(size: 10, weight: .bold)).foregroundStyle(theme.onAccent)
@@ -317,7 +318,7 @@ struct LibraryView: View {
             HStack(spacing: 8) {
                 Button { showFilter = true } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: "line.3.horizontal.decrease").font(.system(size: 11, weight: .bold))
+                        Image("ic-sort", bundle: .app).renderingMode(.template).resizable().frame(width: 12, height: 12)
                         Text(L("\(items.count) فلاتر مفعّلة", "\(items.count) filters on")).font(.postText(size: 12, weight: .bold))
                     }
                     .foregroundStyle(theme.onAccent)
