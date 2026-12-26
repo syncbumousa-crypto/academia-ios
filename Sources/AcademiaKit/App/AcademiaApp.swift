@@ -5,11 +5,22 @@ import SwiftUI
 public struct AcademiaScene: Scene {
     @State private var model: AppModel
 
+    /// يُبنى مرّةً في عمر التطبيق: قد يعيد SwiftUI إنشاءَ المشهد (‎init‎) وهو يعمل — فكان كلُّ إنشاءٍ يصنع
+    /// ‎AppModel‎ جديدًا يُرمى، وفي صنعه يكتب خطَّ المكان العامّ (‎Typeface.current‎) من مكان الإقلاع لا المكانِ الحاليّ
+    /// (فيصير المسلخ بخطّ أكاديميا)، ويعيد خطوة «model» فيظنّ مسجّلُ الطيحات أنّ الإقلاع لم يكتمل
+    nonisolated(unsafe) private static var shared: AppModel?
+
     public init() {
+        if let m = Self.shared {
+            _model = State(initialValue: m)
+            return
+        }
         CrashReporter.install()
         FontRegistrar.registerAll()
         CrashReporter.step("fonts")
-        _model = State(initialValue: AppModel())
+        let m = AppModel()
+        Self.shared = m
+        _model = State(initialValue: m)
         CrashReporter.step("model")
     }
     @Environment(\.scenePhase) private var phase
