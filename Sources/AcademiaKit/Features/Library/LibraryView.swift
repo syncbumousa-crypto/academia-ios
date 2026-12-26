@@ -80,7 +80,10 @@ struct LibraryView: View {
                     // أو عند القمّة — بلا مهلةٍ ولا عتبةٍ كبيرة، فيتحرّك «+» في لحظة الشريط لا بعدها
                     if abs(new.room - old.room) < 1 {
                         let d = new.y - old.y
-                        let m: Bool? = new.y < 8 || new.room < 1 ? false : (d > 1.5 ? true : (d < -1.5 ? false : nil))
+                        // النزولُ يصغّره فورًا (كالنظام). والصعودُ لا يكبّره من عندنا — الشريطُ يكبر حين يكبر،
+                        // فيُقرأ حالُه هو (‎TabBarProbe.isMinimized‎) — إلّا إن تعذّرت قراءتُه
+                        let real = TabBarProbe.isMinimized()
+                        let m: Bool? = new.y < 8 || new.room < 1 ? false : (d > 1.5 ? true : (d < -1.5 && real == nil ? false : nil))
                         if let m, m != barMinimized { barMinimized = m; if m { tabBarMid = TabBarProbe.midY() ?? tabBarMid } }
                     }
                     // الصفحة القصيرة (لا قسمَ مفتوح) لا تُخفي شيئًا: كان الإخفاء يغيّر مساحتها فيردّها فيُظهر — فتتلقلق
@@ -110,6 +113,15 @@ struct LibraryView: View {
             // التمرير لا يُخفي الشريط بل يصغّره (أيقوناتٌ بلا أسماء) — ويغيب ما دام قسمٌ مفتوحًا
             // الشريط باقٍ دائمًا (قسمٌ مفتوحٌ دائمًا الآن — فإخفاؤه معه كان يُغيّبه على الآيباد كليًّا)
             .animation(.smooth(duration: 0.3), value: fab != nil)
+            // وما دام مصغَّرًا يُسأل الشريطُ عن حاله نحو ثلاثين مرّةً في الثانية: فيرتفع «+» في لحظة اتّساعه بالضبط،
+            // ولا يرتفع وحده والشريطُ باقٍ صغيرًا
+            .task(id: barMinimized) {
+                guard barMinimized, hSize == .compact else { return }
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 33_000_000)
+                    if TabBarProbe.isMinimized() == false { barMinimized = false; return }
+                }
+            }
             .onPreferenceChange(ContributeFabKey.self) { fab = $0; model.fabShown = $0.map { !$0.disabled } ?? false }
             .overlay(alignment: .bottomTrailing) {     // جهة النهاية: يسارًا بالعربي، يمينًا بالإنجليزي
                 if let fab, !fab.disabled {        // من ساهم في القسم لا يُعرض له الزرّ
@@ -883,5 +895,29 @@ enum TabBarProbe {
         let r = bar.convert(bar.bounds, to: nil)
         guard r.height > 0 else { return nil }
         return r.midY
+    }
+
+    /// الشريطُ مصغَّرٌ الآن؟ يُعرف من أعرض ما فيه من طبقاتٍ ظاهرة: كاملًا يمتدّ على عرضه، ومصغَّرًا كبسولةٌ صغيرة.
+    /// ‎nil‎ إن لم يُعرف (لا شريط، أو لا طبقات تُقاس)
+    @MainActor static func isMinimized() -> Bool? {
+        guard let win = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+            .flatMap(\.windows).first(where: \.isKeyWindow) else { return nil }
+        func find(_ v: UIView) -> UITabBar? {
+            if let t = v as? UITabBar, !t.isHidden, t.window != nil { return t }
+            for s in v.subviews { if let t = find(s) { return t } }
+            return nil
+        }
+        guard let bar = find(win), bar.bounds.width > 100 else { return nil }
+        var widest: CGFloat = 0
+        func walk(_ v: UIView, _ depth: Int) {
+            for s in v.subviews where !s.isHidden && s.alpha > 0.01 {
+                let f = s.convert(s.bounds, to: bar)
+                if f.height >= 28 && f.width < bar.bounds.width * 1.05 { widest = max(widest, f.width) }
+                if depth < 3 { walk(s, depth + 1) }
+            }
+        }
+        walk(bar, 0)
+        guard widest > 0 else { return nil }
+        return widest < bar.bounds.width * 0.5
     }
 }
