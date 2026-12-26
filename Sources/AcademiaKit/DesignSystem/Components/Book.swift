@@ -558,6 +558,9 @@ struct CoverFlowReel: View {
 
     @State private var c: Double = 0
     @State private var glide: Glide?
+    /// عرضُ المسرح (لمعرفة الكتاب الملموس من موضع اللمسة)
+    @State private var stageWidth: CGFloat = 0
+    private func updateWidth(_ w: CGFloat) { if abs(w - stageWidth) > 0.5 { DispatchQueue.main.async { stageWidth = w } } }
     @State private var dragFrom: Double?
     @State private var axisLocked: Bool?
 
@@ -581,6 +584,7 @@ struct CoverFlowReel: View {
             let centerIdx = Int(p.rounded())
             let lo = max(0, centerIdx - 4), hi = min(courses.count - 1, centerIdx + 4)
             GeometryReader { g in
+                let _ = updateWidth(g.size.width)
                 ZStack {
                     if lo <= hi {
                         ForEach(lo...hi, id: \.self) { i in
@@ -592,6 +596,9 @@ struct CoverFlowReel: View {
             }
             .frame(height: Live.num("reel.height", 296) * k)
             .contentShape(Rectangle())
+            // لمسُ أيّ كتابٍ ظاهرٍ — قريبٍ أو بعيد — يُزلق الرفَّ إليه: يُعرف الكتابُ من موضع اللمسة على المسرح
+            // (أقربُ الكتب إليها بإزاحتها الحقيقيّة) لا من لمسِ الكتاب نفسه، فلا يبتلعها غلافٌ ولا حزمة معمل
+            .simultaneousGesture(SpatialTapGesture().onEnded { v in tapAt(v.location.x, p: p) })
             // التلاشي على الجانبين وحدهما: يُوسَّع القناع رأسيًّا فلا يقصّ رأسَ البطل ولا مشبكَ البطاقة
             .padding(.vertical, 60)
             .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.12),
@@ -655,11 +662,8 @@ struct CoverFlowReel: View {
         .scaleEffect(CGFloat(1.2 - ad * 0.22))
         .offset(x: CGFloat((d * gap + push(for: i, p: p)) * sign))
         .zIndex(100 - ad * 10)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            if !isCenter { go(to: Double(i)) }
-        }
         .accessibilityAddTraits(isCenter ? .isSelected : [])
+        .accessibilityAction { if !isCenter { go(to: Double(i)) } }
     }
 
     private var drag: some Gesture {
@@ -681,6 +685,23 @@ struct CoverFlowReel: View {
                 guard axisLocked == true else { return }
                 go(to: c.rounded())                     // الإفلات يلتقط أقرب كتاب
             }
+    }
+
+    /// الكتابُ الأقربُ إلى موضع اللمسة (بإزاحته كما رُسم)، فإن لم يكن البطلَ انزلق الرفُّ إليه
+    private func tapAt(_ x: CGFloat, p: Double) {
+        guard !courses.isEmpty, stageWidth > 0 else { return }
+        let mid = Double(stageWidth) / 2
+        let centerIdx = Int(p.rounded())
+        let lo = max(0, centerIdx - 4), hi = min(courses.count - 1, centerIdx + 4)
+        var best = centerIdx, bestDist = Double.infinity
+        for i in lo...hi {
+            let cx = mid + (Double(i) - p) * gap * sign + push(for: i, p: p) * sign
+            let dd = abs(cx - Double(x))
+            if dd < bestDist { bestDist = dd; best = i }
+        }
+        // البطلُ نفسُه: لمستُه لحزمته (محاضرة/معمل) لا للرفّ
+        guard best != centerIdx, bestDist < gap * 0.6 else { return }
+        go(to: Double(best))
     }
 
     private func go(to target: Double) {
