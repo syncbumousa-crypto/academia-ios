@@ -77,7 +77,7 @@ struct PostCard: View {
             // عامّة زرقاء، خاصّة بلون النصّ الثانويّ — وبلا وضعٍ مسجَّل فهي خاصّة كالموقع
             if isMine {
                 let v = Visibility(rawValue: post.st ?? "") ?? .priv
-                Image("pst-\(v.rawValue)").renderingMode(.template).resizable().frame(width: 12, height: 12)
+                Image("pst-\(v.rawValue)", bundle: .app).renderingMode(.template).resizable().frame(width: 12, height: 12)
                     .foregroundStyle(v == .unlist ? Color(hex: 0x48a05e) : v == .pub ? Color(hex: 0x3f8fb8) : theme.inkSoft)
                     .padding(.horizontal, 2)
                     .padding(.trailing, -4.5)
@@ -111,7 +111,7 @@ struct PostCard: View {
             } label: {
                 HStack(spacing: 5) {
                     // إبهام الموقع نفسه (خطّيّ ١٫٧)، والعدد بوزنٍ هادئ — باهتان حتى يُختارا
-                    Image("thumb-up").renderingMode(.template).resizable().frame(width: 16, height: 16).opacity(0.8)
+                    Image("thumb-up", bundle: .app).renderingMode(.template).resizable().frame(width: 16, height: 16).opacity(0.8)
                     Text(verbatim: "\(post.likes ?? 0)").font(.postText(size: 12, weight: .medium)).monospacedDigit()
                 }
                 .foregroundStyle(post.liked ? (theme.isDark ? Color(hex: 0x9fd0d8) : Color(hex: 0x2c5e65)).opacity(0.8) : theme.inkSoft.opacity(0.55))
@@ -123,7 +123,7 @@ struct PostCard: View {
             let down = store.dislikes.contains(post.id)
             Button { store.toggleDislike(post) } label: {
                 HStack(spacing: 5) {
-                    Image("thumb-down").renderingMode(.template).resizable().frame(width: 16, height: 16).opacity(0.8)
+                    Image("thumb-down", bundle: .app).renderingMode(.template).resizable().frame(width: 16, height: 16).opacity(0.8)
                     Text(verbatim: "\(down ? 1 : 0)").font(.postText(size: 12, weight: .medium)).monospacedDigit()
                 }
                 .foregroundStyle(down ? (theme.isDark ? Color(hex: 0xeaa3ae) : Color(hex: 0xc2596a)).opacity(0.8) : theme.inkSoft.opacity(0.55))
@@ -894,6 +894,7 @@ struct PostAvatar: View {
     @Environment(\.theme) private var theme
     let post: Post
     var size: CGFloat = 40
+    @State private var impOpen = false
 
     private var source: String? {
         if let s = post.data?["imp"]?["src"]?.string { return s }
@@ -916,7 +917,19 @@ struct PostAvatar: View {
         .frame(width: size, height: size)
         .clipShape(Circle())
         .overlay(alignment: .bottomTrailing) {
-            if let source { ImportMark(source: source, size: size >= 44 ? 13 : size * 0.33).offset(x: 2, y: 2) }
+            if let source {
+                // ضغطُ العلامة يفتح منبثقة «منقولة» كالموقع (‎impPop‎)
+                Button { var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { impOpen = true } } label: {
+                    ImportMark(source: source, size: size >= 44 ? 13 : size * 0.33).padding(6).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(-6)
+                .offset(x: 2, y: 2)
+                .fullScreenCover(isPresented: $impOpen) {
+                    ImportPopup(source: source, user: post.data?["imp"]?["user"]?.string, url: post.data?["imp"]?["url"]?.string)
+                        .presentationBackground(Color.black.opacity(0.45))
+                }
+            }
         }
     }
 
@@ -1132,7 +1145,7 @@ struct CopyButton: View {
             withAnimation(.easeOut(duration: 0.15)) { copied = true }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { withAnimation(.easeOut(duration: 0.15)) { copied = false } }
         } label: {
-            Image(copied ? "ic-ok" : "ic-copy").renderingMode(.template).resizable()
+            Image(copied ? "ic-ok" : "ic-copy", bundle: .app).renderingMode(.template).resizable()
                 .frame(width: size == .large ? 18 : 16, height: size == .large ? 18 : 16)
                 .foregroundStyle(copied ? Color(hex: 0x14233f) : theme.ink.opacity(size == .large ? 1 : 0.6))
                 .frame(width: size == .large ? 42 : 34)
@@ -1146,5 +1159,79 @@ struct CopyButton: View {
         .buttonStyle(.plain)
         .sensoryFeedback(.success, trigger: copied)
         .accessibilityLabel(L("نسخ", "Copy"))
+    }
+}
+
+
+/// منبثقة «منقولة» (‎.cmt-book.cmt-imp‎): شعار المصدر كبيرًا بلونه، وجملةٌ تقول إنّها منقولة، ومن كتبها هناك،
+/// وزرٌّ إلى المساهمة الأصليّة إن عُرف رابطها
+struct ImportPopup: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    let source: String
+    let user: String?
+    let url: String?
+    @State private var shown = false
+
+    private var tg: Bool { source == "telegram" }
+
+    var body: some View {
+        ZStack {
+            Color.clear.contentShape(Rectangle()).onTapGesture { close() }
+            VStack(spacing: 8) {
+                HStack(spacing: 9) {
+                    Text(verbatim: tg ? "Telegram" : "STKFUPM").font(.system(size: 22, weight: .bold)).tracking(0.2)
+                        .foregroundStyle(Color(hex: tg ? 0x2aabee : 0x2b8f97))
+                    Image(tg ? "brand-telegram" : "brand-stkfupm", bundle: .app).resizable().scaledToFit().frame(width: 34, height: 34)
+                }
+                .environment(\.layoutDirection, .leftToRight)
+                .brightness(theme.isDark ? 0.08 : 0).saturation(theme.isDark ? 0.9 : 1)
+                .padding(.bottom, 6)
+                Text(L(tg ? "منقولة من قروب تيليقرام" : "منقولة من مجتمع STKFUPM", tg ? "Imported from a Telegram group" : "Imported from the STKFUPM community"))
+                    .font(.postText(size: 16, weight: .bold)).foregroundStyle(theme.ink).multilineTextAlignment(.center)
+                if let user, !user.isEmpty {
+                    HStack(spacing: 6) {
+                        Text(L("كتبها", "Written by"))
+                        Text(verbatim: "@" + user).environment(\.layoutDirection, .leftToRight)
+                    }
+                    .font(.postText(size: 13, weight: .semibold)).foregroundStyle(theme.ink.opacity(0.72))
+                }
+                if let u = url, u.hasPrefix("https://"), let link = URL(string: u) {
+                    Button { openURL(link) } label: {
+                        HStack(spacing: 7) {
+                            Text(L("افتح المصدر الأصلي", "Open the original source")).font(.postText(size: 14, weight: .bold))
+                            Image(systemName: "arrow.up.forward.square").font(.system(size: 15, weight: .semibold))
+                        }
+                        .foregroundStyle(theme.ink)
+                        .padding(.horizontal, 18).frame(height: 40)
+                        .background(Capsule().fill(theme.ink.opacity(0.08)))
+                        .overlay(Capsule().strokeBorder(.white.opacity(theme.isDark ? 0.08 : 0.4), lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 10)
+                }
+            }
+            .padding(.horizontal, 30).padding(.top, 26).padding(.bottom, 24)
+            .frame(width: min(340, UIScreen.main.bounds.width * 0.92))
+            .background {
+                RoundedRectangle(cornerRadius: 26, style: .continuous).fill(.ultraThinMaterial)
+                    .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(theme.surface.opacity(0.62)))
+            }
+            .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(.white.opacity(theme.isDark ? 0.08 : 0.5), lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .shadow(color: .black.opacity(0.4), radius: 25, y: 16)
+            .scaleEffect(shown ? 1 : 0.9)
+            .opacity(shown ? 1 : 0)
+        }
+        .onAppear { withAnimation(.spring(response: 0.26, dampingFraction: 0.72)) { shown = true } }
+    }
+
+    private func close() {
+        withAnimation(.easeIn(duration: 0.14)) { shown = false }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+            var t = Transaction(); t.disablesAnimations = true
+            withTransaction(t) { dismiss() }
+        }
     }
 }
