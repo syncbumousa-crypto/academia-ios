@@ -22,8 +22,10 @@ struct LibraryView: View {
     @State private var mastH: CGFloat = 120
     @State private var lastToggle = Date.distantPast
     @FocusState private var searching: Bool
-    /// بُعدُ أسفل الصفحة عن أسفل النافذة — منه يُحسب نزولُ زرّ «+» إلى سطر الشريط المصغَّر
-    @State private var fabGap: CGFloat = 0
+    /// الشريطُ السفليّ مصغَّرٌ الآن (بحكم التمرير كما يحكم النظام)، ومركزُه ومركزُ زرّ «+» في النافذة
+    @State private var barMinimized = false
+    @State private var tabBarMid: CGFloat = 0
+    @State private var fabMid: CGFloat = 0
     /// خطُّ البيت وحده (حافّة الشاشة الآمنة بلا شريط)
     static var homeInset: CGFloat {
         (UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow?.safeAreaInsets.bottom) ?? 0
@@ -74,6 +76,13 @@ struct LibraryView: View {
                     ScrollProbe(y: g.contentOffset.y + g.contentInsets.top,
                                 room: g.contentSize.height - g.containerSize.height)
                 } action: { old, new in
+                    // حالُ الشريط السفليّ المصغَّر كما يحكم بها النظام: يصغر مع أوّل نزولٍ ويكبر مع أوّل صعود
+                    // أو عند القمّة — بلا مهلةٍ ولا عتبةٍ كبيرة، فيتحرّك «+» في لحظة الشريط لا بعدها
+                    if abs(new.room - old.room) < 1 {
+                        let d = new.y - old.y
+                        let m: Bool? = new.y < 8 || new.room < 1 ? false : (d > 1.5 ? true : (d < -1.5 ? false : nil))
+                        if let m, m != barMinimized { barMinimized = m; if m { tabBarMid = TabBarProbe.midY() ?? tabBarMid } }
+                    }
                     // الصفحة القصيرة (لا قسمَ مفتوح) لا تُخفي شيئًا: كان الإخفاء يغيّر مساحتها فيردّها فيُظهر — فتتلقلق
                     guard new.room > 160 else { if chromeHidden { withAnimation(.smooth(duration: 0.3)) { chromeHidden = false; model.railHidden = false } }; return }
                     // وبعد كلّ تبدّلٍ مهلةٌ قصيرة: تغيّرُ المساحة نفسُه يحرّك الموضع، فلا يُحسب حركةً من المستخدم
@@ -101,25 +110,20 @@ struct LibraryView: View {
             // التمرير لا يُخفي الشريط بل يصغّره (أيقوناتٌ بلا أسماء) — ويغيب ما دام قسمٌ مفتوحًا
             // الشريط باقٍ دائمًا (قسمٌ مفتوحٌ دائمًا الآن — فإخفاؤه معه كان يُغيّبه على الآيباد كليًّا)
             .animation(.smooth(duration: 0.3), value: fab != nil)
-            // بُعدُ أسفل حاوية الزرّ عن أسفل النافذة (الشريطُ السفليّ وخطُّ البيت)
-            .onGeometryChange(for: CGFloat.self) { g in
-                let win = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow?.bounds.height ?? 0
-                return max(0, win - g.frame(in: .global).maxY)
-            } action: { fabGap = $0 }
             .onPreferenceChange(ContributeFabKey.self) { fab = $0; model.fabShown = $0.map { !$0.disabled } ?? false }
             .overlay(alignment: .bottomTrailing) {     // جهة النهاية: يسارًا بالعربي، يمينًا بالإنجليزي
                 if let fab, !fab.disabled {        // من ساهم في القسم لا يُعرض له الزرّ
                     // يُقاس من حافّة الشاشة لا من فوق الشريط: فوقه بمسافته عادةً، وإذا صغُر الشريطُ بالنزول (الآيفون)
                     // نزل إلى سطر الشريط المصغَّر في زاويته — ارتفاعُه فوق خطّ البيت كارتفاع الشريط المصغَّر
-                    // الإزاحةُ = بُعدُ مركز الزرّ الآن عن حافّة النافذة − بُعدُ مركز الشريط المصغَّر عنها
-                    let minimized = hSize == .compact && chromeHidden
-                    let nowCenter = fabGap + 16 + 23
-                    let pillCenter = Self.homeInset + Live.num("fab.pillCenter", 8)
+                    // الإزاحةُ = مركزُ الشريط السفليّ الفعليّ (يُقرأ من شريط النظام نفسه) − مركزُ الزرّ في مكانه
+                    let minimized = hSize == .compact && barMinimized
+                    let drop = (tabBarMid > 0 && fabMid > 0) ? max(0, tabBarMid - fabMid) : 0
                     ContributeFabButton(fab: fab)
+                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).midY } action: { fabMid = $0 }
                         .padding(.trailing, 20).padding(.bottom, 16)
-                        .offset(y: minimized ? max(0, nowCenter - pillCenter) : 0)
-                        // بنابض الشريط نفسه تقريبًا: ينزل معه ويرتفع معه
-                        .animation(.spring(response: 0.42, dampingFraction: 0.86), value: minimized)
+                        .offset(y: minimized ? drop : 0)
+                        // بنابض شريط النظام (قريبٌ من منحناه): ينزل معه ويرتفع معه
+                        .animation(.spring(response: 0.36, dampingFraction: 0.9), value: minimized)
                         .transition(.scale(scale: 0.5).combined(with: .opacity))
                 }
             }
@@ -861,5 +865,23 @@ struct NotificationsPage: View {
             }
             Spacer()
         }
+    }
+}
+
+
+/// مركزُ شريط التبويب السفليّ في النافذة: يُقرأ من شريط النظام (‎UITabBar‎) نفسه، فلا تخمينَ لارتفاعه
+enum TabBarProbe {
+    @MainActor static func midY() -> CGFloat? {
+        guard let win = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+            .flatMap(\.windows).first(where: \.isKeyWindow) else { return nil }
+        func find(_ v: UIView) -> UITabBar? {
+            if let t = v as? UITabBar, !t.isHidden, t.window != nil { return t }
+            for s in v.subviews { if let t = find(s) { return t } }
+            return nil
+        }
+        guard let bar = find(win) else { return nil }
+        let r = bar.convert(bar.bounds, to: nil)
+        guard r.height > 0 else { return nil }
+        return r.midY
     }
 }
