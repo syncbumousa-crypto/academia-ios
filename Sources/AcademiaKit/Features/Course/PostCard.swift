@@ -1,4 +1,5 @@
 import SwiftUI
+import CryptoKit
 
 /// بطاقة المساهمة: الصورة والاسم والتاريخ (نسبيّ ⇄ رقميّ)، وشارة «منقولة»، و👍/👎، و⋮،
 /// ثم المتن بحسب القسم. مطويّة افتراضيًّا وتتوسّع.
@@ -985,8 +986,10 @@ struct PostAvatar: View {
                 Circle().fill(Color(hex: PostAvatar.letterColors[Int(ch.unicodeScalars.first!.value) % PostAvatar.letterColors.count]))
                 Text(verbatim: ch).font(.plex(size: size * 0.41, weight: .semibold)).foregroundStyle(.white)
             } else if let img = post.u?.img, !img.hasPrefix("data:"), let url = APIClient.assetURL(img) {
-                // صور المنتدى من نسختنا أوّلًا (‎/api/avatar‎)، ثمّ من أصلها إن تعثّرت
-                if let mirror = APIClient.avatarMirror(url) {
+                // صور المنتدى: المحفوظة في التطبيق أوّلًا (أُنقذت والمنتدى لا يردّ)، ثمّ نسختنا (‎/api/avatar‎)، ثمّ أصلها
+                if let local = BundledAvatar.image(url) {
+                    Image(uiImage: local).resizable().scaledToFill()
+                } else if let mirror = APIClient.avatarMirror(url) {
                     RemoteImage(url: mirror, fallback: url) { flat }
                 } else {
                     RemoteImage(url: url) { flat }
@@ -1839,5 +1842,20 @@ struct FileGlyph: View {
             }
         }
         .environment(\.layoutDirection, .leftToRight)
+    }
+}
+
+
+/// صور مساهمي STKFUPM المحفوظة داخل التطبيق: أُنقذت من ذاكرة متصفّحٍ والمنتدى لا يردّ —
+/// اسمُ الملفّ ‎sha1‎ رابطها الأصليّ (نفسُ تسمية ‎assets/avatars/‎ في الموقع)
+enum BundledAvatar {
+    nonisolated(unsafe) private static var memo: [String: UIImage?] = [:]
+    static func image(_ url: URL) -> UIImage? {
+        guard url.host == "community.stkfupm.com" else { return nil }
+        let name = Insecure.SHA1.hash(data: Data(url.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined()
+        if let hit = memo[name] { return hit }
+        let img = Bundle.app.url(forResource: name, withExtension: "png").flatMap { UIImage(contentsOfFile: $0.path) }
+        memo[name] = img
+        return img
     }
 }
