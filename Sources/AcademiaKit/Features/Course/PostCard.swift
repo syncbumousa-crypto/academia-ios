@@ -22,7 +22,8 @@ struct PostCard: View {
     private var isMine: Bool { post.uid != nil && post.uid == model.session.uid }
 
     var body: some View {
-        if post.section == .info { infoRow } else { card }
+        // «المادة» و«الغياب والتأخير» صفٌّ على الخلفية مباشرةً كالموقع (‎.post-yt‎) — لا مربّع
+        if post.section == .info || post.section == .abs { infoRow } else { card }
     }
 
     // MARK: «المادة» كالموقع: على أرض الصفحة مباشرةً بلا مستطيل (‎.post.pk--info .post-yt‎)
@@ -31,6 +32,8 @@ struct PostCard: View {
 
     private var infoRow: some View {
         let d = InfoData(post.data)
+        let absD = AbsView(post.data)
+        let done = post.section == .abs ? absD.completeness : d.completeness
         // قواعد الموقع (عمود القراءة): الصورة ٤٦ والفجوة ١٤ والحشوة ٢٢ على الآيباد — ٤٠ و١٦ على الآيفون
         return HStack(alignment: .top, spacing: compact ? 10 : 14) {
             PostAvatar(post: post, size: compact ? 40 : 46)
@@ -45,8 +48,8 @@ struct PostCard: View {
                     .background(RoundedRectangle(cornerRadius: 7).fill(theme.gold.opacity(0.16)))
                 }
                 meta
-                InfoPeek(data: d, course: course, expanded: $expanded)
-                reactRow(completeness: compact ? d.completeness : nil)
+                if post.section == .abs { AbsPeek(data: absD) } else { InfoPeek(data: d, course: course, expanded: $expanded) }
+                reactRow(completeness: compact ? done : nil)
                     .padding(.top, compact ? 0 : 4)
                 if let error { Text(error).font(.plex(.caption)).foregroundStyle(Theme.danger) }
             }
@@ -58,7 +61,7 @@ struct PostCard: View {
         .overlay(alignment: .trailing) {
             if !compact {
                 HStack(spacing: 10) {
-                    CompletenessDot(value: d.completeness).frame(width: 20, height: 20).opacity(0.4)
+                    CompletenessDot(value: done).frame(width: 20, height: 20).opacity(0.4)
                     menu(vertical: true)
                 }
             }
@@ -1383,6 +1386,138 @@ struct DoctorPopup: View {
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(theme.isDark ? 0.06 : 0.35), lineWidth: 1))
     }
 
+    private func close() {
+        withAnimation(.easeIn(duration: 0.14)) { shown = false }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+            var t = Transaction(); t.disablesAnimations = true
+            withTransaction(t) { dismiss() }
+        }
+    }
+}
+
+
+// MARK: «الغياب والتأخير» كالموقع (‎postPeek('abs')‎): كبسولة الشريط ودلالاته، وكبسولة التأخير — بلا نصّ
+
+/// قيم المساهمة كما حُفظت (صفرٌ = لم يُكتب) — لا افتراضات المحرّر
+struct AbsView: Hashable {
+    var free = 0, dedFrom = 0, dn = 0, late = 0
+    var dedAmt: Double = 0
+    init(_ j: JSONValue?) {
+        free = j?["free"]?.int ?? 0
+        dedFrom = j?["dedFrom"]?.int ?? 0
+        dedAmt = j?["dedAmt"]?.double ?? 0
+        dn = j?["dn"]?.int ?? 0
+        late = j?["late"]?.int ?? 0
+    }
+    /// طول الشريط = أقصى رقمٍ ذي معنى (المجّانيّ/بداية الخصم/DN)
+    var length: Int { max(free, dedFrom, dn) }
+    /// ‎absCompleteness‎: خمسة بنود
+    var completeness: Double { Double([free > 0, dedFrom > 0, dedAmt > 0, dn > 0, late > 0].filter { $0 }.count) / 5 }
+}
+
+struct AbsPeek: View {
+    @Environment(\.theme) private var theme
+    let data: AbsView
+    @State private var pop: Int?   // ٠ الشريط · ١ التأخير
+    private var cs: CalmChipStyle { CalmChipStyle(dark: theme.isDark) }
+
+    var body: some View {
+        Group {
+            if data.length > 0 || data.late > 0 {
+                FlowLayout(spacing: 6) {
+                    if data.length > 0 { Button { open(0) } label: { stripChip(big: false) }.buttonStyle(.plain) }
+                    if data.late > 0 { Button { open(1) } label: { lateChip }.buttonStyle(.plain) }
+                }
+            } else {
+                Text(L("لا توجد معلومات", "No data")).font(.postText(size: 13)).foregroundStyle(theme.inkSoft)
+            }
+        }
+        .fullScreenCover(item: Binding(get: { pop.map { PopID(id: $0) } }, set: { pop = $0?.id })) { p in
+            ChipPopup { Group { if p.id == 0 { stripChip(big: true) } else { lateChip.scaleEffect(1.5).padding(.horizontal, 40).padding(.vertical, 8) } } }
+                .presentationBackground(Color.black.opacity(0.45))
+        }
+    }
+
+    private struct PopID: Identifiable { let id: Int }
+    private func open(_ i: Int) { var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { pop = i } }
+
+    private func label(_ s: String) -> some View {
+        Text(s).font(.postText(size: 11, weight: .semibold)).foregroundStyle(cs.label.opacity(0.85))
+    }
+
+    /// الخرز: أخضر مجّانيّ · رماديّ بينهما · أحمر الخصم · أسود DN برقم أبيض — وفي كلّ خرزةٍ رقمها
+    private func strip(_ d: CGFloat) -> some View {
+        HStack(spacing: d > 14 ? 4 : 2) {
+            ForEach(1...min(data.length, 20), id: \.self) { i in
+                let dn = data.dn > 0 && i >= data.dn
+                let ded = !dn && data.dedFrom > 0 && i >= data.dedFrom
+                let ok = !dn && !ded && i <= data.free
+                let fill: Color = dn ? Color(hex: 0x1f232b) : ded ? Color(hex: 0xd98181) : ok ? Color(hex: 0x8fd0a0)
+                    : (theme.isDark ? Color.white.opacity(0.35) : Color(hex: 0xc9d6da))
+                Text(verbatim: "\(i)").font(.display(size: d * 0.58, weight: .bold))
+                    .foregroundStyle(dn ? .white : Color(hex: 0x14233f))
+                    .frame(width: d, height: d).background(Circle().fill(fill))
+            }
+        }
+        .environment(\.layoutDirection, .leftToRight)
+    }
+
+    private func legend(_ big: Bool) -> some View {
+        HStack(spacing: big ? 14 : 8) {
+            if data.free > 0 { leg(Color(hex: 0x8fd0a0), L("مجاني", "Free"), big) }
+            if data.dedFrom > 0 {
+                leg(Color(hex: 0xd98181), L("خصم", "Deduct") + (data.dedAmt > 0 ? " (−\(data.dedAmt.formatted(.number.precision(.fractionLength(0...2))))%)" : ""), big)
+            }
+            if data.dn > 0 { leg(Color(hex: 0x1f232b), "DN", big) }
+        }
+        .padding(.horizontal, 9).padding(.vertical, 3)
+        .background(RoundedRectangle(cornerRadius: 6).fill(theme.isDark ? Color.black.opacity(0.24) : Color(red: 15/255, green: 48/255, blue: 58/255).opacity(0.13)))
+    }
+
+    private func leg(_ c: Color, _ t: String, _ big: Bool) -> some View {
+        HStack(spacing: 4) {
+            Circle().fill(c).frame(width: big ? 11 : 8, height: big ? 11 : 8)
+            Text(t).font(.postText(size: big ? 11 : 9.5, weight: .semibold)).foregroundStyle(cs.value).lineLimit(1)
+        }
+    }
+
+    private func stripChip(big: Bool) -> some View {
+        HStack(spacing: 8) {
+            label(L("الغياب", "Absence"))
+            strip(big ? 24 : 13)
+            legend(big)
+        }
+        .padding(.vertical, big ? 8 : 2)
+        .calmChip(dark: theme.isDark)
+    }
+
+    private var lateChip: some View {
+        HStack(spacing: 5) {
+            label(L("التأخير", "Lateness"))
+            Text(L("كل \(data.late) تأخير = غياب واحد", "\(data.late) lates = 1 absence"))
+                .font(.postText(size: 11, weight: .heavy)).foregroundStyle(cs.value).lineLimit(1)
+        }
+        .calmChip(dark: theme.isDark)
+    }
+}
+
+/// المنبثقة العامّة: الكبسولة نفسها مكبّرةً بمحتواها كاملًا فوق ستارٍ معتم (‎.cmt-chip‎)
+struct ChipPopup<C: View>: View {
+    @Environment(\.dismiss) private var dismiss
+    @ViewBuilder var content: () -> C
+    @State private var shown = false
+    var body: some View {
+        ZStack {
+            Color.clear.contentShape(Rectangle()).onTapGesture { close() }
+            // تتّسع الشاشة لها؟ في وسطها — وإلّا تمرّ أفقيًّا
+            ViewThatFits(in: .horizontal) {
+                content().padding(20)
+                ScrollView(.horizontal, showsIndicators: false) { content().padding(20) }.fixedSize(horizontal: false, vertical: true)
+            }
+            .scaleEffect(shown ? 1 : 0.9).opacity(shown ? 1 : 0)
+        }
+        .onAppear { withAnimation(.spring(response: 0.26, dampingFraction: 0.72)) { shown = true } }
+    }
     private func close() {
         withAnimation(.easeIn(duration: 0.14)) { shown = false }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
