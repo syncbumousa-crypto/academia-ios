@@ -22,6 +22,12 @@ struct LibraryView: View {
     @State private var mastH: CGFloat = 120
     @State private var lastToggle = Date.distantPast
     @FocusState private var searching: Bool
+    /// أسفلُ الصفحة الآمن (يشمل الشريطَ السفليّ) — موضعُ زرّ «+» فوقه
+    @State private var pageBottom: CGFloat = 0
+    /// خطُّ البيت وحده (حافّة الشاشة الآمنة بلا شريط)
+    static var homeInset: CGFloat {
+        (UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow?.safeAreaInsets.bottom) ?? 0
+    }
     @State private var fab: ContributeFab?
     @AppStorage("activeSkin") private var activeSkinRaw = ActiveSkin.tint.rawValue
 
@@ -95,14 +101,18 @@ struct LibraryView: View {
             // التمرير لا يُخفي الشريط بل يصغّره (أيقوناتٌ بلا أسماء) — ويغيب ما دام قسمٌ مفتوحًا
             // الشريط باقٍ دائمًا (قسمٌ مفتوحٌ دائمًا الآن — فإخفاؤه معه كان يُغيّبه على الآيباد كليًّا)
             .animation(.smooth(duration: 0.3), value: fab != nil)
+            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { pageBottom = $0 }
             .onPreferenceChange(ContributeFabKey.self) { fab = $0; model.fabShown = $0.map { !$0.disabled } ?? false }
             .overlay(alignment: .bottomTrailing) {     // جهة النهاية: يسارًا بالعربي، يمينًا بالإنجليزي
                 if let fab, !fab.disabled {        // من ساهم في القسم لا يُعرض له الزرّ
+                    // يُقاس من حافّة الشاشة لا من فوق الشريط: فوقه بمسافته عادةً، وإذا صغُر الشريطُ بالنزول (الآيفون)
+                    // نزل إلى سطر الشريط المصغَّر في زاويته — ارتفاعُه فوق خطّ البيت كارتفاع الشريط المصغَّر
+                    let minimized = hSize == .compact && chromeHidden
                     ContributeFabButton(fab: fab)
-                        .padding(.trailing, 20).padding(.bottom, 16)
-                        // الآيفون: إذا صغُر الشريط السفليّ بالنزول نزل الزرّ معه إلى زاويته على سطره
-                        .offset(y: hSize == .compact && chromeHidden ? Live.num("fab.dropY", 54) : 0)
-                        .animation(.smooth(duration: 0.3), value: chromeHidden)
+                        .padding(.trailing, 20)
+                        .padding(.bottom, minimized ? max(6, Self.homeInset - Live.num("fab.dropInset", 12)) : pageBottom + 16)
+                        .ignoresSafeArea(.container, edges: .bottom)
+                        .animation(.smooth(duration: 0.3), value: minimized)
                         .transition(.scale(scale: 0.5).combined(with: .opacity))
                 }
             }
