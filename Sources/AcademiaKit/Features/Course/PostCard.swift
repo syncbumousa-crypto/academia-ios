@@ -1854,7 +1854,11 @@ enum BundledAvatar {
         guard url.host == "community.stkfupm.com" else { return nil }
         let name = Insecure.SHA1.hash(data: Data(url.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined()
         if let hit = memo[name] { return hit }
-        let img = Bundle.app.url(forResource: name, withExtension: "png").flatMap { UIImage(contentsOfFile: $0.path) }
+        // المجلّد قد يُسطَّح عند البناء أو يبقى — فيُبحث في الموضعين
+        let u = Bundle.app.url(forResource: name, withExtension: "png")
+            ?? Bundle.app.url(forResource: name, withExtension: "png", subdirectory: "avatars")
+            ?? Bundle.app.url(forResource: name, withExtension: "png", subdirectory: "Resources/avatars")
+        let img = u.flatMap { UIImage(contentsOfFile: $0.path) }
         memo[name] = img
         return img
     }
