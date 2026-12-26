@@ -611,8 +611,10 @@ struct CourseSections: View {
 
     private func sortBar(_ tab: CourseTab, count: Int) -> some View {
         HStack(spacing: 10) {
-            Text(ArabicPlural.contributions(tab == .doc ? DoctorsList.entries(store, sort: sort, query: docQuery, term: docTerm, doctor: docKey).count : count))
-                .font(.plex(.footnote, weight: .bold)).foregroundStyle(theme.inkSoft)
+            // كالموقع (‎cmSortBar‎): «العدد + مساهمة» دائمًا — العددُ أعرض بحبرٍ أقوى، والكلمةُ خافتة
+            let n = tab == .doc ? DoctorsList.entries(store, sort: sort, query: docQuery, term: docTerm, doctor: docKey).count : count
+            (Text(verbatim: "\(n)").font(.plex(.footnote, weight: .heavy)).foregroundStyle(theme.ink)
+             + Text(verbatim: " " + L("مساهمة", "contributions")).font(.plex(.footnote, weight: .semibold)).foregroundStyle(theme.inkSoft))
             if tab == .doc {
                 // الدكاترة: الترتيب والترم والبحث كلّها في ورقة فلاترٍ من تحت (كفلاتر المواد)
                 let on = (docTerm != nil ? 1 : 0) + (docQuery.isEmpty ? 0 : 1) + (docKey != nil ? 1 : 0)
