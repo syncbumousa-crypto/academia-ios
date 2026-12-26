@@ -16,6 +16,7 @@ enum CrashReporter {
     private static var crashURL: URL { dir.appendingPathComponent("crash.txt") }
     private static let runningKey = "ac.diag.running"
     private static let stepKey = "ac.diag.step"
+    private static let earlyKey = "ac.diag.early"
 
     /// تقرير الطيحة السابقة (إن وُجدت) — يُقرأ مرة عند الإقلاع
     nonisolated(unsafe) private(set) static var lastReport: String?
@@ -35,7 +36,12 @@ enum CrashReporter {
         let fatalInLog = prevLog.contains("Fatal error") || prevLog.contains("fatal error")
         // إيقاف Playgrounds يقتل التطبيق بلا خلفيّة — فلا يُعدّ طيحةً ما لم يكن دليل:
         // ملفّ إشارة/استثناء، أو «Fatal error» في السجلّ، أو توقّفٌ قبل اكتمال الإقلاع
-        let real = !parts.isEmpty || fatalInLog || (crashedBefore && lastStep != "ready" && lastStep != "—")
+        // وتوقّفٌ قبل اكتمال الإقلاع مرّةً واحدة غالبًا قتلُ Playgrounds له وهو يحدّث الحزمة (لا سجلّ فيه إلّا ملاحظات
+        // الخطوط) — فلا يُعرض إلّا إن تكرّر في إقلاعين متتاليين
+        let earlyStop = crashedBefore && lastStep != "ready" && lastStep != "—"
+        let early = earlyStop ? d.integer(forKey: earlyKey) + 1 : 0
+        d.set(early, forKey: earlyKey)
+        let real = !parts.isEmpty || fatalInLog || early >= 2
         if real {
             parts.insert("آخر خطوة: \(lastStep)", at: 0)
             if let log = try? String(contentsOf: prevLogURL, encoding: .utf8) {
@@ -72,6 +78,7 @@ enum CrashReporter {
     /// الإقلاع اكتمل: الواجهة ظهرت — فالطيحة بعدها ليست طيحة إقلاع
     static func launched() {
         step("ready")
+        UserDefaults.standard.set(0, forKey: earlyKey)
         // نُبقي العلَم مرفوعًا ما دام التطبيق يعمل؛ يُنزل حين يذهب للخلفية بسلام
     }
 
