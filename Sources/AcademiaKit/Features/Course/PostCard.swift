@@ -1643,7 +1643,7 @@ struct GradePeek: View {
     let data: GradeData
     @State private var pop: Int?
     private var cs: CalmChipStyle { CalmChipStyle(dark: theme.isDark) }
-    static let colors: [UInt32] = [0x6fb094, 0xe1c172, 0x7ea8d8, 0xc98a8a, 0x9b8ec4, 0x5fb7c0, 0xd8a06a, 0x8aa0b4]
+    nonisolated static let colors: [UInt32] = [0x6fb094, 0xe1c172, 0x7ea8d8, 0xc98a8a, 0x9b8ec4, 0x5fb7c0, 0xd8a06a, 0x8aa0b4]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -1651,12 +1651,12 @@ struct GradePeek: View {
             // كانت تشاركه سطرَ النافذة الضيّقة فيُضغط البار وتتراكب أسماؤه
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .center, spacing: 6) {
-                    Button { open(0) } label: { distChip(width: nil) }.buttonStyle(.plain)
+                    distChip(width: nil).onTapGesture { open(0) }
                         .frame(minWidth: 380)
                     if data.methodSet { Button { open(1) } label: { methodChip }.buttonStyle(.plain).fixedSize() }
                 }
                 VStack(alignment: .leading, spacing: 6) {
-                    Button { open(0) } label: { distChip(width: nil) }.buttonStyle(.plain)
+                    distChip(width: nil).onTapGesture { open(0) }
                     if data.methodSet { Button { open(1) } label: { methodChip }.buttonStyle(.plain).fixedSize() }
                 }
             }
@@ -1676,19 +1676,7 @@ struct GradePeek: View {
     private func open(_ i: Int) { var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { pop = i } }
 
     private func distChip(width: CGFloat?) -> some View {
-        HStack(spacing: 10) {
-            Text(L("توزيع الدرجة", "Distribution")).font(.postText(size: 11, weight: .semibold)).foregroundStyle(cs.label.opacity(0.85))
-            if data.items.isEmpty {
-                Text(verbatim: "—").font(.postText(size: 11, weight: .heavy)).foregroundStyle(cs.value)
-            } else {
-                GradeBar(rtl: dir == .rightToLeft, items: data.items, labelColor: cs.value, dark: theme.isDark)
-                    .frame(maxWidth: .infinity)
-            }
-        }
-        .padding(.horizontal, 20)
-        .frame(width: width)
-        .frame(maxWidth: width == nil ? .infinity : nil)
-        .calmChip(dark: theme.isDark)
+        GradeChip(items: data.items, rtl: dir == .rightToLeft, width: width)
     }
 
     private var methodChip: some View {
@@ -1701,83 +1689,6 @@ struct GradePeek: View {
         .calmChip(dark: theme.isDark)
     }
 }
-
-/// البار: شرائح بألوان الموقع ونسبها داخلها (٤٪ فأكثر)، والباقي من المئة فارغ — والأسماء خارجه بخطّ الهويّة،
-/// الأوّل والثالث… تحته، والثاني والرابع… فوقه، كلٌّ في منتصف شريحته بعمودٍ صغيرٍ بلونها
-struct GradeBar: View {
-    let rtl: Bool       // يُمرَّر من الخارج: البار نفسه يُرسم بإحداثيّات يساريّة ثابتة
-    let items: [GradeItem]
-    let labelColor: Color
-    let dark: Bool
-
-    var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width
-            let starts: [Double] = items.indices.map { i in items.prefix(i).reduce(0) { $0 + max(0, $1.pct) } }
-            ZStack(alignment: .topLeading) {
-                // البار
-                ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 5).fill((dark ? Color.white : Color(hex: 0x14233f)).opacity(0.1))
-                    ForEach(items.indices, id: \.self) { i in
-                        let x = items[i]
-                        let segW = w * min(1, max(0, x.pct) / 100)
-                        let x0 = w * min(1, starts[i] / 100)
-                        Text(verbatim: x.pct >= 4 ? "\(x.pct.formatted(.number.precision(.fractionLength(0...1))))%" : "")
-                            .font(.display(size: 10, weight: .bold)).foregroundStyle(Color(hex: 0x14233f)).lineLimit(1)
-                            .frame(width: segW, height: 14)
-                            .background(Rectangle().fill(Color(hex: GradePeek.colors[i % GradePeek.colors.count])))
-                            .offset(x: rtl ? w - x0 - segW : x0)
-                    }
-                }
-                .frame(width: w, height: 14)
-                .clipShape(RoundedRectangle(cornerRadius: 5))
-                .offset(y: 21)
-                // الدلالات: كلُّ اسمٍ في الصفّ (تحت/فوق) الذي لا يصطدم فيه بسابقه — لا تناوبًا أعمى
-                let lanes = Self.lanes(items, starts: starts, w: w)
-                ForEach(items.indices, id: \.self) { i in
-                    let x = items[i]
-                    let c = w * min(1, (starts[i] + max(0, x.pct) / 2) / 100)
-                    let cx = rtl ? w - c : c
-                    let top = lanes[i]
-                    VStack(spacing: 1) {
-                        if !top { stem(i) }
-                        Text(x.name.isEmpty ? "—" : x.name).font(.display(size: 10, weight: .bold)).foregroundStyle(labelColor)
-                            .lineLimit(1).fixedSize()
-                        if top { stem(i) }
-                    }
-                    .frame(width: 200)
-                    .position(x: cx, y: top ? 21 - 10 : 21 + 14 + 10)
-                }
-            }
-        }
-        .frame(height: 21 + 14 + 21)
-        .environment(\.layoutDirection, .leftToRight)
-    }
-
-    private func stem(_ i: Int) -> some View {
-        RoundedRectangle(cornerRadius: 2).fill(Color(hex: GradePeek.colors[i % GradePeek.colors.count])).opacity(0.85).frame(width: 2, height: 6)
-    }
-
-    /// صفُّ كلّ اسم (‎true‎ فوق): يبدأ تحت، فإن صدم آخرَ اسمٍ تحته صعد، وإن صدم هناك أيضًا أخذ الأبعدَ عن الصدام
-    static func lanes(_ items: [GradeItem], starts: [Double], w: CGFloat) -> [Bool] {
-        let font = UIFont(name: Typeface.current.display(.bold), size: 10) ?? .boldSystemFont(ofSize: 10)
-        var lastEnd: [CGFloat] = [-.infinity, -.infinity]   // ٠ تحت · ١ فوق
-        var out: [Bool] = []
-        for (i, x) in items.enumerated() {
-            let c = w * min(1, (starts[i] + max(0, x.pct) / 2) / 100)
-            let tw = ((x.name.isEmpty ? "—" : x.name) as NSString).size(withAttributes: [.font: font]).width + 8
-            let lo = c - tw / 2
-            let lane: Int
-            if lo >= lastEnd[0] { lane = 0 }
-            else if lo >= lastEnd[1] { lane = 1 }
-            else { lane = lastEnd[0] <= lastEnd[1] ? 0 : 1 }
-            lastEnd[lane] = c + tw / 2
-            out.append(lane == 1)
-        }
-        return out
-    }
-}
-
 
 // MARK: «المصادر» كالموقع: سطر العنوان وكبسولة «المصادر» لصقه (لمساهمةٍ فيها ملفّات)، تنفتح لوحًا بملفّاتها،
 // ثمّ الوصف بقانون القصّ نفسه
