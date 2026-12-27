@@ -1547,7 +1547,8 @@ struct AbsPeek: View {
                     .frame(width: d, height: d).background(Circle().fill(fill))
             }
         }
-        .environment(\.layoutDirection, .leftToRight)
+        // العدُّ باتّجاه القراءة: بالعربي ١ يمينًا جنب «الغياب» ثمّ يسارًا
+        .environment(\.layoutDirection, L10n.current == .ar ? .rightToLeft : .leftToRight)
     }
 
     private func legend(_ big: Bool) -> some View {
