@@ -29,6 +29,8 @@ indirect enum PackNode: Identifiable, Hashable, Sendable {
         /// موضعُ الترويسة الأولى: قبل أيّ مفهوم (`$end` آخرَ الجدول)، وترويساتٌ أضافها صاحبُها
         var headAt: String? = nil
         var heads: [Head] = []
+        /// أعمدتُه بلغاتٍ أخرى كتبها صاحبُها (`kthL`)
+        var headTongues: [String: [String]] = [:]
 
         /// ما فيه هو وحدَه بلا مجلداته
         var alone: Folder { var f = self; f.children = children.filter { !$0.isFolder }; return f }
@@ -39,6 +41,7 @@ indirect enum PackNode: Identifiable, Hashable, Sendable {
         var id: String
         var at: String
         var cells: [String]
+        var tongues: [String: [String]] = [:]
     }
 
     /// نقطةٌ على اللوحة
@@ -52,6 +55,9 @@ indirect enum PackNode: Identifiable, Hashable, Sendable {
     }
 
     enum CardType: String, Sendable { case basic, cloze, io, q }
+
+    /// نسخةُ البطاقة بلغةٍ أخرى كتبها صاحبُها (`L[لغة]`)
+    struct Side: Hashable, Sendable { var front = ""; var back = "" }
 
     struct Card: Hashable, Sendable {
         var id: String
@@ -75,6 +81,9 @@ indirect enum PackNode: Identifiable, Hashable, Sendable {
         /// في البنك: المفاهيمُ التي تختبرها (`lk`)
         var links: [String] = []
         var polled: Polled? = nil
+        /// لغةُ ما في وجهيها إن خالفت لغةَ المساهمة (`ln`)، ونسخُها بغيرها (`L`)
+        var tongue: String? = nil
+        var tongues: [String: Side] = [:]
     }
 
     /// من أجاب عنها (`a`): صوابُهم وخطؤهم، وتوزيعُهم على الخيارات
@@ -170,13 +179,16 @@ indirect enum PackNode: Identifiable, Hashable, Sendable {
                        emoji: j["em"]?.string ?? j["face"]?.string, page: j["page"]?.string, children: parse(j["ch"]))
         f.space = j["sp"]?.string
         f.headers = headers(j["kth"])
+        for (k, v) in j["kthL"]?.object ?? [:] { f.headTongues[k] = headers(v) }
         f.timeMode = j["tmm"]?.string
         f.timeValue = j["tmv"]?.double
         f.headAt = j["kthAt"]?.string
         f.zone = point(j["zone"])
         for x in j["kx"]?.array ?? [] {
             guard let hid = x["id"]?.string else { continue }
-            f.heads.append(Head(id: hid, at: x["at"]?.string ?? "", cells: headers(x["c"])))
+            var h = Head(id: hid, at: x["at"]?.string ?? "", cells: headers(x["c"]))
+            for (k, v) in x["cL"]?.object ?? [:] { h.tongues[k] = headers(v) }
+            f.heads.append(h)
         }
         for (i, l) in (j["links"]?.array ?? []).enumerated() {
             guard let a = l["a"]?.string, let b = l["b"]?.string else { continue }
@@ -205,6 +217,8 @@ indirect enum PackNode: Identifiable, Hashable, Sendable {
         c.optional = j["nr"]?.bool ?? false
         c.links = (j["lk"]?.array ?? []).compactMap(\.string)
         c.polled = Polled(j["a"])
+        c.tongue = j["ln"]?.string
+        for (k, v) in j["L"]?.object ?? [:] { c.tongues[k] = Side(front: v["f"]?.string ?? "", back: v["b"]?.string ?? "") }
         return c
     }
 
@@ -384,6 +398,8 @@ struct PackData: Hashable, Sendable {
     var mode: String?        // org | prog (مساحة مبرمجة)
     var marks: [HighlightMark] = []
     var art: PackCover? = nil
+    /// لغةُ ملخّصها (`d.ln`)
+    var tongue: String? = nil
     /// «رحلة»: خطٌّ بين دوائر الشجرة (وبدونه «قائمة»)
     var journey = true
     var videoJourney = true
@@ -417,6 +433,7 @@ struct PackData: Hashable, Sendable {
         if let j { root = PackNode.root(j, id: "§root") }
         videoJourney = videosPost?["jr"]?.bool ?? true
         mode = j?["mode"]?.string
+        tongue = j?["ln"]?.string
     }
 
     var isEmpty: Bool { summary.isEmpty && bank.isEmpty && videos.isEmpty && references.isEmpty }

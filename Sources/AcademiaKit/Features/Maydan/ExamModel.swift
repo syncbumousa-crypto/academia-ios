@@ -138,9 +138,13 @@ struct ExamItem: Identifiable, Hashable {
     let id: String
     let record: String
     let kind: Kind
-    let front: String
-    let back: String
-    let options: [String]
+    private(set) var front: String
+    private(set) var back: String
+    private(set) var options: [String]
+    /// لغتُه، ونسخُه بغيرها، وخياراتُه كما كُتبت
+    let tongue: String?
+    private let tongues: [String: PackNode.Side]
+    private let sheet: String
     let correct: Int?
     let note: String?
     let polled: PackNode.Polled?
@@ -155,9 +159,13 @@ struct ExamItem: Identifiable, Hashable {
             options = kind == .q ? q.options : []
             correct = kind == .q ? q.correct : nil
             back = options.isEmpty ? q.optionsHTML : ""
+            sheet = q.optionsHTML; tongues = [:]
+            tongue = Langs.detect(q.stem + " " + q.optionsHTML)
         case .card(let c):
             id = c.id; record = c.recordID; front = c.front; back = c.back; options = []; correct = nil; note = nil; polled = c.polled
             kind = c.type == .cloze ? .cloze : c.type == .io ? .io : .c
+            sheet = c.back; tongues = c.tongues
+            tongue = c.lang ?? Langs.detect(c.front + " " + c.back)
         default: return nil
         }
         switch kind {
@@ -166,11 +174,34 @@ struct ExamItem: Identifiable, Hashable {
         default: faces = []
         }
     }
+
+    /// بلغةٍ أخرى: نسخةُ صاحبه، وإلّا ترجمةٌ آليّة (`from` لغةُ أصلها، ومكانَ ما لم يصل سطران لامعان)
+    @MainActor func said(_ to: String, _ source: Translator.Source, _ community: Community) -> (item: ExamItem, from: String?, waiting: Bool) {
+        guard let src = tongue, src != to else { return (self, nil, false) }
+        var out = self, machine = false, waiting = false
+        func turn(_ text: String, _ own: String?) -> String? {
+            if let own, !own.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return own }
+            guard let l = Langs.detect(text), l != to else { return nil }
+            switch Translator.shared.ask(text, to: to, source, community) {
+            case .text(let t): machine = true; return t
+            case .waiting: waiting = true; return Translator.pending
+            case .none: return nil
+            }
+        }
+        if let f = turn(front, tongues[to]?.front) { out.front = f }
+        if kind == .q, !options.isEmpty {
+            if let b = turn(sheet, nil) {
+                let xs = b == Translator.pending ? options.map { _ in Translator.pending } : HTMLText.listItems(b)
+                if xs.count == options.count { out.options = xs }
+            }
+        } else if let b = turn(back, tongues[to]?.back) { out.back = b }
+        return (out, machine && !waiting ? src : nil, waiting)
+    }
 }
 
 /// سؤالٌ في الطابور: وجهٌ من بطاقة. ومعرّفُه `cid#وجه` كما في الموقع
 struct ExamUnit: Identifiable, Hashable {
-    let item: ExamItem
+    var item: ExamItem
     let face: Int
     var id: String { item.record + "#" + String(face) }
     var cid: String { item.record }

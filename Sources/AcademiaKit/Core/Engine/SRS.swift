@@ -38,6 +38,34 @@ enum MemoryStage: Hashable {
     }
 }
 
+/// دورةُ الذاكرة: أيامُ كلّ مرحلةٍ قصيرة، وما يفعله الخطأ. الأصلُ نموذجُ أكاديميا، ومن ضبط دورته في الموقع جرت دورتُه هنا
+struct MemoryCycle: Codable, Hashable, Sendable {
+    /// الخطأُ يُبقيها في مرحلتها فتعود إليها، أو يُرجعها خطوة، أو إلى أوّل الطريق
+    enum Slip: String, Codable, Sendable { case stay, step, start }
+    var days: [Int]
+    var slip = Slip.stay
+    /// رقمُ إعدادك في الموقع (‎0‎: الأصليّ)
+    var version = 0
+    var count: Int { days.count }
+
+    static let standard = MemoryCycle(days: AcademiaModel.stageDays)
+
+    init(days: [Int]) { self.days = days }
+
+    /// كما يطبّعها الموقع (`mcsNorm`) — ‎nil‎: لم يضبطها
+    init?(web j: JSONValue?) {
+        guard let j, j["on"]?.bool == true else { return nil }
+        let more = [2, 3, 7, 13, 30, 60, 90, 120]
+        let n = max(1, min(8, j["n"]?.int ?? 4)), own = j["days"]?.array ?? []
+        days = (0..<n).map { k in
+            let d = own.indices.contains(k) ? Int((own[k].double ?? 0).rounded()) : 0
+            return max(1, min(36_500, d > 0 ? d : more[k]))
+        }
+        slip = j["st"]?.bool == true ? .stay : j["sb"]?.bool == false ? .start : .step
+        version = j["v"]?.int ?? 1
+    }
+}
+
 enum AcademiaModel {
     static let s0 = 1.5
     static let shortStages = 4
@@ -54,31 +82,34 @@ enum AcademiaModel {
         return out
     }()
 
-    /// أين هي على السلّم الآن: ‎-1‎ خارج الذاكرة · ‎0…3‎ قصيرة · ‎4‎ طويلة. تُقرأ من الجدولة وحدَها لا من آخر حكم
-    static func held(_ r: SRSRecord) -> Int {
+    /// أين هي على سلّم من ‎n‎ مراحل الآن: ‎-1‎ خارج الذاكرة · ‎0…n-1‎ قصيرة · ‎n‎ طويلة. تُقرأ من الجدولة وحدَها لا من آخر حكم
+    static func held(_ r: SRSRecord, _ n: Int = shortStages) -> Int {
         guard !r.isOld else {
             let i = r.every ?? 0
-            return i <= 0 ? -1 : old(i)
+            if i <= 0 { return -1 }
+            let k = old(i)
+            return k > 3 ? n : min(k, n - 1)
         }
-        return r.stage >= (r.span ?? shortStages) ? shortStages : min(r.stage, shortStages - 1)
+        return r.stage >= (r.span ?? shortStages) ? n : min(r.stage, n - 1)
     }
     private static func old(_ i: Int) -> Int { i <= 2 ? 0 : i <= 3 ? 1 : i <= 7 ? 2 : i <= 13 ? 3 : 4 }
 
     /// الجدولةُ وحدَها: متى تعود إليك
-    static func plan(_ r: SRSRecord, right: Bool, now: Date = .now) -> SRSRecord {
+    static func plan(_ r: SRSRecord, right: Bool, cycle: MemoryCycle = .standard, now: Date = .now) -> SRSRecord {
         var n = r
-        let cal = Calendar.current, today = cal.startOfDay(for: now)
-        let h = held(r), e = r.ease ?? 250
-        n.seen = now; n.span = shortStages; n.plan = 0
+        let cal = Calendar.current, today = cal.startOfDay(for: now), top = cycle.count
+        let h = held(r, top), e = r.ease ?? 250
+        n.seen = now; n.span = top; n.plan = cycle.version
         guard right else {
-            n.stage = max(-1, h - 1); n.every = 0; n.due = today; n.ease = max(130, e - 20)
+            n.stage = cycle.slip == .stay ? max(-1, h - 1) : cycle.slip == .step ? max(-1, h - 2) : -1
+            n.every = 0; n.due = today; n.ease = max(130, e - 20)
             return n
         }
-        let s = min(shortStages, h + 1)
+        let s = min(top, h + 1)
         var days = 1
-        if s < shortStages { days = stageDays[s] } else {
-            let base = stageDays[shortStages - 1] * 2, was = r.every ?? 0
-            days = h >= shortStages && was > 0 ? max(base, was * 2) : base
+        if s < top { days = cycle.days[s] } else {
+            let base = max(1, cycle.days[top - 1] * 2), was = r.every ?? 0
+            days = h >= top && was > 0 ? max(base, was * 2) : base
         }
         n.stage = s; n.every = days; n.ease = e
         n.due = cal.date(byAdding: .day, value: days, to: today) ?? now

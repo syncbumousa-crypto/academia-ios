@@ -271,13 +271,13 @@ struct MaydanFoot: View {
     var body: some View {
         let area = state.focus.flatMap { state.isOpen($0) ? $0 : nil }
         Group {
-            if area == .bank || (area == .references && !entry.pack.references.isEmpty) || (area == .summary && (hides || board || papers)) {
+            if area == .bank || (area == .references && !entry.pack.references.isEmpty) || (area == .summary && !entry.pack.summary.isEmpty) {
                 VStack(spacing: 0) {
                     GripLine(label: state.footFolded ? L("إظهار الأدوات", "Show tools") : L("طيّ الأدوات", "Fold tools")) {
                         withAnimation(Motion.morph) { state.footFolded.toggle() }
                     }
                     if !state.footFolded {
-                        Group { if area == .bank { bank } else if area == .summary { Group { if board { BoardZoom(state: state) } else if papers { PaperMap(state: state) } else { HideAll(state: state) } }.frame(maxWidth: .infinity) } else { sources } }
+                        Group { if area == .bank { bank } else if area == .summary { summary.frame(maxWidth: .infinity) } else { sources } }
                             .padding(.top, 2)
                             .transition(.opacity.combined(with: .offset(y: -6)))
                     }
@@ -291,6 +291,26 @@ struct MaydanFoot: View {
                 .presentationDetents([.large])
                 .themed(.community(community))
         }
+    }
+
+    /// أدواتُ طريقة العرض، ومعها كبسولةُ اللغة — وإن انبسطت في الضيق أخذت السطرَ وحدَها
+    private var summary: some View {
+        VStack(spacing: 6) {
+            ViewThatFits(in: .horizontal) {
+                summaryRow
+                ScrollView(.horizontal, showsIndicators: false) { summaryRow.padding(.horizontal, 2) }
+            }
+            if let l = state.machineFrom { MachineMark(from: l) }
+        }
+    }
+    private var summaryRow: some View {
+        HStack(spacing: 7) {
+            if !(compact && state.tongueOpen) {
+                if board { BoardZoom(state: state) } else if papers { PaperMap(state: state) } else if hides { HideAll(state: state) }
+            }
+            LangSeg(state: state)
+        }
+        .padding(.vertical, 2).fixedSize()
     }
 
     /// «إخفاء الكل» للجدول وحدَه

@@ -12,6 +12,8 @@ final class StudyStore {
     /// يزيد مع كلّ تغيّرٍ في السجلّ — تُبنى عليه أعدادُ المجلدات من جديد
     private(set) var rev = 0
     private(set) var exams: [ExamRecord] = []
+    /// دورةُ ذاكرته كما ضبطها في الموقع
+    private(set) var cycle = MemoryCycle.standard
     /// علمُ كلّ سؤال (‎1…6‎)، وما اختِير من خيارات كلّ سؤالٍ على هذا الجهاز
     private(set) var flags: [String: Int] = [:]
     private(set) var picks: [String: [String: Int]] = [:]
@@ -28,6 +30,7 @@ final class StudyStore {
         self.community = community
         let k = community.rawValue
         records = DiskCache.kept([String: SRSRecord].self, key: "srs.\(k)") ?? [:]
+        cycle = LocalPrefs.get("mcs.\(k)", as: MemoryCycle.self) ?? .standard
         flags = LocalPrefs.get("flags.\(k)", as: [String: Int].self) ?? [:]
         picks = DiskCache.kept([String: [String: Int]].self, key: "picks.\(k)") ?? [:]
         gone = LocalPrefs.get("xtgone.\(k)", as: Set<String>.self) ?? []
@@ -47,7 +50,7 @@ final class StudyStore {
     /// كلُّ حكمٍ يُحصى، صوابًا كان أو خطأً
     func tally(_ id: String, right: Bool) { put(id, AcademiaModel.tally(record(id), right: right)); Activity.log(answers: 1) }
     /// والجدولةُ وحدَها
-    func schedule(_ id: String, right: Bool) { put(id, AcademiaModel.plan(record(id), right: right)) }
+    func schedule(_ id: String, right: Bool) { put(id, AcademiaModel.plan(record(id), right: right, cycle: cycle)) }
     /// تُردُّ الجدولةُ إلى ما كانت، والعدُّ باقٍ
     func unschedule(_ id: String, to was: SRSRecord?) {
         var r = record(id)
@@ -154,8 +157,18 @@ final class StudyStore {
 
     // MARK: المزامنة (للعضو)
 
+    /// ما ضبطه في الموقع ويحتاجه التطبيق: دورةُ ذاكرته، ولغتاه — تُقرأ ولا تُكتب
+    private func pullPrefs() async {
+        guard let r: UDocResponse = try? await APIClient.shared.json(.init(path: "/udoc", query: [.init(name: "kind", value: "prefs")], community: community)),
+              let st = r.data?["st"] else { return }
+        let c = MemoryCycle(web: st["mcs"]) ?? .standard
+        if c != cycle { cycle = c; LocalPrefs.set("mcs.\(key)", c) }
+        Langs.adopt(st["lnP"]?["p"]?.string, st["lnP"]?["s"]?.string)
+    }
+
     func sync() async {
         guard TokenStore.shared.token != nil else { return }
+        await pullPrefs()
         // ١ · اجذب السجلّ وادمجه: لكل بطاقة يعلو الأحدثُ رؤيةً
         if let r: UDocResponse = try? await APIClient.shared.json(.init(path: "/udoc", query: [.init(name: "kind", value: "srs")], community: community)) {
             srsRev = r.revision

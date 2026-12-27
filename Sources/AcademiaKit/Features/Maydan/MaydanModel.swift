@@ -211,6 +211,29 @@ final class MaydanState {
     var pileFocus: [String: Set<Int>] = [:]
     /// مفهومٌ أُشير إليه من الكتاب أو من سؤال
     var pointed: String?
+    /// لغةُ عرض الملخّص: للكلّ (‎nil‎: كما كُتب)، ولصفوفٍ وحدَها — وكبسولتُها ونطاقُها والصفُّ المحدَّد لها
+    var tongue: String?
+    var rowTongues: [String: String] = [:]
+    var tongueOpen = false
+    var tongueRow = false
+    var tonguePick: String?
+    @ObservationIgnored var home: Community = .maslakh
+    @ObservationIgnored private var spokenMemo: (key: String, nodes: [PackNode], from: String?)?
+    private var spoken: (key: String, nodes: [PackNode], from: String?) {
+        let raw = entry.pack.summary
+        guard !editing, tongue != nil || !rowTongues.isEmpty else { return ("", raw, nil) }
+        let rows = rowTongues.map { $0.key + ":" + $0.value }.sorted().joined(separator: ",")
+        let key = "\(tongue ?? "")|\(Translator.shared.rev)|" + rows
+        if let m = spokenMemo, m.key == key { return m }
+        var l = DeckLingo(to: tongue, rows: rowTongues, base: DeckLingo.base(entry.pack), source: .post(entry.post.id), community: home)
+        let nodes = l.view(raw)
+        let v = (key: key, nodes: nodes, from: l.machine > 0 && l.waiting == 0 ? l.from : nil)
+        spokenMemo = v
+        return v
+    }
+    /// شجرةُ الملخّص كما تُعرض، وما تُرجم منها آليًّا
+    var deck: [PackNode] { spoken.nodes }
+    var machineFrom: String? { spoken.from }
     // العددُ أو الوقت — لكلّ مساحةٍ حالُها
     var timed: Set<PackArea> = []
     // الأشجار
@@ -344,6 +367,7 @@ final class MaydanState {
     func comments(_ a: PackArea) -> Int? { talkCounts[a] }
 
     func loadComments(_ community: Community) async {
+        home = community
         if talk == nil { talk = CommentsStore(community: community, postID: entry.post.id) }
         guard let talk, !talk.loaded else { return }
         await talk.load()

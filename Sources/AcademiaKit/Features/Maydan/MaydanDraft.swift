@@ -99,6 +99,8 @@ final class MaydanDraft: Identifiable {
     var discarding = false
     var sending = false
     var error: String?
+    /// تُملأ خاناتُ لغةٍ جديدة الآن
+    var translating = false
     /// ملفُّ مصدرٍ يُرفع الآن، وما تعذّر منه
     var uploading: String?
     var sourceError: String?
@@ -384,9 +386,12 @@ final class MaydanDraft: Identifiable {
 
     /// تُحفظ في مكانها إن كانت، وإلّا تنزل آخرَ مجلدها
     func store(_ n: [String: JSONValue], _ a: PackArea, in folder: String?) {
+        var n = n
         guard let id = n["id"]?.string else { return }
         let ns = nodes(a)
-        if NodeTree.find(id, ns) != nil {
+        if let old = NodeTree.find(id, ns) {
+            // نسخةٌ آليّةٌ عُدّلت في نافذتها صارت نسختَه
+            if a == .summary { for f in ["f", "b"] where old[f] != n[f] { LingoSwap.touched(&n, f, n["ln"]?.string ?? written) } }
             let was = NodeTree.trail(id, ns)?.last
             var out = NodeTree.update(id, ns) { $0 = n }
             if was != folder {

@@ -344,8 +344,12 @@ struct RichHTML: View {
     var maxImage: CGFloat? = nil
 
     var body: some View {
+        if html == Translator.pending { PendingLines(size: size) } else { text }
+    }
+
+    private var text: some View {
         let doc = RichDoc.of(html)
-        VStack(alignment: center ? .center : .leading, spacing: spacing) {
+        return VStack(alignment: center ? .center : .leading, spacing: spacing) {
             ForEach(Array(doc.blocks.enumerated()), id: \.offset) { _, b in
                 switch b {
                 case .text(let runs, let marker, let level): paragraph(runs, marker, level)

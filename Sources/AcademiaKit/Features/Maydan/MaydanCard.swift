@@ -14,7 +14,7 @@ struct CardLaunch: Identifiable, Hashable {
 extension MaydanState {
     /// البطاقةُ في سياقها: أخواتُها في مجلدها، واسمُ كلّ مجلدٍ فوقها
     func launch(_ id: String, _ area: PackArea) -> CardLaunch? {
-        let roots = area == .summary ? entry.pack.summary : area == .videos ? entry.pack.videos : entry.pack.bank
+        let roots = area == .summary ? deck : area == .videos ? entry.pack.videos : entry.pack.bank
         func walk(_ ns: [PackNode], _ path: [String]) -> CardLaunch? {
             let leaves = ns.filter { !$0.isFolder }
             if let i = leaves.firstIndex(where: { $0.id == id }) { return CardLaunch(area: area, siblings: leaves, index: i, path: path) }

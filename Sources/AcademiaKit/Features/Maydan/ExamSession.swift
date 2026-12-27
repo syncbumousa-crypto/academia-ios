@@ -14,6 +14,8 @@ struct ExamSession: View {
     let again: () -> Void
 
     @State private var zoom: Double = LocalPrefs.get("maydan.examZoom", as: Double.self) ?? 1
+    /// لغةُ السؤال (‎nil‎: كما كُتب) — تبقى كما تركتها
+    @State private var tongue: String? = LocalPrefs.get("maydan.examTongue", as: String.self)
     @State private var gear = false
     @State private var fan = false
     @State private var digest = false
@@ -32,13 +34,15 @@ struct ExamSession: View {
         VStack(spacing: 0) {
             header
             switch run.stage {
-            case .run where run.together: ExamList(run: run, community: community, zoom: zoom)
+            case .run where run.together:
+                ruler
+                ExamList(run: run, community: community, zoom: zoom, speech: speech)
             case .run:
                 if run.settings.line { journey }
                 ruler
                 if let t = run.current { question(t) }
             case .review:
-                if run.turns.isEmpty { note(L("أسئلة هذا الاختبار لم تعد في الرزمة.", "This test's questions are no longer in the pack.")) } else { ExamList(run: run, community: community, zoom: zoom) }
+                if run.turns.isEmpty { note(L("أسئلة هذا الاختبار لم تعد في الرزمة.", "This test's questions are no longer in the pack.")) } else { ExamList(run: run, community: community, zoom: zoom, speech: speech) }
             case .done: result
             }
             footer
@@ -124,15 +128,42 @@ struct ExamSession: View {
         .accessibilityElement(children: .ignore).accessibilityLabel(L("السؤال \(run.index + 1) من \(n)", "Question \(run.index + 1) of \(n)"))
     }
 
+    private var speech: ExamSpeech { ExamSpeech(to: tongue, source: .post(launch.postID), community: community) }
+
     private var ruler: some View {
-        HStack(spacing: 2) {
-            step("minus", L("تصغير", "Smaller"), -0.1)
-            Button { set(1) } label: { Text(verbatim: "\(Int((zoom * 100).rounded()))%").font(.postText(size: 12, weight: .bold)).monospacedDigit().frame(width: 42, height: 32).contentShape(Rectangle()) }
-            step("plus", L("تكبير", "Bigger"), 0.1)
+        HStack(spacing: 14) {
+            HStack(spacing: 2) {
+                step("minus", L("تصغير", "Smaller"), -0.1)
+                Button { set(1) } label: { Text(verbatim: "\(Int((zoom * 100).rounded()))%").font(.postText(size: 12, weight: .bold)).monospacedDigit().frame(width: 42, height: 32).contentShape(Rectangle()) }
+                step("plus", L("تكبير", "Bigger"), 0.1)
+            }
+            .buttonStyle(.plain).foregroundStyle(ink.lab)
+            .environment(\.layoutDirection, .rightToLeft)
+            tongues
         }
-        .buttonStyle(.plain).foregroundStyle(ink.lab)
-        .environment(\.layoutDirection, .rightToLeft)
         .padding(.top, 2)
+    }
+
+    /// ع / EN: لغتاك، والمضاءةُ لغةُ ما أمامك
+    private var tongues: some View {
+        let here = tongue ?? run.current?.unit.item.tongue
+        return HStack(spacing: 0) {
+            ForEach(Langs.mine, id: \.self) { c in
+                let on = here == c
+                Button { speak(c == run.current?.unit.item.tongue ? nil : c) } label: {
+                    Text(Langs.of(c)?.short ?? c).font(.postText(size: 12.5, weight: .bold)).foregroundStyle(on ? .white : ink.lab)
+                        .frame(minWidth: 38).frame(height: 26).background(on ? Color(hex: 0x2c5e65) : .clear).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityLabel(Langs.name(c)).accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .clipShape(Capsule()).overlay(Capsule().strokeBorder(ink.line, lineWidth: 1))
+        .accessibilityElement(children: .contain).accessibilityLabel(L("لغة السؤال", "Question language"))
+    }
+    private func speak(_ c: String?) {
+        Translator.shared.retry()
+        withAnimation(Motion.morph) { tongue = c }
+        LocalPrefs.set("maydan.examTongue", c)
     }
     private func step(_ g: String, _ t: String, _ d: Double) -> some View {
         Button { set(zoom + d) } label: { Image(systemName: g).font(.system(size: 11, weight: .bold)).frame(width: 36, height: 32).contentShape(Rectangle()) }.accessibilityLabel(t)
@@ -145,11 +176,15 @@ struct ExamSession: View {
     // MARK: السؤال
 
     private func question(_ t: ExamRun.Turn) -> some View {
-        GeometryReader { g in
+        let s = speech.say(t.unit)
+        return GeometryReader { g in
             ScrollView {
-                ExamBlock(unit: t.unit, order: t.order, phase: run.phase, pick: run.pick, choices: run.settings.withOptions, zoom: zoom,
-                          share: run.phase == .show ? share(t.unit) : [:]) { i in
-                    withAnimation(Motion.morph) { run.choose(i, study) }
+                VStack(spacing: 14) {
+                    ExamBlock(unit: s.unit, order: t.order, phase: run.phase, pick: run.pick, choices: run.settings.withOptions, zoom: zoom,
+                              share: run.phase == .show ? share(t.unit) : [:]) { i in
+                        withAnimation(Motion.morph) { run.choose(i, study) }
+                    }
+                    if let l = s.from { MachineMark(from: l) { speak(nil) } }
                 }
                 .padding(.horizontal, 18).padding(.vertical, 18)
                 .frame(maxWidth: 700)
@@ -159,6 +194,8 @@ struct ExamSession: View {
         }
         .id(t.id)
         .transition(.opacity)
+        // الثلاثةُ التالية تُطلب ترجمتُها الآن: فلا يُنتظر بين سؤالٍ وسؤال
+        .task(id: "\(tongue ?? "")\(run.index)") { for u in run.turns.dropFirst(run.index + 1).prefix(3) { _ = speech.say(u.unit) } }
     }
 
     /// توزيعُ الأجوبة على الخيارات: نِسبٌ تُجمع مئةً بالضبط (أكبرُ البواقي)
@@ -413,6 +450,20 @@ private struct AnswerPile: View {
     }
 }
 
+/// بأيّ لغةٍ تُقرأ الأسئلة
+struct ExamSpeech {
+    let to: String?
+    let source: Translator.Source
+    let community: Community
+    @MainActor func say(_ u: ExamUnit) -> (unit: ExamUnit, from: String?) {
+        guard let to else { return (u, nil) }
+        let s = u.item.said(to, source, community)
+        var x = u
+        x.item = s.item
+        return (x, s.from)
+    }
+}
+
 /// صوتٌ ورحلة: تفضيلُ جهازٍ يُبدَّل في أثناء الاختبار
 struct GearSheet: View {
     @Environment(\.theme) private var theme
@@ -468,7 +519,7 @@ struct ExamBlock: View {
         let ink = ExamInk(theme.isDark), z = CGFloat(zoom), it = unit.item
         let own = it.kind == .cloze || it.kind == .io
         VStack(alignment: inline ? .leading : .center, spacing: inline ? 12 : 16) {
-            RichHTML(html: unit.ask, size: (inline ? 16.5 : 18.5) * z, weight: .medium, ink: ink.text, cloze: own ? hide(open: false) : .plain, spacing: 9, center: !inline, hug: true)
+            RichHTML(html: unit.ask, size: (inline ? 16.5 : 18.5) * z, weight: .medium, ink: ink.text, cloze: own ? hide(open: false) : .plain, spacing: 9, center: !inline, hug: !inline)
             if it.kind == .q {
                 if choices || phase != .ask {
                     VStack(spacing: 8) { ForEach(Array(order.enumerated()), id: \.element) { n, i in option(n + 1, i, ink, z) } }
@@ -479,10 +530,10 @@ struct ExamBlock: View {
                 VStack(alignment: inline ? .leading : .center, spacing: inline ? 12 : 16) {
                     ink.line.frame(width: 50, height: 1)
                     if own {
-                        RichHTML(html: unit.ask, size: (inline ? 16 : 17.5) * z, weight: .medium, ink: ink.strong, cloze: hide(open: true), spacing: 9, center: !inline, hug: true)
+                        RichHTML(html: unit.ask, size: (inline ? 16 : 17.5) * z, weight: .medium, ink: ink.strong, cloze: hide(open: true), spacing: 9, center: !inline, hug: !inline)
                         if !unit.answer.isEmpty { extra(unit.answer, ink, z) }
                     } else {
-                        RichHTML(html: unit.answer.isEmpty ? "—" : unit.answer, size: (inline ? 16 : 17.5) * z, weight: .medium, ink: ink.strong, cloze: .plain, spacing: 9, center: !inline, hug: true)
+                        RichHTML(html: unit.answer.isEmpty ? "—" : unit.answer, size: (inline ? 16 : 17.5) * z, weight: .medium, ink: ink.strong, cloze: .plain, spacing: 9, center: !inline, hug: !inline)
                     }
                 }
                 .transition(.opacity.combined(with: .offset(y: 12)))
@@ -500,7 +551,7 @@ struct ExamBlock: View {
     private func extra(_ html: String, _ ink: ExamInk, _ z: CGFloat) -> some View {
         VStack(alignment: inline ? .leading : .center, spacing: 11) {
             Line().stroke(ink.line, style: StrokeStyle(lineWidth: 1, dash: [4, 4])).frame(height: 1)
-            RichHTML(html: html, size: 14.5 * z, weight: .regular, ink: ink.lab, spacing: 7, center: !inline, hug: true)
+            RichHTML(html: html, size: 14.5 * z, weight: .regular, ink: ink.lab, spacing: 7, center: !inline, hug: !inline)
         }
     }
     private struct Line: Shape { func path(in r: CGRect) -> Path { Path { $0.move(to: CGPoint(x: r.minX, y: r.midY)); $0.addLine(to: CGPoint(x: r.maxX, y: r.midY)) } } }
@@ -514,7 +565,7 @@ struct ExamBlock: View {
                 Text(verbatim: "\(n)").font(.postText(size: 12.5, weight: .bold)).monospacedDigit().foregroundStyle(right || wrong ? .white : ink.lab)
                     .frame(width: 24, height: 24)
                     .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(right || wrong ? tone : ink.soft))
-                RichHTML(html: unit.item.options.indices.contains(i) ? unit.item.options[i] : "", size: 15.5 * z, weight: .medium, ink: ink.text, hug: true).frame(maxWidth: .infinity, alignment: .leading)
+                RichHTML(html: unit.item.options.indices.contains(i) ? unit.item.options[i] : "", size: 15.5 * z, weight: .medium, ink: ink.text, hug: !inline).frame(maxWidth: .infinity, alignment: .leading)
                 if let p = share[i] {
                     Text(verbatim: "\(p)%").font(.postText(size: 13.5, weight: .bold)).monospacedDigit().foregroundStyle(ink.lab).environment(\.layoutDirection, .leftToRight).fixedSize().transition(.opacity)
                 }
@@ -550,6 +601,7 @@ struct ExamList: View {
     let run: ExamRun
     let community: Community
     let zoom: Double
+    let speech: ExamSpeech
     @State private var spot = ScrollSpot()
     @State private var jump: Int?
     @State private var held = false
@@ -561,7 +613,7 @@ struct ExamList: View {
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(spacing: 12) {
                     ForEach(run.turns.indices, id: \.self) { i in
-                        ExamCard(run: run, community: community, i: i, zoom: zoom).id(i)
+                        ExamCard(run: run, community: community, i: i, zoom: zoom, speech: speech).id(i)
                     }
                 }
                 .padding(.vertical, 14).padding(.leading, 14).padding(.trailing, 28)
@@ -610,9 +662,10 @@ private struct ExamCard: View {
     let community: Community
     let i: Int
     let zoom: Double
+    let speech: ExamSpeech
 
     var body: some View {
-        let ink = ExamInk(theme.isDark), t = run.turns[i], s = run.spot(i), past = run.stage == .review
+        let ink = ExamInk(theme.isDark), t = run.turns[i], said = speech.say(t.unit), s = run.spot(i), past = run.stage == .review
         let study = model.study(community)
         let shape = RoundedRectangle(cornerRadius: 15, style: .continuous)
         VStack(alignment: .leading, spacing: 9) {
@@ -621,9 +674,10 @@ private struct ExamCard: View {
                     .padding(.horizontal, 7).frame(minWidth: 26).frame(height: 26).background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(ink.soft))
                 if let v = s.right { badge(v ? L("أصبت", "Right") : L("أخطأت", "Wrong"), v ? ink.good : ink.bad) } else if past { badge(L("لم تجب", "Not answered"), nil) }
             }
-            ExamBlock(unit: t.unit, order: t.order, phase: s.phase, pick: s.pick, choices: past || run.settings.withOptions, zoom: zoom, inline: true, live: !past) { k in
+            ExamBlock(unit: said.unit, order: t.order, phase: s.phase, pick: s.pick, choices: past || run.settings.withOptions, zoom: zoom, inline: true, live: !past) { k in
                 withAnimation(Motion.morph) { run.choose(k, at: i, study) }
             }
+            if let l = said.from { MachineMark(from: l) }
             if !past, s.right == nil {
                 HStack(spacing: 8) {
                     if t.unit.item.kind == .q {

@@ -31,7 +31,12 @@ extension MaydanDraft {
     // MARK: الكتابة
 
     func write(_ id: String, _ field: String, _ text: String) {
-        put(.summary, NodeTree.update(id, nodes(.summary)) { $0[field] = .string(text) }, key: "cell·\(id)·\(field)")
+        let base = written
+        put(.summary, NodeTree.update(id, nodes(.summary)) { n in
+            guard n[field]?.string ?? "" != text else { return }
+            n[field] = .string(text)
+            LingoSwap.touched(&n, field, n["ln"]?.string ?? base)
+        }, key: "cell·\(id)·\(field)")
     }
 
     func writeHead(_ row: String, _ i: Int, _ text: String) {

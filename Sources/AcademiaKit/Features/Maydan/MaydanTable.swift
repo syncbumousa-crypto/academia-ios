@@ -124,7 +124,7 @@ private struct TableLine: View {
 
     private func concept(_ it: Concept) -> some View {
         let edit = state.editing
-        let on = edit && state.row == it.id
+        let on = edit ? state.row == it.id : state.picksRow && state.tonguePick == it.id
         let pointed = state.pointed == it.id
         return HStack(spacing: 0) {
             Group {
@@ -142,7 +142,7 @@ private struct TableLine: View {
                 RichHTML(html: it.front, size: 13.5, weight: .semibold, ink: it.optional ? theme.pack.soft : nil, cloze: covered ? .hidden([]) : .shown, maxImage: 260).padding(12).frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
                     .onTapGesture(count: 2) { withAnimation(.easeOut(duration: 0.18)) { PackProgress.shared.cover([key], !covered) } }
-                    .onTapGesture { if covered && !edit { withAnimation(.easeOut(duration: 0.18)) { PackProgress.shared.cover([key], false) } } else { open(it) } }
+                    .onTapGesture { if state.picksRow { state.tonguePick = it.id } else if covered && !edit { withAnimation(.easeOut(duration: 0.18)) { PackProgress.shared.cover([key], false) } } else { open(it) } }
             } else {
                 cell(it, "f").frame(width: term, alignment: .leading)
                 cell(it, "b").frame(maxWidth: .infinity, alignment: .leading)
@@ -196,7 +196,8 @@ private struct TableLine: View {
                     state.focus = .summary
                     // متنٌ منسَّق (كُتب في نافذة البطاقة): يُحرَّر فيها، والنصُّ يُكتب في خانته
                     if HTMLText.isRich(html) { open(it) } else { state.row = it.id; state.cell = key }
-                } else if covered { withAnimation(.easeOut(duration: 0.18)) { PackProgress.shared.cover([key], false) } }
+                } else if state.picksRow { state.tonguePick = it.id }
+                else if covered { withAnimation(.easeOut(duration: 0.18)) { PackProgress.shared.cover([key], false) } }
                 else { onOpen(it) }
             }
             .accessibilityLabel(covered ? L("مخفيّ", "Hidden") : HTMLText.plain(html) ?? "")

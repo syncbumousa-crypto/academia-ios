@@ -157,7 +157,9 @@ struct EditFoot: View {
         } else {
             let can = draft.allowed()
             let table = state.summaryView == .table && state.folder != nil && !state.concepts.isEmpty
-            if table { HideAll(state: state); split }
+            if table { HideAll(state: state) }
+            LangSeg(state: state, draft: draft)
+            split
             ToolSeg(key: "add", title: L("إضافة", "Add"), state: state) { GlyphIcon("e-add", size: 18).foregroundStyle(gold) } inner: {
                 ToolButton(glyph: "e-fold", title: L("مجلد", "Folder"), color: gold) { withAnimation(Motion.morph) { _ = draft.addFolder(.summary) } }.scaleEffect(x: L10n.current == .ar ? -1 : 1)
                 ToolButton(glyph: "e-bulb", title: L("مفهوم", "Concept"), color: gold) { withAnimation(Motion.morph) { draft.addConcept() } }

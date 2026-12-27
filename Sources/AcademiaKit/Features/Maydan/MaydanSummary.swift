@@ -40,8 +40,9 @@ extension MaydanState {
     static let rootFolder = "§root"
 
     var summaryFolders: [PackNode] {
-        let folders = entry.pack.summary.filter(\.isFolder)
-        let loose = entry.pack.summary.filter { !$0.isFolder }
+        let deck = deck
+        let folders = deck.filter(\.isFolder)
+        let loose = deck.filter { !$0.isFolder }
         guard !loose.isEmpty else { return folders }
         var root = entry.pack.root
         root.name = L("الجذر", "Root"); root.children = loose

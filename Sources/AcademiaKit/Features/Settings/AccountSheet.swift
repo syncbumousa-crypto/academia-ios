@@ -286,6 +286,7 @@ struct PreferencesSections: View {
                 ForEach(AppLanguage.allCases) { Text($0.label).tag($0) }
             } label: { Label(L("لغة التطبيق", "App language"), systemImage: "globe") }
             .pickerStyle(.segmented)
+            ContentLangs()
         }
         SwiftUI.Section {
             NavigationLink { AppIconPicker() } label: {
@@ -309,9 +310,21 @@ struct PreferencesSections: View {
         SwiftUI.Section(L("منحنى إيقاع النسيان", "Forgetting curve")) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(L("نموذج أكاديميا", "Academia model")).font(.plex(.subheadline, weight: .bold))
-                Text(L("المراحل: ", "Stages: ") + AcademiaModel.stageDays.map { "\($0)" }.joined(separator: " · ") + L(" يوم، ثم المدى الطويل يتضاعف.", " days, then long term doubles."))
+                Text(L("المراحل: ", "Stages: ") + model.study(model.space.community ?? .maslakh).cycle.days.map { "\($0)" }.joined(separator: " · ") + L(" يوم، ثم المدى الطويل يتضاعف.", " days, then long term doubles."))
                     .font(.plex(.footnote)).foregroundStyle(theme.inkSoft)
             }
+        }
+    }
+}
+
+/// لغتا المحتوى: بينهما تتنقّل كبسولةُ اللغة في الملخّص والاختبار
+private struct ContentLangs: View {
+    @State private var mine = Langs.mine
+    var body: some View {
+        ForEach(0..<2, id: \.self) { i in
+            Picker(selection: Binding(get: { mine[i] }, set: { Langs.choose($0, second: i == 1); mine = Langs.mine })) {
+                ForEach(Langs.all) { Text($0.name).tag($0.code) }
+            } label: { Label(i == 0 ? L("لغة المحتوى الأولى", "First content language") : L("لغة المحتوى الثانية", "Second content language"), systemImage: i == 0 ? "1.circle" : "2.circle") }
         }
     }
 }

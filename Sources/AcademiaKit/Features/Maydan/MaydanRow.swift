@@ -284,7 +284,7 @@ struct MaydanHead: View {
     private var titleBlock: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let d = state.draft { EditTitle(draft: d, size: compact ? 15.5 : 16.8) } else {
-                Text(entry.pack.title.flatMap { $0.isEmpty ? nil : $0 } ?? "—")
+                Text(state.title ?? "—")
                     .font(.postText(size: compact ? 15.5 : 16.8, weight: .bold)).foregroundStyle(theme.pack.name)
                     .lineLimit(2).multilineTextAlignment(.leading)
                     .frame(minHeight: 25)
