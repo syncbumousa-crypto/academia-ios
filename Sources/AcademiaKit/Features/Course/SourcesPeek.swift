@@ -8,7 +8,7 @@ final class SourcesDrawer {
     var open: String?
 }
 
-/// «المصادر» في المساهمة: العنوان، ثمّ كبسولةُ الدرج تبيّن ما فيها (مجلداتُه بألوانها وعددُه)، ثمّ الوصف.
+/// «المصادر» في المساهمة: كبسولةُ الدرج تبيّن ما فيها (مجلداتُه بألوانها وعددُه)، ثمّ العنوان، ثمّ الوصف.
 /// تنفتح نافذةً فوق ما تحتها: المجلدات ثمّ الملفّات والروابط، ويُدخل المجلد ويُرجع منه بمساره
 struct SourcesPeek: View {
     @Environment(\.theme) private var theme
@@ -20,15 +20,19 @@ struct SourcesPeek: View {
     /// المجلد المفتوح داخل الدرج (‎nil‎ الجذر)
     @State private var folder: String?
     @State private var preview: URL?
+    @AppStorage(SourcesStyle.key) private var rawStyle = SourcesStyle.chip.rawValue
+    /// عرض النافذة: عرضُ العمود، ولا يزيد على ٣٤٠
+    @State private var column: CGFloat = 260
+    private var style: SourcesStyle { SourcesStyle(rawValue: rawStyle) ?? .chip }
 
     private var title: String { (data.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if !data.tree.isEmpty { capsule.zIndex(open ? 10 : 0) }
             if !title.isEmpty {
                 Text(title).font(.postText(size: hSize == .compact ? 16 : 17, weight: .bold)).foregroundStyle(theme.ink)
             }
-            if !data.tree.isEmpty { capsule.zIndex(open ? 10 : 0) }
             if let t = data.text, !t.isEmpty {
                 ClampedText(text: t, lines: 2, size: hSize == .compact ? 15 : 17, lineSpacing: hSize == .compact ? 5 : 12, expanded: $expanded)
             } else if title.isEmpty && data.tree.isEmpty {
@@ -45,30 +49,57 @@ struct SourcesPeek: View {
             : (.white, Color(red: 44/255, green: 94/255, blue: 101/255).opacity(0.22), .white, Color(hex: 0x14233f), Color(hex: 0x6b7a86))
     }
 
-    /// الكبسولة تحجز قدَّها المطويّ وحده، والنافذةُ فوق ما تحتها — فلا يتحرّك شيءٌ حولها
+    /// الكبسولة بقدر محتواها، وتحجز قدَّها المطويّ وحده: النافذةُ فوق ما تحتها — فلا يتحرّك شيءٌ حولها
     private var capsule: some View {
-        Color.clear
-            .frame(maxWidth: 340).frame(height: 46)
-            .overlay(alignment: .top) { panel.fixedSize(horizontal: false, vertical: true) }
+        header(false).hidden()
+            .frame(maxWidth: 340, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { column = $0 }
+            .overlay(alignment: .topLeading) {
+                panel
+                    .frame(minWidth: open ? column : 0, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+    }
+
+    /// سطرُ الكبسولة: ما فيها، وسهمُها
+    private func header(_ on: Bool) -> some View {
+        let c = cap
+        let quiet = !on
+        let icon: CGFloat = quiet ? 17 : 21
+        return HStack(spacing: quiet ? 7 : 9) {
+            if quiet && style == .words {
+                Image(systemName: "folder").font(.system(size: 12, weight: .medium)).foregroundStyle(c.mut)
+            } else {
+                HStack(spacing: quiet ? -4 : -6) {
+                    ForEach(data.tree.prefix(4)) { n in SourceGlyph(node: n, size: icon) }
+                }
+                .saturation(quiet && style == .gray ? 0 : 1)
+                .opacity(quiet && style == .gray ? 0.6 : quiet ? 0.85 : 1)
+            }
+            if quiet && style == .icons {
+                Text(verbatim: "\(data.files.count)").font(.postText(size: 12, weight: .semibold)).foregroundStyle(c.mut)
+            } else {
+                Text(summary).font(.postText(size: quiet ? 12 : 13.5, weight: quiet ? .semibold : .bold))
+                    .foregroundStyle(quiet ? c.mut : c.tx).lineLimit(1).truncationMode(.middle)
+            }
+            Image(systemName: "chevron.down").font(.system(size: quiet ? 8 : 10, weight: .bold)).foregroundStyle(c.mut)
+                .rotationEffect(.degrees(on ? 180 : 0))
+            if on { Spacer(minLength: 0) }
+        }
+        .padding(.horizontal, on ? 15 : style.pad)
+        .frame(height: on ? 44 : style.height)
     }
 
     private var panel: some View {
         let c = cap
-        let shape = RoundedRectangle(cornerRadius: open ? 26 : 23, style: .continuous)
-        return VStack(spacing: 0) {
+        let shape = RoundedRectangle(cornerRadius: open ? 24 : style.height / 2, style: .continuous)
+        let fill: Color = open ? c.open : style.filled ? c.bg : .clear
+        let line: Color = open || style.lined ? c.line : .clear
+        return VStack(alignment: .leading, spacing: 0) {
             Button { withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) { open.toggle() } } label: {
-                HStack(spacing: 9) {
-                    HStack(spacing: -6) {
-                        ForEach(data.tree.prefix(4)) { n in SourceGlyph(node: n).frame(width: 21, height: 21) }
-                    }
-                    Text(summary).font(.postText(size: 13.5, weight: .bold)).foregroundStyle(c.tx).lineLimit(1).truncationMode(.middle)
-                    Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).foregroundStyle(c.mut)
-                        .rotationEffect(.degrees(open ? 180 : 0))
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 15).frame(height: 46)
-                .background(open ? Color.black.opacity(theme.isDark ? 0.18 : 0.04) : .clear)
-                .contentShape(Rectangle())
+                header(open)
+                    .background(open ? Color.black.opacity(theme.isDark ? 0.18 : 0.04) : .clear)
+                    .contentShape(Rectangle().inset(by: -7))
             }
             .buttonStyle(.plain)
             .accessibilityLabel(L("المصادر: ", "Sources: ") + summary)
@@ -77,10 +108,10 @@ struct SourcesPeek: View {
         .background {
             ZStack {
                 if open && theme.isDark { shape.fill(.ultraThinMaterial) }
-                shape.fill(open ? c.open : c.bg)
+                shape.fill(fill)
             }
         }
-        .overlay(shape.strokeBorder(c.line, lineWidth: 1))
+        .overlay { shape.strokeBorder(line, lineWidth: 1).allowsHitTesting(false) }
         .clipShape(shape)
         .shadow(color: .black.opacity(open ? 0.35 : 0), radius: 14, y: 8)
     }
@@ -125,7 +156,7 @@ struct SourcesPeek: View {
         }
         return Button { tap(n) } label: {
             HStack(spacing: 9) {
-                SourceGlyph(node: n).frame(width: 21, height: 21)
+                SourceGlyph(node: n)
                 Text(name).font(.postText(size: 13, weight: .bold)).foregroundStyle(tx).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 4)
                 Text(side).font(.postText(size: 11.5, weight: .medium)).foregroundStyle(mut).fixedSize()
@@ -203,11 +234,14 @@ struct SourcesPeek: View {
 /// أيقونة عقدة الدرج: المجلد بلونه أو إيموجيه، والملفّ بنوعه
 struct SourceGlyph: View {
     let node: SourceNode
-    var body: some View {
+    var size: CGFloat = 21
+    var body: some View { glyph.frame(width: size, height: size) }
+
+    @ViewBuilder private var glyph: some View {
         switch node {
         case .folder(_, _, let color, let emoji, _):
             if let emoji {
-                Text(verbatim: emoji).font(.system(size: 17))
+                Text(verbatim: emoji).font(.system(size: size * 0.76)).fixedSize()
             } else {
                 FolderShape(color: Color(hex: color))
             }
