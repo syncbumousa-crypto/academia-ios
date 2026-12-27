@@ -70,7 +70,8 @@ struct LibraryView: View {
                                     .choreo(.block, 4)
                             }
                         }
-                        Color.clear.frame(height: 40)
+                        // ذيلٌ يرفع آخرَ مساهمةٍ فوق الشريط و«+» — فلا تُقرأ تحتهما ولا يُحتاج شدُّ القاع لرؤيتها
+                        Color.clear.frame(height: hSize == .compact ? 110 : 40)
                     }
                 }
                 .scrollDismissesKeyboard(.immediately)
@@ -80,6 +81,9 @@ struct LibraryView: View {
                     ScrollProbe(y: g.contentOffset.y + g.contentInsets.top,
                                 room: g.contentSize.height - g.containerSize.height)
                 } action: { old, new in
+                    // الارتدادُ عند الطرفين (سحبٌ بعد القاع أو فوق القمّة) ليس تمريرًا: كان شدُّ القاع ثمّ ارتدادُه يُقرأ
+                    // نزولًا فصعودًا فيصغر الشريط ويكبر ويظهر الرأس ويختفي مرّةً بعد مرّة
+                    if new.room > 1, new.y > new.room - 2 || old.y > old.room - 2 { return }
                     // حالُ الشريط السفليّ المصغَّر كما يحكم بها النظام: يصغر مع أوّل نزولٍ ويكبر مع أوّل صعود
                     // أو عند القمّة — بلا مهلةٍ ولا عتبةٍ كبيرة، فيتحرّك «+» في لحظة الشريط لا بعدها
                     if abs(new.room - old.room) < 1 {
