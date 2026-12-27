@@ -106,11 +106,11 @@ private struct GradePager: View {
         GradePageView(page: plan.pages[j], rtl: rtl, labelColor: labelColor, mutedColor: mutedColor, dark: dark, labelOpacity: names(j))
     }
 
-    /// الصفحةُ التالية خفيّةٌ حتّى تُسحب (مكانها الشرائح المطويّة)، والسابقةُ يبقى منها طرفٌ خافت
+    /// الصفحةُ التالية خفيّةٌ حتّى تُسحب (مكانها الشرائح المطويّة)، والسابقةُ يبقى طرفُها بلونه كما كان — فيُرى الشريط متّصلًا
     private func pageFade(_ j: Int) -> Double {
         let d = Double(j) - t
         if d > 0.0 { return min(1.0, max(0.0, 1.0 - d) * 3.0) }
-        return 1.0 - min(1.0, -d) * 0.6
+        return 1.0
     }
 
     private func names(_ j: Int) -> Double { max(0.0, 1.0 - abs(Double(j) - t) * 2.0) }
@@ -152,8 +152,8 @@ private struct GradePager: View {
 
     private var back: some View {
         Button { go(current - 1) } label: {
-            Image(systemName: rtl ? "chevron.right" : "chevron.left").font(.system(size: 12, weight: .bold)).foregroundStyle(labelColor)
-                .position(x: rtl ? 19 : 7, y: GradePlan.mid)
+            Image(systemName: rtl ? "chevron.right" : "chevron.left").font(.system(size: 11, weight: .heavy)).foregroundStyle(Color(hex: 0x14233f))
+                .position(x: GradePlan.peek / 2, y: GradePlan.mid)
                 .frame(width: GradePlan.peek, height: GradePlan.height)
                 .contentShape(Rectangle().inset(by: -8))
         }
