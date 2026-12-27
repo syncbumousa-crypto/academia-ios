@@ -227,21 +227,136 @@ struct SourceFile: Hashable, Identifiable, Sendable {
     var name: String
     var url: String?
     var isLink: Bool
+    /// بالبايت: المسجَّل، أو المحسوبُ من ملفٍّ محفوظٍ في المتن نفسه (‎data:‎)
+    var size: Int?
+
+    var isYouTube: Bool { isLink && (url ?? "").range(of: "youtu\\.?be", options: [.regularExpression, .caseInsensitive]) != nil }
+    /// «‎1.2 م.ب‎» كالموقع (‎scapSz‎)
+    var sizeText: String {
+        guard let size, size > 0 else { return "" }
+        if size < 1_048_576 { return "\(max(1, Int((Double(size) / 1024).rounded()))) " + L("ك.ب", "KB") }
+        let mb = (Double(size) / 1_048_576).formatted(.number.precision(.fractionLength(0...1)).locale(Locale(identifier: "en_US_POSIX")))
+        return mb + " " + L("م.ب", "MB")
+    }
+}
+
+/// عقدةٌ في درج «المصادر» (‎data.tree‎): مجلدٌ بلونه أو إيموجيه، أو ملفٌّ أو رابط
+indirect enum SourceNode: Hashable, Identifiable, Sendable {
+    case folder(id: String, name: String, color: UInt32, emoji: String?, children: [SourceNode])
+    case file(SourceFile)
+
+    var id: String {
+        switch self {
+        case .folder(let id, _, _, _, _): return id
+        case .file(let f): return f.id
+        }
+    }
+    var isFolder: Bool { if case .folder = self { return true }; return false }
+    var children: [SourceNode] { if case .folder(_, _, _, _, let c) = self { return c }; return [] }
+    /// كم ملفًّا في المجلد (بما في جوف مجلداته)
+    var fileCount: Int { isFolder ? children.reduce(0) { $0 + $1.fileCount } : 1 }
+
+    static func find(_ id: String, in nodes: [SourceNode]) -> SourceNode? {
+        for n in nodes {
+            if n.id == id { return n }
+            if let x = find(id, in: n.children) { return x }
+        }
+        return nil
+    }
 }
 
 struct SourcesData: Hashable, Sendable {
     var title: String?
     var text: String?
+    /// كلُّ ما في الدرج مسطّحًا
     var files: [SourceFile]
+    /// الدرج: المجلدات أوّلًا ثمّ الملفّات والروابط — كالموقع (‎srcTree‎)
+    var tree: [SourceNode]
     var channel: PostSection
+
+    static let folderColors: [UInt32] = [0x2f7d86, 0x5f8f4a, 0xc0912f, 0xb3634a, 0x4a6fa5, 0x8367a6, 0xa8536e, 0x3f9a92]
 
     init(_ j: JSONValue?, channel: PostSection) {
         self.channel = channel
         title = j?["title"]?.string
-        text = HTMLText.plain(j?["html"]?.string)
-        files = (j?["files"]?.object ?? [:]).map { k, v in
-            SourceFile(id: k, name: v["name"]?.string ?? k, url: v["v"]?.string, isLink: v["k"]?.string == "link")
-        }.sorted { $0.name < $1.name }
+        let html = j?["html"]?.string ?? ""
+        text = HTMLText.plain(html)
+        var byID: [String: SourceFile] = [:]
+        for (k, v) in j?["files"]?.object ?? [:] {
+            let name = v["name"]?.string ?? "", url = v["v"]?.string ?? ""
+            if name.isEmpty && url.isEmpty { continue }      // شريحةٌ فارغة: ليست ملفًّا
+            var size = v["sz"]?.int
+            if size == nil, url.hasPrefix("data:"), let comma = url.firstIndex(of: ",") {
+                size = url.utf8.distance(from: comma, to: url.endIndex) * 3 / 4
+            }
+            byID[k] = SourceFile(id: k, name: name.isEmpty ? k : name, url: url.isEmpty ? nil : url,
+                                 isLink: v["k"]?.string == "link", size: size)
+        }
+        var seen = Set<String>()
+        var nodes = Self.nodes(j?["tree"]?.array ?? [], byID, &seen)
+        // ما لا مرجعَ له في الشجرة يلحق بالجذر: بترتيب وروده في النصّ ثمّ بالاسم
+        var order: [String] = []
+        var rest = html[...]
+        while let r = rest.range(of: "data-fid=\"") {
+            rest = rest[r.upperBound...]
+            guard let q = rest.firstIndex(of: "\"") else { break }
+            order.append(String(rest[..<q]))
+            rest = rest[q...]
+        }
+        order += byID.values.sorted { $0.name < $1.name }.map(\.id)
+        for id in order where !seen.contains(id) {
+            if let f = byID[id] { seen.insert(id); nodes.append(.file(f)) }
+        }
+        tree = Self.foldersFirst(nodes)
+        files = Self.flat(tree)
+    }
+
+    private static func nodes(_ xs: [JSONValue], _ byID: [String: SourceFile], _ seen: inout Set<String>) -> [SourceNode] {
+        var out: [SourceNode] = []
+        for n in xs {
+            guard let id = n["id"]?.string else { continue }
+            if n["t"]?.string == "f" {
+                let kids = foldersFirst(nodes(n["ch"]?.array ?? [], byID, &seen))
+                let name = n["name"]?.string ?? ""
+                out.append(.folder(id: id, name: name.isEmpty ? L("مجلد", "Folder") : name, color: color(n["ci"]?.int, id),
+                                   emoji: FolderEmoji.char(n["em"]?.string), children: kids))
+            } else if n["t"]?.string == "x", !seen.contains(id), let f = byID[id] {
+                seen.insert(id)
+                out.append(.file(f))
+            }
+        }
+        return out
+    }
+
+    private static func foldersFirst(_ xs: [SourceNode]) -> [SourceNode] { xs.filter(\.isFolder) + xs.filter { !$0.isFolder } }
+
+    private static func flat(_ xs: [SourceNode]) -> [SourceFile] {
+        xs.flatMap { n -> [SourceFile] in
+            if case .file(let f) = n { return [f] }
+            return flat(n.children)
+        }
+    }
+
+    /// لون المجلد كالموقع (‎folderColor‎): المسجَّل، وإلّا من معرّفه
+    private static func color(_ ci: Int?, _ id: String) -> UInt32 {
+        let n = folderColors.count
+        if let ci { return folderColors[((ci % n) + n) % n] }
+        var h: UInt32 = 0
+        for u in id.utf16 { h = h &* 31 &+ UInt32(u) }
+        return folderColors[Int(h % UInt32(n))]
+    }
+}
+
+/// إيموجي المجلد محفوظٌ في الموقع باسمه (‎red-heart‎) ⇐ الحرفُ نفسه
+enum FolderEmoji {
+    private static let map: [String: String] = {
+        guard let u = Bundle.app.url(forResource: "emoji-slugs", withExtension: "json"), let d = try? Data(contentsOf: u),
+              let m = try? JSONDecoder().decode([String: String].self, from: d) else { return [:] }
+        return m
+    }()
+    static func char(_ slug: String?) -> String? {
+        guard let slug, !slug.isEmpty else { return nil }
+        return map[slug]
     }
 }
 

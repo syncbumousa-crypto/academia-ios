@@ -71,7 +71,7 @@ struct LibraryView: View {
                             }
                         }
                         // ذيلٌ يرفع آخرَ مساهمةٍ فوق الشريط و«+» — فلا تُقرأ تحتهما ولا يُحتاج شدُّ القاع لرؤيتها
-                        Color.clear.frame(height: hSize == .compact ? 110 : 40)
+                        Color.clear.frame(height: 110)
                     }
                     .stopsAtBottom()
                 }

@@ -28,6 +28,8 @@ struct ContributeSheet: View {
     @State private var srcTitle = ""
     @State private var srcText = ""
     @State private var links: [EditableLink] = [EditableLink()]
+    /// متنُ مساهمة المصادر كما جاء: ملفّاتُها ومجلداتُها تبقى عند الحفظ (هنا تُحرَّر الروابط وحدها)
+    @State private var srcOriginal: [String: JSONValue] = [:]
     // الدكتور
     @State private var doctorName = ""
     @State private var teach = 7.0
@@ -41,7 +43,7 @@ struct ContributeSheet: View {
     @State private var error: String? = nil
 
     struct EditableItem: Identifiable { let id = UUID(); var name: String; var pct: Double }
-    struct EditableLink: Identifiable { let id = UUID(); var name = ""; var url = "" }
+    struct EditableLink: Identifiable { let id = UUID(); var name = ""; var url = ""; var fid: String? = nil }
 
     var body: some View {
         NavigationStack {
@@ -207,11 +209,20 @@ struct ContributeSheet: View {
             let xs = items.filter { !$0.name.isEmpty }.map { JSONValue.object(["name": .string($0.name), "pct": .number($0.pct)]) }
             return (.grade, .object(["method": .string(method), "items": .array(xs), "note": .string(note)]))
         case .src:
-            var files: [String: JSONValue] = [:]
-            for (i, l) in links.enumerated() where !l.url.isEmpty {
-                files["l\(i)"] = .object(["name": .string(l.name.isEmpty ? l.url : l.name), "v": .string(l.url), "k": .string("link")])
+            var out = srcOriginal
+            var files = srcOriginal["files"]?.object ?? [:]
+            for (k, v) in files where v["k"]?.string == "link" && !links.contains(where: { $0.fid == k && !$0.url.isEmpty }) { files[k] = nil }
+            for l in links where !l.url.isEmpty {
+                var f = l.fid.flatMap { files[$0]?.object } ?? [:]
+                f["name"] = .string(l.name.isEmpty ? l.url : l.name)
+                f["v"] = .string(l.url)
+                f["k"] = .string("link")
+                files[l.fid ?? "l" + l.id.uuidString.prefix(8).lowercased()] = .object(f)
             }
-            return (channel, .object(["title": .string(srcTitle), "html": .string(srcText.replacingOccurrences(of: "\n", with: "<br>")), "files": .object(files)]))
+            out["title"] = .string(srcTitle)
+            out["html"] = .string(srcText.replacingOccurrences(of: "\n", with: "<br>"))
+            out["files"] = .object(files)
+            return (channel, .object(out))
         case .doc, .maydan:
             let d: JSONValue = .object(["id": .string("dr-" + DoctorEntry.key(doctorName)), "n": .string(doctorName), "e": .string(email),
                                         "teach": .number(teach), "grade": .number(gradeFair), "d": .string(review)])
@@ -247,7 +258,8 @@ struct ContributeSheet: View {
         case .src:
             if let p = store.mine(.srcU, me: me) ?? store.mine(.srcP, me: me) {
                 let s = SourcesData(p.data, channel: p.section ?? .srcU); channel = s.channel; srcTitle = s.title ?? ""; srcText = s.text ?? ""
-                links = s.files.map { .init(name: $0.name, url: $0.url ?? "") }
+                srcOriginal = p.data?.object ?? [:]
+                links = s.files.filter(\.isLink).map { .init(name: $0.name, url: $0.url ?? "", fid: $0.id) }
                 if links.isEmpty { links = [.init()] }
             }
         case .doc:

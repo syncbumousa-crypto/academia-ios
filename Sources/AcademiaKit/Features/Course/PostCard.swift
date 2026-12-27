@@ -19,6 +19,8 @@ struct PostCard: View {
     @State private var openPack = false
     @State private var error: String? = nil
     @State private var confirmDelete = false
+    /// كبسولة «المصادر» مفتوحة: ترتفع هذه المساهمة فوق جاراتها فتنسدل القائمة فوقها
+    private var sourcesOpen: Bool { SourcesDrawer.shared.open == post.id }
 
     private var isMine: Bool { post.uid != nil && post.uid == model.session.uid }
 
@@ -57,7 +59,7 @@ struct PostCard: View {
                 switch post.section ?? .info {
                 case .abs: AbsPeek(data: absD)
                 case .grade: GradePeek(data: gD)
-                case .srcU, .srcP: SourcesPeek(data: sD, expanded: $expanded)
+                case .srcU, .srcP: SourcesPeek(data: sD, expanded: $expanded, open: Binding(get: { sourcesOpen }, set: { SourcesDrawer.shared.open = $0 ? post.id : nil })).zIndex(sourcesOpen ? 10 : 0)
                 default: InfoPeek(data: d, course: course, expanded: $expanded)
                 }
                 reactRow(completeness: compact ? done : nil)
@@ -82,6 +84,7 @@ struct PostCard: View {
         .confirmationDialog(L("حذف مشاركتي؟", "Delete my contribution?"), isPresented: $confirmDelete, titleVisibility: .visible) {
             Button(L("حذف", "Delete"), role: .destructive) { Task { do { try await store.delete(post) } catch { self.error = error.localizedDescription } } }
         }
+        .zIndex(sourcesOpen ? 10 : 0)
     }
 
     /// الاسم ثمّ «• قبل …» (يُبدَّل بالتاريخ الكامل بالضغط)
@@ -1691,95 +1694,11 @@ struct GradePeek: View {
     }
 }
 
-// MARK: «المصادر» كالموقع: سطر العنوان وكبسولة «المصادر» لصقه (لمساهمةٍ فيها ملفّات)، تنفتح لوحًا بملفّاتها،
-// ثمّ الوصف بقانون القصّ نفسه
-
-struct SourcesPeek: View {
-    @Environment(\.theme) private var theme
-    @Environment(\.horizontalSizeClass) private var hSize
-    @Environment(\.openURL) private var openURL
-    let data: SourcesData
-    @Binding var expanded: Bool
-    @State private var open = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            let title = (data.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            if !title.isEmpty || !data.files.isEmpty {
-                FlowLayout(spacing: 14) {
-                    if !title.isEmpty {
-                        Text(title).font(.postText(size: hSize == .compact ? 16 : 17, weight: .bold)).foregroundStyle(theme.ink)
-                    }
-                    if !data.files.isEmpty { capsule }
-                }
-            }
-            if let t = data.text, !t.isEmpty {
-                ClampedText(text: t, lines: 2, size: hSize == .compact ? 15 : 17, lineSpacing: hSize == .compact ? 5 : 12, expanded: $expanded)
-            } else if title.isEmpty && data.files.isEmpty {
-                Text(L("لا توجد معلومات", "No data")).font(.postText(size: 13)).foregroundStyle(theme.inkSoft)
-            }
-        }
-    }
-
-    private var cap: (bg: Color, line: Color, open: Color, tx: Color, mut: Color) {
-        theme.isDark
-            ? (Color(hex: 0x142a2f), Color(red: 127/255, green: 179/255, blue: 187/255).opacity(0.2), Color(hex: 0x17313a).opacity(0.84), Color(hex: 0xe3ecee), Color(hex: 0x8ea2a6))
-            : (.white, Color(red: 44/255, green: 94/255, blue: 101/255).opacity(0.22), .white, Color(hex: 0x14233f), Color(hex: 0x6b7a86))
-    }
-
-    /// الكبسولة ٢٦٠×٤٦: أيقونة «المصادر» واسمها والسهم لصقه — وضغطها يفتحها لوحًا بملفّاتها
-    private var capsule: some View {
-        let c = cap
-        return VStack(spacing: 0) {
-            Button { withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) { open.toggle() } } label: {
-                HStack(spacing: 10) {
-                    SiteIcon(name: "src", filled: true, size: 18)
-                    Text(L("المصادر", "Sources")).font(.postText(size: 14, weight: .bold))
-                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
-                        .rotationEffect(.degrees(open ? 180 : 0))
-                    Spacer(minLength: 0)
-                    Text(verbatim: "\(data.files.count)").font(.postText(size: 12, weight: .bold)).foregroundStyle(c.mut)
-                }
-                .foregroundStyle(c.tx)
-                .padding(.horizontal, 16).frame(height: 46)
-                .background(open ? Color.black.opacity(theme.isDark ? 0.18 : 0.04) : .clear)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            if open {
-                VStack(spacing: 1) {
-                    ForEach(data.files) { f in
-                        Button {
-                            if let u = APIClient.assetURL(f.url) { openURL(u) }
-                        } label: {
-                            HStack(spacing: 9) {
-                                FileGlyph(name: f.name, link: f.isLink).frame(width: 22, height: 22)
-                                Text(f.name).font(.postText(size: 13, weight: .bold)).foregroundStyle(c.tx).lineLimit(1).truncationMode(.middle)
-                                Spacer(minLength: 0)
-                            }
-                            .padding(.horizontal, 10).frame(height: 38)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(f.url == nil || (f.url ?? "").hasPrefix("data:"))
-                    }
-                }
-                .padding(6)
-                .transition(.opacity.combined(with: .move(edge: .top)))
-            }
-        }
-        .frame(width: 260)
-        .background(RoundedRectangle(cornerRadius: open ? 26 : 23, style: .continuous).fill(open ? c.open : c.bg))
-        .overlay(RoundedRectangle(cornerRadius: open ? 26 : 23, style: .continuous).strokeBorder(c.line, lineWidth: 1))
-        .clipShape(RoundedRectangle(cornerRadius: open ? 26 : 23, style: .continuous))
-        .shadow(color: .black.opacity(open ? 0.25 : 0), radius: 14, y: 8)
-    }
-}
-
 /// أيقونة الملفّ كالموقع (‎SCAP_FIC‎): ورقةٌ بلون نوعها وزاويةٌ مطويّة وحروفُ النوع — وصورةٌ ورابط
 struct FileGlyph: View {
     let name: String
     let link: Bool
+    var youtube = false
     private var kind: (UInt32, UInt32, String)? {
         let e = (name as NSString).pathExtension.lowercased()
         switch e {
@@ -1795,7 +1714,13 @@ struct FileGlyph: View {
     var body: some View {
         GeometryReader { g in
             let s = g.size.width / 24
-            if link {
+            if youtube {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 4 * s).fill(Color(hex: 0xe5474f)).frame(width: 19 * s, height: 13 * s)
+                    Image(systemName: "play.fill").font(.system(size: 6.5 * s)).foregroundStyle(.white)
+                }
+                .frame(width: g.size.width, height: g.size.height)
+            } else if link {
                 Image(systemName: "link").font(.system(size: 13 * s * 1.1, weight: .bold)).foregroundStyle(Color(hex: 0x5fb7c0))
                     .frame(width: g.size.width, height: g.size.height)
             } else if isImage {
