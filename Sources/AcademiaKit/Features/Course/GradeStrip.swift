@@ -38,7 +38,7 @@ struct GradeChip: View {
 }
 
 /// شريط «توزيع الدرجة» بلا تداخل: البنود من الأعلى نسبةً للأقلّ، والأسماء فوقه وتحته تتباعد بخيوطٍ بلون شرائحها.
-/// فإن زحمت، بقيت البنود الكبيرة ظاهرة وطُويت الصغيرة (دون ١٠٪) شرائحَ مرصوصةً في الطرف: تُسحب أو تُضغط فتنفتح مكبّرة
+/// وإن كان فيها بندان صغيران فأكثر (دون ١٠٪) بقيت الكبيرة ظاهرة وطُويت الصغيرة شرائحَ مرصوصةً في الطرف: تُسحب أو تُضغط فتنفتح مكبّرة
 struct GradeStrip: View {
     let items: [GradeItem]
     let rtl: Bool
@@ -356,7 +356,7 @@ struct GradePlan {
         let one = page(items, w, total, ruler)
         let little = items.filter { $0.pct < 10 }
         let sum = little.reduce(0) { $0 + max(0, $1.pct) }
-        guard little.count >= 2, little.count < items.count, sum > 0, one.far >= 10 else {
+        guard little.count >= 2, little.count < items.count, sum > 0 else {
             return GradePlan(main: one, small: nil, y: one.above, height: one.above + bar + one.below)
         }
         let edge = min(w * 0.4, CGFloat(little.count) * 8 + 4)
