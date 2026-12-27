@@ -63,7 +63,6 @@ struct LibraryView: View {
                                           coversPending: store.loading && store.covers.isEmpty)
                             .choreo(.shelf, 2)
 
-                            TopicsThemeBar()      // مؤقّت: لاختيار ثيم نافذة المواضيع
                             HoursStyleBar()       // مؤقّت: لاختيار طريقة تبديل الساعات المكتبيّة
 
                             if let code = centered ?? list.first?.code, let course = store.course(code) {

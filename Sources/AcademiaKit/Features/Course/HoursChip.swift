@@ -18,6 +18,37 @@ enum HoursStyle: String, CaseIterable, Identifiable {
     }
 }
 
+/// شريطُ اقتراحاتٍ مؤقّت
+struct TryBar: View {
+    @Environment(\.theme) private var theme
+    let title: String
+    let options: [(String, String)]
+    @Binding var selection: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.postText(size: 11, weight: .semibold)).foregroundStyle(theme.inkSoft)
+                .padding(.horizontal, 16)
+            ScrollView(.horizontal) {
+                HStack(spacing: 6) {
+                    ForEach(options, id: \.0) { id, name in
+                        Button { selection = id } label: {
+                            Text(name).font(.postText(size: 12, weight: .bold))
+                                .foregroundStyle(selection == id ? Color(hex: 0x14233f) : theme.ink)
+                                .padding(.horizontal, 12).frame(height: 32)
+                                .background(Capsule().fill(selection == id ? Color(hex: 0xe1c172) : theme.ink.opacity(0.08)))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+            .scrollIndicators(.hidden)
+        }
+        .padding(.vertical, 6)
+    }
+}
+
 struct HoursStyleBar: View {
     @AppStorage(HoursStyle.key) private var raw = HoursStyle.arrows.rawValue
 
