@@ -80,6 +80,7 @@ struct ExploreView: View {
                     .choreo(.block, 12)
                     Color.clear.frame(height: 30)
                 }
+                .stopsAtBottom()
             }
             .scrollIndicators(.hidden)
             .onScrollGeometryChange(for: ScrollProbe.self) { g in

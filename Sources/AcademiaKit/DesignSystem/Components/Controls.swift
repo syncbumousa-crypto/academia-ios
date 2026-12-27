@@ -556,3 +556,40 @@ extension EnvironmentValues {
         set { self[ChipSkinOverrideKey.self] = newValue }
     }
 }
+
+/// القاعُ يقف عنده التمرير بلا ارتداد: ارتدادُ القاع يقرؤه النظام صعودًا فيكبر الشريط السفليّ ثمّ يصغر.
+/// والقمّةُ على حالها (سحبُ التحديث يحتاج ارتدادها). يوضع على محتوى الـ‎ScrollView‎ لا عليها.
+extension View {
+    func stopsAtBottom() -> some View { background(BottomStop().allowsHitTesting(false)) }
+}
+
+private struct BottomStop: UIViewRepresentable {
+    func makeUIView(context: Context) -> Probe { Probe() }
+    func updateUIView(_ uiView: Probe, context: Context) {}
+
+    final class Probe: UIView {
+        private var watch: NSKeyValueObservation?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            watch = nil
+            guard window != nil else { return }
+            DispatchQueue.main.async { [weak self] in self?.attach() }
+        }
+
+        private func attach() {
+            var v = superview
+            while let x = v, !(x is UIScrollView) { v = x.superview }
+            guard let scroll = v as? UIScrollView else { return }
+            watch = scroll.observe(\.contentOffset) { s, _ in
+                MainActor.assumeIsolated {
+                    let top = -s.adjustedContentInset.top
+                    let bottom = s.contentSize.height + s.adjustedContentInset.bottom - s.bounds.height
+                    // النصفُ الأعلى يرتدّ (للتحديث)، والنصفُ الأسفل يقف
+                    let bounce = bottom - top < 2 || s.contentOffset.y < (top + bottom) / 2
+                    if s.bounces != bounce { s.bounces = bounce }
+                }
+            }
+        }
+    }
+}
