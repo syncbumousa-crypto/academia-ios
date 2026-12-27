@@ -220,6 +220,11 @@ final class MaydanState {
     // المراجع
     var bookMode: BookMode = .two
     var bookOpen = false
+    /// تكبيرُ الصفحات المتتالية الآن، وما طُلب من كبسولته
+    var bookZoom: CGFloat = 1
+    var zoomAsk = ZoomAsk()
+    struct ZoomAsk: Equatable { var n = 0; var to: CGFloat = 1 }
+    func zoomBook(_ z: CGFloat) { bookZoom = z; zoomAsk = ZoomAsk(n: zoomAsk.n + 1, to: z) }
     var source = 0
     var page = 0
     /// تظليلاتٌ مؤطّرةٌ في صفحتها: ما أُشير إليه من الملخّص، أو ما حدّده صاحبُها

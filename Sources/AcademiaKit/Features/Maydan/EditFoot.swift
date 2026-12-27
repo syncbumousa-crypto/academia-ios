@@ -124,7 +124,10 @@ struct EditFoot: View {
             case .videos: tree(.videos)
             case .references:
                 SourceTools(draft: draft)
-                if state.bookOpen, let f = state.file, BookShelf.shared.document(f) != nil { MarkTools(draft: draft) }
+                if state.bookOpen, let f = state.file, BookShelf.shared.document(f) != nil {
+                    MarkTools(draft: draft)
+                    if state.bookMode == .scroll { SheetZoom(state: state) }
+                }
             }
             if draft.canUndo || draft.canRedo {
                 split

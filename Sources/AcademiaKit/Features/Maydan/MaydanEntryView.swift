@@ -275,7 +275,7 @@ struct MaydanFoot: View {
                         withAnimation(Motion.morph) { state.footFolded.toggle() }
                     }
                     if !state.footFolded {
-                        Group { if area == .bank { bank } else if area == .summary { Group { if board { BoardZoom(state: state) } else if papers { PaperMap(state: state) } else { HideAll(state: state) } }.frame(maxWidth: .infinity) } else { source } }
+                        Group { if area == .bank { bank } else if area == .summary { Group { if board { BoardZoom(state: state) } else if papers { PaperMap(state: state) } else { HideAll(state: state) } }.frame(maxWidth: .infinity) } else { sources } }
                             .padding(.top, 2)
                             .transition(.opacity.combined(with: .offset(y: -6)))
                     }
@@ -401,20 +401,38 @@ struct MaydanFoot: View {
             } else { name(menu: false) }
             if state.bookOpen {
                 split
-                button(L("أغلق الكتاب", "Close book"), nil, theme.pack.soft) { withAnimation(Motion.pane) { state.bookOpen = false } }
+                if runs, compact {
+                    Button { withAnimation(Motion.pane) { state.bookOpen = false } } label: {
+                        Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).foregroundStyle(theme.pack.soft).frame(width: 40, height: 40).contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressScale()).accessibilityLabel(L("أغلق الكتاب", "Close book"))
+                } else {
+                    button(L("أغلق الكتاب", "Close book"), nil, theme.pack.soft) { withAnimation(Motion.pane) { state.bookOpen = false } }
+                }
             }
         }
         .frame(height: 40)
         .background(Capsule().fill(theme.isDark ? Color(hex: 0x20292d) : .white).shadow(color: .black.opacity(theme.isDark ? 0.3 : 0.08), radius: 8, y: 4))
         .overlay(Capsule().strokeBorder(theme.pack.line, lineWidth: 1))
+    }
+
+    /// الصفحاتُ المتتالية: المصدرُ يمينًا وكبسولةُ التكبير يسارًا
+    private var runs: Bool { state.bookOpen && state.bookMode == .scroll && state.file.flatMap { BookShelf.shared.document($0) } != nil }
+
+    private var sources: some View {
+        HStack(spacing: 8) {
+            source
+            if runs { Spacer(minLength: 0); SheetZoom(state: state) }
+        }
         .frame(maxWidth: .infinity)
+        .padding(.horizontal, runs ? 14 : 0)
     }
 
     @ViewBuilder private func name(menu: Bool) -> some View {
         if let f = state.file {
             HStack(spacing: 8) {
                 GlyphIcon(f.isProtected ? "lock" : "page", size: 16).foregroundStyle(PackArea.references.tone(theme.isDark))
-                Text(f.title).font(.postText(size: 13, weight: .bold)).foregroundStyle(theme.pack.name).lineLimit(1).truncationMode(.middle).hug(compact ? 170 : 300)
+                Text(f.title).font(.postText(size: 13, weight: .bold)).foregroundStyle(theme.pack.name).lineLimit(1).truncationMode(.middle).hug(compact ? (runs ? 116 : 170) : 300)
                 if menu { Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(theme.pack.soft) }
             }
             .padding(.horizontal, 15).frame(height: 40).contentShape(Rectangle())

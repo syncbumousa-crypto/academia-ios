@@ -107,6 +107,7 @@ struct BookPane: View {
     let size: CGSize
     let foot: CGFloat
     let touch: Bool
+    @Environment(\.horizontalSizeClass) private var width
     @State private var picking = false
     @State private var bad = false
 
@@ -117,17 +118,11 @@ struct BookPane: View {
                 let hidden = shelf.isHidden(f)
                 ZStack {
                     if state.bookOpen, let doc = shelf.document(f) {
-                        BookReader(document: doc, marks: entry.pack.marks.filter { $0.source == f.suffix }, mode: state.bookMode, page: Binding(get: { state.page }, set: { state.page = $0 }),
-                                   dark: theme.isDark, framed: state.framed, tool: state.editing ? state.tool : nil, ink: state.ink(state.tool ?? .pen),
-                                   onMark: { m in
-                                       state.focus = .references
-                                       if let d = state.draft { withAnimation(Motion.micro) { d.toggleMark(m) } } else { state.show(mark: m) }
-                                   },
-                                   onDraw: { n in withAnimation(Motion.micro) { state.draft?.addMark(n) } },
-                                   onBlank: { if !state.framed.isEmpty { withAnimation(Motion.micro) { state.framed = [] } } })
-                            .padding(.top, 34).padding(.horizontal, 6)
+                        let runs = state.bookMode == .scroll
+                        reader(doc, f)
+                            .padding(.top, runs ? 8 : 32).padding(.horizontal, 6)
                             .padding(.bottom, foot > 20 ? 40 : 10)
-                            .overlay(alignment: .bottom) { pager(doc).padding(.bottom, foot > 20 ? 9 : 12) }
+                            .overlay(alignment: .top) { caption(doc, runs).padding(.top, runs ? 14 : 5) }
                             .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.86)), removal: .opacity))
                     } else {
                         closed(f, hidden: hidden).transition(.asymmetric(insertion: .opacity, removal: .opacity.combined(with: .scale(scale: 1.2))))
@@ -135,19 +130,15 @@ struct BookPane: View {
                     if hidden { protection(f).padding(.bottom, foot > 20 ? 46 : 14).frame(maxHeight: .infinity, alignment: .bottom) }
                 }
                 .task(id: f.id) { await shelf.load(f) }
-                .overlay(alignment: .top) {
-                    if state.bookOpen, state.editing, let t = state.tool, shelf.document(f) != nil {
-                        Text(t == .pen ? L("اسحب على النص لتظلّله", "Drag over the text to highlight it") : L("اسحب مستطيلًا حول ما تريد", "Drag a box around the area"))
-                            .font(.postText(size: 11.5, weight: .bold)).foregroundStyle(theme.pack.soft).lineLimit(1)
-                            .padding(.top, 11).padding(.horizontal, 44)
-                            .allowsHitTesting(false).transition(.opacity)
-                    }
-                }
             } else {
                 Text(L("لا مصادر في هذه المساهمة", "No sources in this contribution")).font(.postText(size: 14, weight: .semibold)).foregroundStyle(theme.pack.soft)
             }
         }
         .frame(width: size.width, height: size.height)
+        .onAppear {
+            // الشاشةُ الضيّقة لا تسع صفحتين تُقرآن: تبدأ بصفحة، وما اختاره القارئُ من القوس يبقى له
+            if width == .compact, state.bookMode == .two, LocalPrefs.get("maydan.book", as: String.self) == nil { state.bookMode = .one }
+        }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.pdf]) { r in
             guard case .success(let u) = r, let f = state.file else { return }
             bad = !shelf.keep(f, from: u)
@@ -159,6 +150,8 @@ struct BookPane: View {
         let k = min(1.7, max(0.72, min((size.width - 40) / 262, (size.height - foot - 70) / 205)))
         return Button {
             if hidden { picking = true; return }
+            // حيث وُقف آخر مرّة
+            if state.page == 0, let p = LocalPrefs.get("maydan.page." + f.id, as: Int.self) { state.page = p }
             withAnimation(Motion.pane) { state.bookOpen = true }
             Task { await BookShelf.shared.load(f) }
         } label: {
@@ -176,15 +169,68 @@ struct BookPane: View {
         .accessibilityLabel(L("افتح \(f.title)", "Open \(f.title)"))
     }
 
-    private func pager(_ doc: PDFDocument) -> some View {
-        HStack(spacing: 4) {
-            Text(verbatim: "\(min(state.page + 1, max(1, doc.pageCount))) / \(doc.pageCount)").font(.postText(size: 12, weight: .bold)).monospacedDigit()
+    /// صفحتان أو صفحةٌ بأوراقٍ تُثنى، أو الصفحاتُ متتاليةً
+    @ViewBuilder private func reader(_ doc: PDFDocument, _ f: ReferenceFile) -> some View {
+        let marks = entry.pack.marks.filter { $0.source == f.suffix }
+        let tool = state.editing ? state.tool : nil, ink = state.ink(state.tool ?? .pen)
+        if state.bookMode == .scroll {
+            BookReader(document: doc, marks: marks, framed: state.framed, tool: tool, ink: ink, page: state.page, zoom: state.bookZoom, ask: state.zoomAsk,
+                       onPage: { stop(f, $0) }, onZoom: { state.bookZoom = $0 }, onMark: touched, onDraw: drawn, onBlank: blank)
+        } else {
+            let two = state.bookMode == .two
+            CurlBook(document: doc, tone: UIColor(ClosedBook.tone(f)), skip: f.coverHash == nil && doc.pageCount > 1 ? 1 : 0, two: two,
+                     marks: marks, framed: state.framed, tool: tool, ink: ink, page: state.page,
+                     onPage: { stop(f, $0) }, onMark: touched, onDraw: drawn, onBlank: blank,
+                     onShut: { withAnimation(Motion.pane) { state.bookOpen = false } })
+                .environment(\.layoutDirection, .leftToRight)
+                .id("\(f.id)·\(two)")
         }
-        .foregroundStyle(theme.pack.count)
-        .padding(.horizontal, 10).frame(height: 24)
-        .background(Capsule().fill(theme.pack.pane.opacity(0.92)))
-        .environment(\.layoutDirection, .leftToRight)
-        .allowsHitTesting(false)
+    }
+
+    private func stop(_ f: ReferenceFile, _ p: Int) {
+        state.page = p
+        LocalPrefs.set("maydan.page." + f.id, p)
+    }
+    private func touched(_ m: HighlightMark) {
+        state.focus = .references
+        if let d = state.draft { withAnimation(Motion.micro) { d.toggleMark(m) } } else { state.show(mark: m) }
+    }
+    private func drawn(_ n: NewMark) { withAnimation(Motion.micro) { state.draft?.addMark(n) } }
+    private func blank() { if !state.framed.isEmpty { withAnimation(Motion.micro) { state.framed = [] } } }
+
+    /// فوق الكتاب: أين وقفت. والقلمُ في اليد: كيف يُظلَّل، والتقليبُ بسهمين — فالصفحةُ كلُّها للتظليل
+    @ViewBuilder private func caption(_ doc: PDFDocument, _ runs: Bool) -> some View {
+        let n = max(1, doc.pageCount)
+        if state.editing, let t = state.tool {
+            HStack(spacing: 2) {
+                if !runs { arrow("chevron.right", L("الصفحة السابقة", "Previous page"), -1, n) }
+                Text(t == .pen ? L("اسحب على النص لتظلّله", "Drag over the text to highlight it") : L("اسحب مستطيلًا حول ما تريد", "Drag a box around the area"))
+                    .font(.postText(size: 12, weight: .bold)).lineLimit(1).foregroundStyle(runs ? theme.pack.name : theme.pack.count)
+                    .padding(.horizontal, runs ? 12 : 4).frame(height: runs ? 28 : 24)
+                    .background { if runs { Capsule().fill(theme.isDark ? Color(hex: 0x20292d) : .white).shadow(color: .black.opacity(0.18), radius: 7, y: 3) } }
+                if !runs { arrow("chevron.left", L("الصفحة التالية", "Next page"), 1, n) }
+            }
+            .environment(\.layoutDirection, .rightToLeft)
+            .transition(.opacity)
+        } else if !runs {
+            // الجزءُ يمينًا والكلُّ يسارًا
+            Text(verbatim: "\(n) / \(min(state.page + 1, n))")
+                .font(.postText(size: 12, weight: .bold)).monospacedDigit().lineLimit(1)
+                .foregroundStyle(theme.pack.count.opacity(0.8)).frame(height: 24)
+                .environment(\.layoutDirection, .leftToRight)
+                .allowsHitTesting(false)
+                .transition(.opacity)
+        }
+    }
+
+    private func arrow(_ g: String, _ title: String, _ d: Int, _ n: Int) -> some View {
+        let to = state.page + d * (state.bookMode == .two ? 2 : 1), can = d > 0 ? to < n : state.page > 0
+        return Button { state.page = min(max(0, to), n - 1) } label: {
+            Image(systemName: g).font(.system(size: 12, weight: .bold)).foregroundStyle(theme.pack.name).frame(width: 36, height: 28).contentShape(Rectangle())
+        }
+        .buttonStyle(PressScale())
+        .disabled(!can).opacity(can ? 1 : 0.3)
+        .accessibilityLabel(title)
     }
 
     /// قفلٌ فالرسالةُ فالزرّ — كما في الموقع
@@ -228,7 +274,8 @@ struct ClosedBook: View {
         CGPoint(x: o.x + x * ex.dx + y * ey.dx, y: o.y + x * ex.dy + y * ey.dy + drop)
     }
 
-    private var tone: Color {
+    private var tone: Color { Self.tone(file) }
+    static func tone(_ file: ReferenceFile) -> Color {
         // ‎rgb(29,63,73)‎ من بيانات الملفّ
         if let c = file.color {
             let n = c.split(whereSeparator: { !$0.isNumber }).compactMap { Double($0) }
@@ -281,21 +328,25 @@ struct ClosedBook: View {
     }
 }
 
-/// صفحاتُ المصدر بـ‎PDFKit‎: صفحتان أو صفحةٌ أو متتالية، والتظليلاتُ بألوانها فوقها
+/// الصفحاتُ متتاليةً تُمرَّر، والتظليلاتُ بألوانها فوقها
 struct BookReader: UIViewRepresentable {
     let document: PDFDocument
     let marks: [HighlightMark]
-    let mode: MaydanState.BookMode
-    @Binding var page: Int
-    var dark: Bool
     /// ما أُشير إليه أو حُدِّد: بإطار
-    var framed: Set<String> = []
+    let framed: Set<String>
     /// في التحرير: القلمُ أو المربّعُ وحبرُه
-    var tool: MarkTool? = nil
-    var ink: MarkInk = .y
+    let tool: MarkTool?
+    let ink: MarkInk
+    /// من صفر
+    let page: Int
+    /// من ملء العرض: واحدٌ يملؤه — وما طُلب من كبسولته
+    let zoom: CGFloat
+    let ask: MaydanState.ZoomAsk
+    var onPage: (Int) -> Void
+    var onZoom: (CGFloat) -> Void
     var onMark: (HighlightMark) -> Void
-    var onDraw: (NewMark) -> Void = { _ in }
-    var onBlank: () -> Void = {}
+    var onDraw: (NewMark) -> Void
+    var onBlank: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -303,9 +354,12 @@ struct BookReader: UIViewRepresentable {
         let v = PDFView(frame: .zero)
         v.backgroundColor = .clear
         v.pageShadowsEnabled = true
+        v.displayMode = .singlePageContinuous
+        v.displayDirection = .vertical
         v.document = document
+        v.autoScales = true
         context.coordinator.attach(v)
-        apply(v, context.coordinator, first: true)
+        context.coordinator.paint(v)
         return v
     }
 
@@ -315,64 +369,78 @@ struct BookReader: UIViewRepresentable {
         if v.document !== document { v.document = document; c.painted = nil; c.shown = nil }
         c.paint(v)
         c.pad.sync(tool, ink)
-        if c.mode != mode { apply(v, c, first: false) }
+        c.obey(v)
         if c.shown != page, let p = document.page(at: min(page, max(0, document.pageCount - 1))) { c.shown = page; v.go(to: p) }
     }
 
-    private func apply(_ v: PDFView, _ c: Coordinator, first: Bool) {
-        c.mode = mode
-        switch mode {
-        case .two:
-            v.usePageViewController(false, withViewOptions: nil)
-            v.displayMode = .twoUp
-            v.displaysAsBook = true
-        case .one:
-            v.displayMode = .singlePage
-            v.usePageViewController(true, withViewOptions: nil)
-        case .scroll:
-            v.usePageViewController(false, withViewOptions: nil)
-            v.displayMode = .singlePageContinuous
-            v.displayDirection = .vertical
-        }
-        v.autoScales = true
-        if first { c.paint(v) }
-        // الصفحاتُ يُعاد بناؤها فوقه: يبقى لوحُ التظليل أعلاها
-        v.bringSubviewToFront(c.pad)
-        c.shown = nil
-    }
+    /// ما طُلي على الصفحات في الذاكرة يُرفع: الكتابُ المفتوحُ يطلي بنفسه
+    static func dismantleUIView(_ v: PDFView, coordinator: Coordinator) { coordinator.wipe(v) }
 
     @MainActor
     final class Coordinator: NSObject {
         var parent: BookReader
-        var mode: MaydanState.BookMode?
         var shown: Int?
         private weak var view: PDFView?
         private nonisolated(unsafe) var token: NSObjectProtocol?
+        private nonisolated(unsafe) var scaled: NSObjectProtocol?
         let pad = InkPad(frame: .zero)
         /// ما رُسم على الصفحات الآن
         struct Painted: Equatable { let marks: [HighlightMark]; let framed: Set<String> }
         var painted: Painted?
 
-        init(_ p: BookReader) { parent = p }
-        deinit { if let token { NotificationCenter.default.removeObserver(token) } }
+        private var asked: MaydanState.ZoomAsk
+
+        init(_ p: BookReader) { parent = p; asked = p.ask }
+        deinit { for t in [token, scaled] { if let t { NotificationCenter.default.removeObserver(t) } } }
 
         func attach(_ v: PDFView) {
             view = v
             token = NotificationCenter.default.addObserver(forName: .PDFViewPageChanged, object: v, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.changed() }
             }
-            let next = UISwipeGestureRecognizer(target: self, action: #selector(forward)); next.direction = .left
-            let prev = UISwipeGestureRecognizer(target: self, action: #selector(backward)); prev.direction = .right
-            v.addGestureRecognizer(next); v.addGestureRecognizer(prev)
+            scaled = NotificationCenter.default.addObserver(forName: .PDFViewScaleChanged, object: v, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.rescaled() }
+            }
             let tap = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
             tap.cancelsTouchesInView = false
             v.addGestureRecognizer(tap)
             pad.frame = v.bounds
             pad.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            pad.book = v
+            pad.locate = { [weak v] p in
+                guard let v, let d = v.document, let q = v.page(for: p, nearest: true) else { return nil }
+                return (q, d.index(for: q), v.convert(q.bounds(for: .cropBox), from: q))
+            }
             pad.done = { [weak self] n in self?.parent.onDraw(n) }
             pad.touched = { [weak self] p in self?.pick(p) }
             v.addSubview(pad)
+        }
+
+        /// ما طُلب من كبسولة التكبير
+        func obey(_ v: PDFView) {
+            guard asked != parent.ask else { return }
+            asked = parent.ask
+            let fit = v.scaleFactorForSizeToFit
+            guard fit > 0 else { return }
+            if abs(asked.to - 1) < 0.01 { v.autoScales = true; return }
+            v.minScaleFactor = fit * 0.4
+            v.maxScaleFactor = fit * 5
+            v.scaleFactor = fit * asked.to
+        }
+        /// والقرصةُ تبلغ الكبسولة
+        private func rescaled() {
+            guard let v = view, v.scaleFactorForSizeToFit > 0 else { return }
+            let z = v.scaleFactor / v.scaleFactorForSizeToFit
+            guard z.isFinite, abs(z - parent.zoom) > 0.01 else { return }
+            Task { @MainActor [weak self] in self?.parent.onZoom(z) }
+        }
+
+        func wipe(_ v: PDFView) {
+            guard let d = v.document else { return }
+            for k in Set((painted?.marks ?? []).map(\.page)) {
+                guard let p = d.page(at: k - 1) else { continue }
+                for a in p.annotations where a.userName?.hasPrefix("ac:") == true { p.removeAnnotation(a) }
+            }
+            painted = nil
         }
 
         /// التظليلاتُ على الصفحة في الذاكرة لا في الملفّ — ويُعاد رسمُ ما تغيّر من الصفحات وحدَه
@@ -415,12 +483,8 @@ struct BookReader: UIViewRepresentable {
             let i = d.index(for: p)
             guard i != parent.page else { return }
             shown = i
-            let b = parent.$page
-            DispatchQueue.main.async { b.wrappedValue = i }
+            Task { @MainActor [weak self] in self?.parent.onPage(i) }
         }
-        @objc func forward() { if mode == .two { view?.goToNextPage(nil) } }
-        @objc func backward() { if mode == .two { view?.goToPreviousPage(nil) } }
-
         @objc func tapped(_ g: UITapGestureRecognizer) { if parent.tool == nil, let v = view { pick(g.location(in: v)) } }
 
         private func pick(_ at: CGPoint) {
@@ -435,24 +499,21 @@ struct BookReader: UIViewRepresentable {
                 return
             }
             if !parent.framed.isEmpty { parent.onBlank() }
-            if mode == .two, parent.tool == nil {
-                // نصفا الكتاب يقلبانه
-                if at.x > v.bounds.width * 0.8 { v.goToNextPage(nil) } else if at.x < v.bounds.width * 0.2 { v.goToPreviousPage(nil) }
-            }
         }
     }
 }
 
 /// لوحٌ شفّافٌ فوق الكتاب ما دامت أداةُ تظليلٍ مختارة: إصبعٌ واحدةٌ تظلّل، ولمسةٌ تحدّد تظليلًا قائمًا
 final class InkPad: UIView {
-    weak var book: PDFView?
+    /// الصفحةُ تحت نقطة، ورقمُها من صفر، ومستطيلُها على اللوح
+    var locate: (CGPoint) -> (PDFPage, Int, CGRect)? = { _ in nil }
     var done: (NewMark) -> Void = { _ in }
     var touched: (CGPoint) -> Void = { _ in }
     private var tool: MarkTool?
     private var ink: MarkInk = .y
     private var start: CGPoint = .zero
-    private weak var page: PDFPage?
-    private var lines: [PDFSelection] = []
+    private var spot: (page: PDFPage, index: Int, frame: CGRect)?
+    private var lines: [CGRect] = []
     private var words = ""
     private let paper = CAShapeLayer()
 
@@ -476,13 +537,13 @@ final class InkPad: UIView {
     @objc private func tap(_ g: UITapGestureRecognizer) { touched(g.location(in: self)) }
 
     @objc private func drag(_ g: UIPanGestureRecognizer) {
-        guard let v = book, let tool else { return }
+        guard let tool else { return }
         let at = g.location(in: self)
         switch g.state {
         case .began:
             let t = g.translation(in: self)
             start = CGPoint(x: at.x - t.x, y: at.y - t.y)
-            page = v.page(for: start, nearest: true)
+            spot = locate(start).map { (page: $0.0, index: $0.1, frame: $0.2) }
             lines = []; words = ""
             show(tool, at)
         case .changed: show(tool, at)
@@ -494,29 +555,38 @@ final class InkPad: UIView {
         }
     }
 
-    private func clear() { lines = []; page = nil; paper.path = nil }
+    private func clear() { lines = []; spot = nil; paper.path = nil }
+
+    // بين اللوح وإحداثيّات الصفحة (أصلُها أسفلَ اليسار)
+    private func onPage(_ p: CGPoint, _ page: PDFPage, _ f: CGRect) -> CGPoint {
+        let b = page.bounds(for: .cropBox)
+        return CGPoint(x: b.minX + (p.x - f.minX) / f.width * b.width, y: b.maxY - (p.y - f.minY) / f.height * b.height)
+    }
+    private func onPad(_ r: CGRect, _ page: PDFPage, _ f: CGRect) -> CGRect {
+        let b = page.bounds(for: .cropBox)
+        return CGRect(x: f.minX + (r.minX - b.minX) / b.width * f.width, y: f.minY + (b.maxY - r.maxY) / b.height * f.height, width: r.width / b.width * f.width, height: r.height / b.height * f.height)
+    }
 
     /// صندوقٌ من نقطة البداية إلى الإصبع، لا يخرج من صفحته
-    private func frame(_ at: CGPoint, _ v: PDFView, _ p: PDFPage) -> CGRect {
-        let whole = v.convert(p.bounds(for: .cropBox), from: p)
-        return CGRect(x: min(start.x, at.x), y: min(start.y, at.y), width: abs(at.x - start.x), height: abs(at.y - start.y)).intersection(whole)
+    private func box(_ at: CGPoint, _ f: CGRect) -> CGRect {
+        CGRect(x: min(start.x, at.x), y: min(start.y, at.y), width: abs(at.x - start.x), height: abs(at.y - start.y)).intersection(f)
     }
 
     private func show(_ t: MarkTool, _ at: CGPoint) {
-        guard let v = book, let p = page else { return }
+        guard let s = spot, s.frame.width > 1, s.frame.height > 1 else { return }
         let c = UIColor(ink.color)
         let path = CGMutablePath()
         switch t {
         case .box:
-            let r = frame(at, v, p)
+            let r = box(at, s.frame)
             if !r.isNull { path.addRect(r) }
             paper.strokeColor = c.cgColor; paper.lineWidth = 1.6
             paper.fillColor = c.withAlphaComponent(0.3).cgColor
         case .pen:
-            if let s = p.selection(from: v.convert(start, to: p), to: v.convert(at, to: p)) {
-                lines = s.selectionsByLine()
-                words = s.string ?? ""
-                for l in lines { path.addRect(v.convert(l.bounds(for: p), from: p)) }
+            if let sel = s.page.selection(from: onPage(start, s.page, s.frame), to: onPage(at, s.page, s.frame)) {
+                lines = sel.selectionsByLine().map { $0.bounds(for: s.page) }.filter { $0.width > 1 && $0.height > 1 }
+                words = sel.string ?? ""
+                for l in lines { path.addRect(onPad(l, s.page, s.frame)) }
             }
             paper.strokeColor = nil; paper.lineWidth = 0
             paper.fillColor = c.withAlphaComponent(0.5).cgColor
@@ -527,24 +597,40 @@ final class InkPad: UIView {
     }
 
     private func finish(_ t: MarkTool, _ at: CGPoint) {
-        guard let v = book, let p = page, let d = v.document else { return }
-        let b = p.bounds(for: .cropBox)
-        guard b.width > 0, b.height > 0 else { return }
+        guard let s = spot, s.frame.width > 1, s.frame.height > 1 else { return }
         func bar(_ r: CGRect) -> HighlightMark.Bar {
             func cut(_ x: CGFloat) -> Double { Double(min(1, max(0, x))) }
-            return .init(left: cut((r.minX - b.minX) / b.width), right: cut((r.maxX - b.minX) / b.width), top: cut(1 - (r.maxY - b.minY) / b.height), bottom: cut(1 - (r.minY - b.minY) / b.height))
+            return .init(left: cut((r.minX - s.frame.minX) / s.frame.width), right: cut((r.maxX - s.frame.minX) / s.frame.width),
+                         top: cut((r.minY - s.frame.minY) / s.frame.height), bottom: cut((r.maxY - s.frame.minY) / s.frame.height))
         }
-        let k = d.index(for: p) + 1
         switch t {
         case .box:
-            let r = frame(at, v, p)
+            let r = box(at, s.frame)
             guard !r.isNull, r.width > 10, r.height > 10 else { return }
-            done(NewMark(page: k, bars: [bar(v.convert(r, to: p))], text: "", box: true))
+            done(NewMark(page: s.index + 1, bars: [bar(r)], text: "", box: true))
         case .pen:
             let text = words.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-            let bars = lines.map { $0.bounds(for: p) }.filter { $0.width > 1 && $0.height > 1 }.map(bar)
-            guard !text.isEmpty, !bars.isEmpty else { return }
-            done(NewMark(page: k, bars: bars, text: text, box: false))
+            guard !text.isEmpty, !lines.isEmpty else { return }
+            done(NewMark(page: s.index + 1, bars: lines.map { bar(onPad($0, s.page, s.frame)) }, text: text, box: false))
         }
+    }
+}
+
+/// تكبيرُ الصفحات المتتالية من التذييل: تصغيرٌ · النسبةُ · تكبير
+struct SheetZoom: View {
+    @Environment(\.theme) private var theme
+    let state: MaydanState
+    private static let steps: [CGFloat] = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2, 2.5, 3, 4]
+    var body: some View {
+        let z = state.bookZoom
+        HStack(spacing: 0) {
+            ToolButton(glyph: "zout", title: L("تصغير", "Zoom out")) { state.zoomBook(Self.steps.last { $0 < z - 0.01 } ?? 0.5) }
+            Button { state.zoomBook(1) } label: {
+                Text(verbatim: "\(Int((z * 100).rounded()))%").font(.postText(size: 13, weight: .bold)).monospacedDigit().foregroundStyle(theme.pack.name).frame(width: 48, height: 36).contentShape(Rectangle())
+            }
+            .buttonStyle(PressScale())
+            ToolButton(glyph: "zin", title: L("تكبير", "Zoom in")) { state.zoomBook(Self.steps.first { $0 > z + 0.01 } ?? 4) }
+        }
+        .padding(2).toolCapsule()
     }
 }
