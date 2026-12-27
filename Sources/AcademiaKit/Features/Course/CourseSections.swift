@@ -26,7 +26,8 @@ struct CourseSections: View {
     @State private var lab = false
     @State private var showGroups = false
     @State private var sort: CourseStore.Sort = .best
-    @State private var composing: CourseTab? = nil
+    /// مساهمتي وهي تُكتب: بطاقةٌ في أوّل القائمة
+    @State private var draft: EditDraft? = nil
     @State private var editingPack = false
     @Namespace private var ns
     /// السائل: البند تحت الإصبع (العدسة تتبعه)، وتمدّد العدسة لحظة انتقالها، ومواضع البنود
@@ -77,7 +78,9 @@ struct CourseSections: View {
         .task(id: course.key(lab: isLab)) { await store.load() }
         // زرّ «ساهم» دائرةٌ طافية في زاوية الشاشة — يُعلَن للصفحة التي تحمل هذه الأقسام
         .preference(key: ContributeFabKey.self, value: selected.map { tab in
-            let mine = tab != .maydan && tab.sections.contains { store.mine($0, me: me) != nil }
+            // الدكاترة: مساهمةٌ لكلّ دكتور — فلا تخفت إلّا والمحرّرُ مفتوح
+            let has = tab.sections.contains { store.mine($0, me: me) != nil }
+            let mine = tab != .maydan && (draft != nil || (tab != .doc && has))
             return ContributeFab(id: "\(course.code)|\(tab.rawValue)|\(isLab)", disabled: mine) { contribute(tab) }
         })
         .sheet(isPresented: $showGroups) {
@@ -96,10 +99,9 @@ struct CourseSections: View {
                 .presentationBackground { FilterSheetGround() }
                 .themed(.community(community))
         }
-        .sheet(item: $composing) { tab in
-            ContributeSheet(community: community, course: course, tab: tab, store: store)
-                .themed(.community(community))
-        }
+        // تبديل القسم أو المادة يطوي المحرّر، والمسوّدةُ محفوظةٌ في الجهاز ترجع بـ«ساهم»
+        .onChange(of: selected) { _, _ in putAway() }
+        .onChange(of: course.key(lab: isLab)) { _, _ in putAway() }
     }
 
     // MARK: الشريط
@@ -523,14 +525,17 @@ struct CourseSections: View {
                 if !store.loaded && store.loading {
                     SkeletonRows(count: 3).padding(.horizontal, 20)
                 } else if tab == .doc {
-                    DoctorsList(store: store, course: course, sort: sort, query: $docQuery, term: $docTerm, doctor: $docKey)
-                } else if posts.isEmpty {
+                    editor(tab)
+                    DoctorsList(store: store, course: course, sort: sort, query: $docQuery, term: $docTerm, doctor: $docKey,
+                                editing: draft.map { DoctorEntry.key($0.text("n")) }, onEdit: { edit(.doc, doctor: $0) })
+                } else if posts.isEmpty && draft == nil {
                     EmptyHint(symbol: "sparkles", title: L("لا مشاركات بعد — كن أول من يشارك علمه", "No contributions yet — be the first to share"),
                               action: (L("ساهم", "Contribute"), { contribute(tab) }))
                 } else {
+                    editor(tab)
                     LazyVStack(spacing: 12) {
-                        ForEach(posts) { p in
-                            PostCard(post: p, store: store, course: course, community: community, showAccount: $showAccount)
+                        ForEach(posts.filter { $0.id != draft?.postID }) { p in
+                            PostCard(post: p, store: store, course: course, community: community, showAccount: $showAccount, onEdit: { edit(tab, post: p) })
                         }
                     }
                     .padding(.horizontal, 14)
@@ -653,7 +658,40 @@ struct CourseSections: View {
 
     private func contribute(_ tab: CourseTab) {
         guard model.session.isSignedIn else { showAccount = true; return }
-        if tab == .maydan { editingPack = true } else { composing = tab }
+        if tab == .maydan { editingPack = true } else { edit(tab) }
+    }
+
+    @ViewBuilder private func editor(_ tab: CourseTab) -> some View {
+        if let draft, draft.tab == tab {
+            EditCard(draft: draft, store: store) { withAnimation(Motion.morph) { self.draft = nil } }
+                .id(ObjectIdentifier(draft))
+                .padding(.horizontal, 14)
+                .zIndex(20)
+                .transition(.opacity)
+        }
+    }
+
+    /// يفتح المحرّر: مساهمتي إن كانت، وإلّا جديدة. وفي الدكاترة: عن الدكتور المطلوب، أو المُصفّى، أو أوّلِ من لم أكتب عنه
+    private func edit(_ tab: CourseTab, post: Post? = nil, doctor: DoctorGroup? = nil) {
+        guard tab != .maydan, let me else { return }
+        let mine = post ?? tab.sections.compactMap { store.mine($0, me: me) }.first
+        let d = EditDraft(tab: tab, sec: mine?.section ?? tab.sections.first ?? .info, post: mine, course: course.key(lab: isLab), community: community)
+        if tab == .doc {
+            let wrote = Set((mine?.data?["docs"]?.array ?? []).compactMap { $0["n"]?.string ?? $0["name"]?.string })
+            d.rememberSaved(Array(wrote))
+            let keys = Set(wrote.map { DoctorEntry.key($0) })
+            let all = store.doctors
+            if let g = doctor ?? all.first(where: { $0.key == docKey }) ?? all.first(where: { !keys.contains($0.key) }) ?? all.first {
+                if doctor != nil || docKey != nil || d.text("n").isEmpty || keys.contains(DoctorEntry.key(d.text("n"))) { d.pick(g) }
+            }
+        }
+        withAnimation(Motion.morph) { draft = d }
+    }
+
+    private func putAway() {
+        guard let d = draft else { return }
+        if !d.canFinish { d.forget() }
+        draft = nil
     }
 }
 

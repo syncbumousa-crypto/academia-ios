@@ -358,6 +358,12 @@ enum FolderEmoji {
         guard let slug, !slug.isEmpty else { return nil }
         return map[slug]
     }
+    /// ما يُختار منه لأيقونة المجلد: (الاسم المحفوظ، الحرف)
+    static let choices: [(slug: String, char: String)] = [
+        "books", "open-book", "memo", "pushpin", "star", "fire", "brain", "light-bulb", "test-tube", "microscope",
+        "laptop", "triangular-ruler", "graduation-cap", "movie-camera", "check-mark-button", "red-heart", "direct-hit",
+        "bar-chart", "abacus", "high-voltage"
+    ].compactMap { s in map[s].map { (slug: s, char: $0) } }
 }
 
 // MARK: - HTML → نص

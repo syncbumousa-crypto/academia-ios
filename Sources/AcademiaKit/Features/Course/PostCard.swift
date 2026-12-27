@@ -12,6 +12,8 @@ struct PostCard: View {
     let course: Course
     let community: Community
     @Binding var showAccount: Bool
+    /// «تعديل» لصاحب المساهمة: يفتح المحرّر مكانها
+    var onEdit: (() -> Void)? = nil
 
     @State private var expanded = false
     @State private var absoluteDate = false
@@ -155,6 +157,7 @@ struct PostCard: View {
     private func menu(vertical: Bool, small: Bool = false) -> some View {
         Menu {
             if isMine {
+                if let onEdit { Button(action: onEdit) { Label(L("تعديل", "Edit"), systemImage: "pencil") } }
                 Button(role: .destructive) { confirmDelete = true } label: { Label(L("حذف مشاركتي", "Delete my contribution"), systemImage: "trash") }
             } else {
                 Button { reported = true } label: { Label(reported ? L("تم الإبلاغ ✓", "Reported ✓") : L("إبلاغ", "Report"), systemImage: "flag") }
@@ -467,6 +470,9 @@ struct DoctorsList: View {
     @Binding var query: String
     @Binding var term: String?
     @Binding var doctor: String?
+    /// دكتورٌ أكتب عنه الآن: مساهمتي عنه في المحرّر لا في القائمة
+    var editing: String? = nil
+    var onEdit: ((DoctorGroup) -> Void)? = nil
 
     static func entries(_ store: CourseStore, sort: CourseStore.Sort, query: String, term: String?, doctor: String?) -> [(group: DoctorGroup, post: Post, entry: DoctorEntry)] {
         let groups = store.doctors.filter { g in
@@ -484,14 +490,17 @@ struct DoctorsList: View {
     }
 
     var body: some View {
+        let me = model.session.uid
         let xs = Self.entries(store, sort: sort, query: query, term: term, doctor: doctor)
+            .filter { !($0.group.key == editing && me != nil && $0.post.uid == me) }
         LazyVStack(spacing: 4) {
-            if xs.isEmpty {
+            if xs.isEmpty && editing == nil {
                 EmptyHint(symbol: "person.crop.rectangle", title: L("لا مساهمات بهذه الفلاتر", "No contributions match"))
             }
             ForEach(Array(xs.enumerated()), id: \.offset) { _, x in
                 DoctorEntryRow(group: x.group, post: x.post, entry: x.entry, store: store,
-                               onDoctor: { withAnimation(Motion.morph) { doctor = (doctor == x.group.key ? nil : x.group.key) } })
+                               onDoctor: { withAnimation(Motion.morph) { doctor = (doctor == x.group.key ? nil : x.group.key) } },
+                               onEdit: onEdit.map { f in { f(x.group) } })
             }
         }
         .padding(.horizontal, 14)
@@ -508,6 +517,9 @@ struct DoctorEntryRow: View {
     let entry: DoctorEntry
     let store: CourseStore
     var onDoctor: () -> Void
+    var onEdit: (() -> Void)? = nil
+    @State private var confirmDelete = false
+    @State private var error: String?
     @State private var expanded = false
     @State private var absoluteDate = false
     /// كلّ كبسولةٍ تفتح منبثقة الدكتور الجامعة لمعلوماته كلّها (كالموقع: ‎data-dri‎) — لا فلترًا
@@ -515,6 +527,33 @@ struct DoctorEntryRow: View {
 
     @Environment(AppModel.self) private var model
     private var isMine: Bool { post.uid != nil && post.uid == model.session.uid }
+
+    /// صفّي وحده يُحذف، وما كتبتُه عن دكاترةٍ آخرين يبقى
+    private func removeMine() async {
+        guard let me = model.session.uid else { return }
+        do {
+            let rest = (post.data?["docs"]?.array ?? []).filter { DoctorEntry.key($0["n"]?.string ?? $0["name"]?.string ?? "") != group.key }
+            if rest.isEmpty {
+                try await store.delete(post)
+            } else {
+                var d = post.data?.object ?? [:]
+                d["docs"] = .array(rest)
+                try await store.publish(sec: .doc, data: .object(d), visibility: Visibility(rawValue: post.st ?? "") ?? .priv, me: me)
+            }
+        } catch { self.error = error.localizedDescription }
+    }
+
+    private var mineMenu: some View {
+        Menu {
+            if let onEdit { Button(action: onEdit) { Label(L("تعديل", "Edit"), systemImage: "pencil") } }
+            Button(role: .destructive) { confirmDelete = true } label: { Label(L("حذف مشاركتي", "Delete my contribution"), systemImage: "trash") }
+        } label: {
+            Image(systemName: "ellipsis").font(.system(size: hSize == .compact ? 12 : 16, weight: .bold))
+                .rotationEffect(.degrees(hSize == .compact ? 0 : 90))
+                .foregroundStyle(theme.inkSoft).frame(width: 28, height: hSize == .compact ? 20 : 32).contentShape(Rectangle())
+        }
+        .accessibilityLabel(L("خيارات", "Options"))
+    }
 
     private func openDr() { var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { drPop = true } }
 
@@ -544,6 +583,7 @@ struct DoctorEntryRow: View {
                         }
                         .buttonStyle(.plain)
                     }
+                    if isMine && compact { mineMenu }
                 }
                 FlowLayout(spacing: 6) {
                     Button(action: openDr) {
@@ -596,13 +636,18 @@ struct DoctorEntryRow: View {
                     .buttonStyle(.plain)
                 }
                 .padding(.top, compact ? 3 : 4)
+                if let error { Text(error).font(.plex(.caption)).foregroundStyle(Theme.danger) }
             }
             .frame(maxWidth: compact ? .infinity : 820, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.trailing, compact ? 0 : 76)
+        .overlay(alignment: .trailing) { if isMine && !compact { mineMenu } }
         .padding(.vertical, compact ? 10 : 22)
         .padding(.horizontal, 4)
+        .confirmationDialog(L("حذف مشاركتي؟", "Delete my contribution?"), isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button(L("حذف", "Delete"), role: .destructive) { Task { await removeMine() } }
+        }
     }
 
     private var cs: CalmChipStyle { CalmChipStyle(dark: theme.isDark) }
