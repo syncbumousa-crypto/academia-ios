@@ -243,6 +243,8 @@ final class CurlHost: UIViewController, UIPageViewControllerDataSource, UIPageVi
     private var waiting: Int?
     private var told = -1
     private var laid: CGSize = .zero
+    /// قلبَ النظامُ ترتيبَ الورقتين (واجهةٌ عربيّة): فيُعطى مقلوبًا ليخرج صحيحًا
+    private var mirrored = false
 
     // MARK: الأوجه
 
@@ -268,7 +270,6 @@ final class CurlHost: UIViewController, UIPageViewControllerDataSource, UIPageVi
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .clear
-        view.semanticContentAttribute = .forceLeftToRight
         scroll.delegate = self
         scroll.minimumZoomScale = 1
         scroll.maximumZoomScale = 4
@@ -281,7 +282,6 @@ final class CurlHost: UIViewController, UIPageViewControllerDataSource, UIPageVi
         desk.addSubview(body)
         addChild(pager)
         pager.view.backgroundColor = .clear
-        pager.view.semanticContentAttribute = .forceLeftToRight
         desk.addSubview(pager.view)
         pager.didMove(toParent: self)
         pager.dataSource = self
@@ -302,10 +302,18 @@ final class CurlHost: UIViewController, UIPageViewControllerDataSource, UIPageVi
         tell()
         pad.sync(book.tool, book.ink)
         lock()
+        straighten(view)
+    }
+
+    /// التطبيقُ يفرض اليمينَ على كلّ لوحٍ فيه، والكتابُ يُرتَّب هنا بيده: يمينُه يمينٌ ويسارُه يسار
+    private func straighten(_ v: UIView) {
+        if v.semanticContentAttribute != .forceLeftToRight { v.semanticContentAttribute = .forceLeftToRight }
+        for x in v.subviews { straighten(x) }
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        straighten(view)
         guard view.bounds.size != laid, view.bounds.width > 20, view.bounds.height > 20 else { return }
         laid = view.bounds.size
         if scroll.zoomScale != 1 { scroll.setZoomScale(1, animated: false) }
@@ -321,6 +329,10 @@ final class CurlHost: UIViewController, UIPageViewControllerDataSource, UIPageVi
         pager.view.frame = f
         body.frame = f.insetBy(dx: -BookBody.side, dy: 0)
         pager.view.layoutIfNeeded()
+        if sheets.count == 2, !mirrored, sheets[0].sheet.convert(sheets[0].sheet.bounds, to: desk).minX > sheets[1].sheet.convert(sheets[1].sheet.bounds, to: desk).minX + 1 {
+            mirrored = true
+            pager.setViewControllers(faces(shown), direction: .forward, animated: false)
+        }
         settle()
     }
 
@@ -352,6 +364,12 @@ final class CurlHost: UIViewController, UIPageViewControllerDataSource, UIPageVi
         return SheetController(s)
     }
 
+    /// اليسرى ثمّ اليمنى
+    private func faces(_ v: Int) -> [UIViewController] {
+        guard book.two else { return [sheet(v)] }
+        return mirrored ? [sheet(v), sheet(v + 1)] : [sheet(v + 1), sheet(v)]
+    }
+
     private func turn(to v: Int, animated: Bool) {
         if busy { waiting = v; return }
         guard v != shown else { return }
@@ -360,9 +378,8 @@ final class CurlHost: UIViewController, UIPageViewControllerDataSource, UIPageVi
         busy = on
         flying = on
         if on { lock() }
-        // اليسرى ثمّ اليمنى، والتقدّمُ من اليسار إلى اليمين
-        let faces: [UIViewController] = book.two ? [sheet(v + 1), sheet(v)] : [sheet(v)]
-        pager.setViewControllers(faces, direction: ahead ? .reverse : .forward, animated: on) { [weak self] _ in
+        // والتقدّمُ من اليسار إلى اليمين
+        pager.setViewControllers(faces(v), direction: ahead != mirrored ? .reverse : .forward, animated: on) { [weak self] _ in
             Task { @MainActor [weak self] in self?.rest() }
         }
         settle()
@@ -404,8 +421,8 @@ final class CurlHost: UIViewController, UIPageViewControllerDataSource, UIPageVi
         return k >= first && k <= last ? sheet(k) : nil
     }
     // عن يسارها ما بعدها، وعن يمينها ما قبلها
-    func pageViewController(_ p: UIPageViewController, viewControllerBefore v: UIViewController) -> UIViewController? { step(v, 1) }
-    func pageViewController(_ p: UIPageViewController, viewControllerAfter v: UIViewController) -> UIViewController? { step(v, -1) }
+    func pageViewController(_ p: UIPageViewController, viewControllerBefore v: UIViewController) -> UIViewController? { step(v, mirrored ? -1 : 1) }
+    func pageViewController(_ p: UIPageViewController, viewControllerAfter v: UIViewController) -> UIViewController? { step(v, mirrored ? 1 : -1) }
 
     func pageViewController(_ p: UIPageViewController, willTransitionTo pending: [UIViewController]) { busy = true }
     func pageViewController(_ p: UIPageViewController, didFinishAnimating finished: Bool, previousViewControllers: [UIViewController], transitionCompleted done: Bool) {
