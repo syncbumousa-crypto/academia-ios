@@ -146,7 +146,7 @@ struct MaydanSheet: View {
                     board(fill: nil)
                 }
                 if let d = state.draft { EditFoot(draft: d, community: community, compact: compact) }
-                else { MaydanFoot(entry: entry, state: state, community: community, course: course, compact: compact, showAccount: $showAccount) }
+                else { MaydanFoot(entry: entry, state: state, code: store.key, community: community, course: course, compact: compact, showAccount: $showAccount) }
             }
             if let error = state.draft?.error ?? error { Text(error).font(.plex(.caption)).foregroundStyle(Theme.danger).padding(.top, 6) }
         }
@@ -260,6 +260,8 @@ struct MaydanFoot: View {
     @Environment(\.theme) private var theme
     let entry: MaydanEntry
     let state: MaydanState
+    /// مفتاحُ المادة كما في الموقع (وللمعمل مفتاحُه)
+    let code: String
     let community: Community
     let course: Course
     let compact: Bool
@@ -285,7 +287,7 @@ struct MaydanFoot: View {
         }
         .animation(Motion.morph, value: area)
         .sheet(item: $exam) { l in
-            ExamWindow(launch: l, community: community, code: course.code, postID: entry.post.id)
+            ExamWindow(launch: l, community: community)
                 .presentationDetents([.large])
                 .themed(.community(community))
         }
@@ -335,7 +337,7 @@ struct MaydanFoot: View {
             split
             button(L("اختبر نفسك", "Test yourself"), "test", theme.pack.gold) {
                 let title = xs.count == 1 ? xs[0].title : (entry.pack.title ?? L("بنك الأسئلة", "Question bank"))
-                exam = ExamLaunch(title: title, all: entry.pack.bank.leaves.compactMap(ExamItem.init), selected: xs.leaves.compactMap(ExamItem.init))
+                exam = ExamLaunch(entry, code: code, title: title, items: xs.leaves.compactMap(ExamItem.init))
             }
             .disabled(none).opacity(none ? 0.35 : 1)
             split

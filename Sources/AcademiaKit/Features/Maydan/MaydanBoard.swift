@@ -237,6 +237,7 @@ struct MaydanBoard: View {
 // MARK: - محتوى اللوح
 
 struct PaneBody: View {
+    @Environment(AppModel.self) private var model
     let area: PackArea
     let entry: MaydanEntry
     let state: MaydanState
@@ -264,7 +265,7 @@ struct PaneBody: View {
                 CardWindow(launch: l, state: state, community: community, course: course).themed(.community(community))
             }
             .sheet(item: $exam) { l in
-                ExamWindow(launch: l, community: community, code: course.code, postID: entry.post.id).presentationDetents([.large]).themed(.community(community))
+                ExamWindow(launch: l, community: community).presentationDetents([.large]).themed(.community(community))
             }
             .onChange(of: state.ask) { _, a in
                 guard area == .summary, let a else { return }
@@ -276,7 +277,7 @@ struct PaneBody: View {
                     case .card(let id): card = state.launch(id, .bank)
                     case .exam(let t, let ids):
                         let xs = entry.pack.bank.leaves.filter { ids.contains($0.id) }.compactMap(ExamItem.init)
-                        exam = ExamLaunch(title: t, all: xs, selected: xs)
+                        exam = ExamLaunch(entry, code: store.key, title: t, items: xs)
                     }
                 }
             }
@@ -298,8 +299,11 @@ struct PaneBody: View {
         case .summary:
             SummaryPane(entry: entry, state: state, community: community, course: course, size: size, foot: foot, touch: compact, showAccount: $showAccount) { c in card = state.launch(c.id, .summary) }
         case .bank where state.bankTab == .log:
-            ExamLog(entry: entry, community: community, size: size, foot: foot) { title, items in
-                exam = ExamLaunch(title: title, all: items, selected: items, direct: true)
+            ExamLog(entry: entry, community: community, size: size, foot: foot) { e in
+                Task {
+                    guard let r = await model.study(community).full(e.id) else { return }
+                    exam = ExamLaunch(entry, code: store.key, title: r.title, items: [], start: .review(r))
+                }
             }
             .transition(.opacity)
         case .bank where state.draft != nil:

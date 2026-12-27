@@ -9,9 +9,16 @@ enum DiskCache {
         return d
     }()
 
-    private static func url(_ key: String) -> URL {
+    /// ما كتبه صاحبُه (سجلُّ مذاكرته واختباراتُه) لا يسكن مجلدًا يُفرغه النظامُ إن ضاق
+    private static let own: URL = {
+        let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("academia", isDirectory: true)
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }()
+
+    private static func url(_ key: String, _ base: URL? = nil) -> URL {
         let safe = key.replacingOccurrences(of: "[^A-Za-z0-9_.-]", with: "_", options: .regularExpression)
-        return dir.appendingPathComponent(safe + ".json")
+        return (base ?? dir).appendingPathComponent(safe + ".json")
     }
 
     static func save<T: Encodable>(_ value: T, key: String) {
@@ -22,6 +29,20 @@ enum DiskCache {
     static func load<T: Decodable>(_ type: T.Type, key: String) -> T? {
         guard let data = try? Data(contentsOf: url(key)) else { return nil }
         return try? JSONDecoder().decode(T.self, from: data)
+    }
+
+    private static let queue = DispatchQueue(label: "academia.disk", qos: .utility)
+    /// يُكتب خلف الشاشة بترتيب وقوعه: حكمٌ في اختبارٍ لا ينتظر القرص
+    static func keep<T: Encodable & Sendable>(_ value: T, key: String) {
+        queue.async {
+            guard let data = try? JSONEncoder().encode(value) else { return }
+            try? data.write(to: url(key, own), options: .atomic)
+        }
+    }
+    /// وما كُتب قبل هذا في المجلد المؤقّت يُقرأ منه
+    static func kept<T: Decodable>(_ type: T.Type, key: String) -> T? {
+        if let data = try? Data(contentsOf: url(key, own)), let v = try? JSONDecoder().decode(T.self, from: data) { return v }
+        return load(type, key: key)
     }
 
     static func remove(_ key: String) { try? FileManager.default.removeItem(at: url(key)) }

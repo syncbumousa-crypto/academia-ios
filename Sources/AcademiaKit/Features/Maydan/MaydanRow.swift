@@ -230,7 +230,9 @@ struct MaydanHead: View {
     private var framesWidth: CGFloat {
         let w: [PackArea: CGFloat] = L10n.current == .ar ? [.videos: 171, .references: 118, .summary: 154, .bank: 160]
                                                          : [.videos: 176, .references: 122, .summary: 178, .bank: 196]
-        return state.areas.reduce(CGFloat(0)) { $0 + (w[$1] ?? 160) + 16 } - 16
+        var sum: CGFloat = -16
+        for a in state.areas { sum += (w[a] ?? 160) + 16 }
+        return sum
     }
     /// سطرٌ واحد كالكمبيوتر ما دام للعنوان ما يكفيه
     private var single: Bool { !compact && width - 60 - 168 - 22 - 16 - 40 - framesWidth >= 100 }

@@ -162,12 +162,17 @@ final class MaydanDraft: Identifiable {
     /// صيغةُ الشروح القديمة (قائمةٌ مسطّحة) إلى شجرة، كما يرحّلها الموقع
     private static func deck(_ d: [String: JSONValue]) -> [String: JSONValue] {
         guard d["deck"]?.array == nil, let vs = d["vids"]?.array else { return d }
+        let none = JSONValue.string("")
+        var list: [JSONValue] = []
+        for v in vs {
+            guard let x = v.object else { continue }
+            var n: [String: JSONValue] = ["id": .string(NodeTree.newID()), "t": .string("v")]
+            n["vt"] = x["t"] ?? .string("link")
+            for k in ["name", "v", "dur", "fname"] { n[k] = x[k] ?? none }
+            list.append(.object(n))
+        }
         var o = d
-        o["deck"] = .array(vs.compactMap { v in
-            guard let x = v.object else { return nil }
-            return .object(["id": .string(NodeTree.newID()), "t": .string("v"), "vt": x["t"] ?? .string("link"), "name": x["name"] ?? .string(""),
-                            "v": x["v"] ?? .string(""), "dur": x["dur"] ?? .string(""), "fname": x["fname"] ?? .string("")])
-        })
+        o["deck"] = .array(list)
         o["vids"] = nil
         o["listId"] = nil
         return o

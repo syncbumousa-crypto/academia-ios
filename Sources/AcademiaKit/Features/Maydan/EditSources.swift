@@ -79,7 +79,8 @@ extension MaydanDraft {
             BookShelf.shared.adopt(h, data)
             var fs = files
             let taken = Set(fs.map { $0["s"]?.string ?? "" })
-            let suffix = old?["s"]?.string ?? (["" ] + (2...99).map { "~\($0)" }).first { !taken.contains($0) } ?? "~99"
+            var suffix = ""
+            if let s = old?["s"]?.string { suffix = s } else { var k = 2; while taken.contains(suffix), k < 100 { suffix = "~\(k)"; k += 1 } }
             let o: [String: JSONValue] = ["s": .string(suffix), "n": .string(name), "z": .number(Double(data.count)), "t": .string(kind), "p": .number(Double(doc.pageCount)), "h": .string(h)]
             var at = fs.count
             if let i = replace, fs.indices.contains(i) { fs[i] = .object(o); at = i } else { fs.append(.object(o)) }

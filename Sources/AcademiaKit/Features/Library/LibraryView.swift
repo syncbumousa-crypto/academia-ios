@@ -184,7 +184,12 @@ struct LibraryView: View {
     /// ترويسة المكتبة: كبسولةٌ زجاجيّة واحدة — العلامة واسم المجتمع ثمّ البحث بعدّاده والتصنيفات.
     /// ضغطُ البحث يُخرج العلامة والاسم بحركةٍ فيتّسع الحقل كلَّه، والرجوع يعيدهما
     private func masthead(count: Int, store: CatalogStore) -> some View {
-        VStack(spacing: 8) {
+        let wide = hSize == .regular
+        let open: CGFloat = sidebarOpen ? 160 : 0
+        let gone: CGFloat = model.railCollapsed ? 82 : 0
+        let lead: CGFloat = wide ? open + gone : 0
+        let shift: CGFloat = wide ? -model.pageShift : 0
+        return VStack(spacing: 8) {
             HStack(spacing: 10) {
                 if hSize == .regular { SidebarToggle() }   // جهة البداية (يمينًا بالعربي) — الآيباد
                 searchCapsule(count: count)
@@ -194,8 +199,8 @@ struct LibraryView: View {
             // القائمة العريضة تطفو فوق الصفحة: فالزرّ والكبسولة يتنحّيان عنها إلى اليسار، والكبسولة تضيق
             // الكبسولة ثابتةٌ أفقيًّا مع انسحاب الشريط ورجوعه: تعوّض هامش الصفحة الذي يُرصّ فورًا، وتعاكس إزاحتها —
             // فلا تنزل مكان الشريط ثمّ تلتفّ يسارًا، بل تنزل في موضعها مباشرة
-            .padding(.leading, hSize == .regular ? (sidebarOpen ? 230 - 70 : 0) + (model.railCollapsed ? 70 + 12 : 0) : 0)
-            .offset(x: hSize == .regular ? -model.pageShift : 0)
+            .padding(.leading, lead)
+            .offset(x: shift)
             .animation(.spring(response: 0.4, dampingFraction: 0.86), value: sidebarOpen)
             .choreo(.field, 0)
             if !filter.isEmpty && filter.activeCount > 0 { activeFilters(store).choreo(.chips, 1) }
@@ -661,21 +666,24 @@ struct FlowChips: View {
 
 struct FlowLayout: Layout {
     var spacing: CGFloat = 8
+    /// عرضُه عرضُ أطول سطوره لا عرضُ ما أُعطي
+    var hug = false
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let w = proposal.width ?? 360
-        var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0
+        var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0, wide: CGFloat = 0
         for s in subviews {
             let z = Self.size(s, max: w)
             if x + z.width > w, x > 0 { x = 0; y += row + spacing; row = 0 }
+            wide = max(wide, x + z.width)
             x += z.width + spacing; row = max(row, z.height)
         }
-        return CGSize(width: w, height: y + row)
+        return CGSize(width: hug ? min(w, wide) : w, height: y + row)
     }
     func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0
         for s in subviews {
             let z = Self.size(s, max: b.width)
-            if x + z.width > b.width, x > 0 { x = 0; y += row + spacing; row = 0 }
+            if x + z.width > b.width + (hug ? 0.5 : 0), x > 0 { x = 0; y += row + spacing; row = 0 }
             s.place(at: CGPoint(x: b.minX + x, y: b.minY + y), proposal: ProposedViewSize(z))
             x += z.width + spacing; row = max(row, z.height)
         }

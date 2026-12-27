@@ -74,6 +74,20 @@ indirect enum PackNode: Identifiable, Hashable, Sendable {
         var optional = false
         /// في البنك: المفاهيمُ التي تختبرها (`lk`)
         var links: [String] = []
+        var polled: Polled? = nil
+    }
+
+    /// من أجاب عنها (`a`): صوابُهم وخطؤهم، وتوزيعُهم على الخيارات
+    struct Polled: Hashable, Sendable {
+        var ok = 0
+        var no = 0
+        var options: [String: Int] = [:]
+        init?(_ j: JSONValue?) {
+            guard let j, j.object != nil else { return nil }
+            ok = j["ok"]?.int ?? 0
+            no = j["no"]?.int ?? 0
+            for (k, v) in j["o"]?.object ?? [:] { options[k] = v.int ?? 0 }
+        }
     }
 
     struct Question: Hashable, Sendable {
@@ -88,6 +102,7 @@ indirect enum PackNode: Identifiable, Hashable, Sendable {
         /// المفاهيمُ التي يختبرها (`lk`)
         var links: [String] = []
         var seconds: Double? = nil
+        var polled: Polled? = nil
         var options: [String] { HTMLText.listItems(optionsHTML) }
     }
 
@@ -175,6 +190,7 @@ indirect enum PackNode: Identifiable, Hashable, Sendable {
                          correct: j["ok"]?.int, explanation: j["ex"]?.string, type: type, key: j["ak"]?.string)
         for l in j["lk"]?.array ?? [] { if let s = l.string { q.links.append(s) } }
         q.seconds = j["tm"]?.double
+        q.polled = Polled(j["a"])
         return q
     }
 
@@ -188,6 +204,7 @@ indirect enum PackNode: Identifiable, Hashable, Sendable {
         c.tint = j["clr"]?.string
         c.optional = j["nr"]?.bool ?? false
         c.links = (j["lk"]?.array ?? []).compactMap(\.string)
+        c.polled = Polled(j["a"])
         return c
     }
 

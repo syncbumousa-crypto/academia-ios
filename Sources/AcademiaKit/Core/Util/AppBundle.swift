@@ -25,10 +25,13 @@ extension Bundle {
 /// وفي Xcode مسجّلةٌ أصلًا، فيعود التسجيل الثاني بخطأ «مسجّل» لا يضرّ.
 enum FontRegistrar {
     static func registerAll() {
-        let urls = ["ttf", "otf"].flatMap { Bundle.app.urls(forResourcesWithExtension: $0, subdirectory: nil) ?? [] }
-            + ["ttf", "otf"].flatMap { Bundle.app.urls(forResourcesWithExtension: $0, subdirectory: "Fonts") ?? [] }
-        for url in Set(urls) {
-            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+        let places: [String?] = [nil, "Fonts"]
+        for ext in ["ttf", "otf"] {
+            for dir in places {
+                for url in Bundle.app.urls(forResourcesWithExtension: ext, subdirectory: dir) ?? [] {
+                    CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+                }
+            }
         }
     }
 }

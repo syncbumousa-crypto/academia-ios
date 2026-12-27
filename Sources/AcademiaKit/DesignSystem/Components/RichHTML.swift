@@ -9,8 +9,9 @@ struct RichDoc: Hashable, Sendable {
         var italic = false
         var underline = false
         var link: String? = nil
-        /// رقمُ الفراغ إن كان جوابًا مخفيًّا (`{{c1::…}}`)
+        /// رقمُ الفراغ إن كان جوابًا مخفيًّا (`{{c1::…}}`)، وتلميحُه إن كُتب
         var cloze: Int? = nil
+        var hint: String? = nil
         /// لونٌ كُتب في المتن
         var ink: UInt32? = nil
         var mark: UInt32? = nil
@@ -36,6 +37,10 @@ struct RichDoc: Hashable, Sendable {
     var isEmpty: Bool { blocks.isEmpty }
     var hasImage: Bool { blocks.contains { if case .image = $0 { return true }; return false } }
 
+    /// أرقامُ فراغاته، وأرقامُ أقنعته التي يُسأل عنها: ما اشترك في رقمٍ وجهٌ واحد
+    var clozes: Set<Int> { Set(blocks.flatMap { b -> [Int] in if case .text(let xs, _, _) = b { return xs.compactMap(\.cloze) }; return [] }) }
+    var masks: Set<Int> { Set(blocks.flatMap { b -> [Int] in if case .image(_, let xs) = b { return xs.filter { !$0.fixed }.map(\.index) }; return [] }) }
+
     // MARK: الفكّ
 
     private nonisolated(unsafe) static let cache: NSCache<NSString, Holder> = { let c = NSCache<NSString, Holder>(); c.countLimit = 1200; return c }()
@@ -56,6 +61,7 @@ struct RichDoc: Hashable, Sendable {
         var runs: [Run] = []
         var bold = 0, italic = 0, under = 0, small = 0
         var cloze: Int? = nil
+        var hint: String? = nil
         var links: [String] = []
         var inks: [(tag: String, ink: UInt32?, mark: UInt32?, inkName: String?, markName: String?)] = []
         var lists: [(ordered: Bool, n: Int)] = []
@@ -71,9 +77,9 @@ struct RichDoc: Hashable, Sendable {
                 let c = s[i]
                 if c == "<" { tag() }
                 else if c == "&" { entity() }
-                else if c == "{", at("{{c") { openCloze() }
+                else if c == "{", at("{{") { openCloze() }
                 else if c == "i", cloze == nil, at("image-occlusion:") { bareBox() }
-                else if c == "}", cloze != nil, at("}}") { i += 2; flushRun(); cloze = nil }
+                else if c == "}", cloze != nil, at("}}") { i += 2; flushRun(); cloze = nil; hint = nil }
                 else if cloze != nil, c == ":", at("::") { skipHint() }
                 else if bare, c.isNewline { flushRun(); if runs.isEmpty { i += 1; continue }; breakLine(); i += 1 }
                 else if c == "\n" || c == "\r" || c == "\t" { if !buf.hasSuffix(" ") { buf.append(" ") }; i += 1 }
@@ -98,6 +104,7 @@ struct RichDoc: Hashable, Sendable {
             r.mark = inks.last(where: { $0.mark != nil })?.mark
             r.inkName = inks.last(where: { $0.inkName != nil })?.inkName
             r.markName = inks.last(where: { $0.markName != nil })?.markName
+            if cloze != nil { r.hint = hint }
             runs.append(r)
             buf = ""
         }
@@ -117,23 +124,30 @@ struct RichDoc: Hashable, Sendable {
         }
 
         mutating func openCloze() {
-            // {{c12::نصّ::تلميح}} — وصناديقُ «إخفاء الصورة» بالصيغة نفسها
-            var j = i + 3
-            var num = ""
-            while j < s.count, s[j].isNumber { num.append(s[j]); j += 1 }
-            guard !num.isEmpty, j + 1 < s.count, s[j] == ":", s[j + 1] == ":" else { buf.append(s[i]); i += 1; return }
+            // {{c12::نصّ::تلميح}} (و«بط» و«Ca» مثلُها، والرقمُ بأيّ أرقام) — وصناديقُ «إخفاء الصورة» بالصيغة نفسها
+            var j = i + 2
+            while j < s.count, s[j] == " " { j += 1 }
+            if j + 1 < s.count, (s[j] == "ب" && s[j + 1] == "ط") || (s[j] == "C" && s[j + 1] == "a") { j += 2 }
+            else if j < s.count, s[j] == "c" { j += 1 }
+            else { buf.append(s[i]); i += 1; return }
+            while j < s.count, s[j] == " " { j += 1 }
+            var num: Int?
+            while j < s.count, let d = s[j].wholeNumberValue, d >= 0, d < 10 { num = (num ?? 0) * 10 + d; j += 1 }
+            while j < s.count, s[j] == " " { j += 1 }
+            guard let num, j + 1 < s.count, s[j] == ":", s[j + 1] == ":" else { buf.append(s[i]); i += 1; return }
             let start = i
             i = j + 2
             if at("image-occlusion:") {
                 var body = ""
                 while i < s.count, !at("}}") { body.append(s[i]); i += 1 }
                 if i < s.count { i += 2 }
-                if let b = Parser.box(body, Int(num) ?? 1) { attach(b) }
+                if let b = Parser.box(body, max(1, num)) { attach(b) }
                 return
             }
             _ = start
             flushRun()
-            cloze = Int(num) ?? 1
+            cloze = max(1, num)
+            hint = nil
         }
 
         /// قناعٌ ثابت: سطرُه بلا قوسين
@@ -147,7 +161,7 @@ struct RichDoc: Hashable, Sendable {
             // تلميحُ الفراغ بعد ‎::‎ لا يُقرأ مع الجواب
             var j = i + 2
             while j < s.count { if s[j] == "}", j + 1 < s.count, s[j + 1] == "}" { break }; j += 1 }
-            if j < s.count { i = j } else { buf.append(s[i]); i += 1 }
+            if j < s.count { hint = String(s[(i + 2)..<j]).trimmingCharacters(in: .whitespaces); i = j } else { buf.append(s[i]); i += 1 }
         }
 
         static func box(_ t: String, _ n: Int) -> Box? {
@@ -312,7 +326,10 @@ struct RichDoc: Hashable, Sendable {
 /// يرسم المتن: كلُّ فقرةٍ بجهتها، والقوائمُ بعلاماتها، والصورُ بنسختها للداكن أو الفاتح
 struct RichHTML: View {
     @Environment(\.theme) private var theme
-    enum ClozeMode: Hashable { case shown, hidden(Set<Int>), plain }
+    enum ClozeMode: Hashable { case shown, hidden(Set<Int>), plain
+        /// سؤالٌ عن وجهٍ برقمه: هو وحدَه يُخفى أو يُبرَز، وما سواه نصٌّ كغيره
+        case ask(Int, open: Bool)
+    }
 
     let html: String
     var size: CGFloat = 14
@@ -321,6 +338,8 @@ struct RichHTML: View {
     var cloze: ClozeMode = .shown
     var spacing: CGFloat = 6
     var center = false
+    /// عرضُه عرضُ نصّه: يلاصق ما قبله ولو خالفت لغتُه جهةَ الصفحة
+    var hug = false
     var lineLimit: Int? = nil
     var maxImage: CGFloat? = nil
 
@@ -331,16 +350,25 @@ struct RichHTML: View {
                 switch b {
                 case .text(let runs, let marker, let level): paragraph(runs, marker, level)
                 case .image(let src, let boxes):
-                    CardImage(src: src, boxes: boxes, hidden: hiddenBoxes(boxes)).frame(maxHeight: maxImage)
+                    CardImage(src: src, boxes: seen(boxes), hidden: hiddenBoxes(boxes)).frame(maxHeight: maxImage)
                 case .rule: Rectangle().fill(theme.pack.line).frame(height: 1).padding(.vertical, 3)
                 }
             }
         }
     }
 
+    /// في السؤال عن وجهٍ برقمه لا يُرى من الأقنعة إلّا قناعُه (والثابتُ أبدًا)
+    private func seen(_ b: [RichDoc.Box]) -> [RichDoc.Box] {
+        guard case .ask(let k, let open) = cloze else { return b }
+        return b.filter { $0.fixed || (!open && $0.index == k) }
+    }
+
     private func hiddenBoxes(_ b: [RichDoc.Box]) -> Set<Int> {
-        if case .hidden(let s) = cloze { return s.isEmpty ? Set(b.filter { !$0.fixed }.map(\.index)) : s }
-        return []
+        switch cloze {
+        case .hidden(let s): return s.isEmpty ? Set(b.filter { !$0.fixed }.map(\.index)) : s
+        case .ask(let k, let open): return open ? [] : [k]
+        default: return []
+        }
     }
 
     private func paragraph(_ runs: [RichDoc.Run], _ marker: String?, _ level: Int) -> some View {
@@ -355,19 +383,22 @@ struct RichHTML: View {
                 .fixedSize(horizontal: false, vertical: lineLimit == nil)
         }
         .padding(.leading, CGFloat(level) * 14)
-        .frame(maxWidth: center ? nil : .infinity, alignment: .leading)
+        .frame(maxWidth: center || hug ? nil : .infinity, alignment: .leading)
         .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
     }
 
     private func piece(_ r: RichDoc.Run) -> Text {
         let base = ink ?? theme.pack.name
+        var other = false
         if let n = r.cloze {
             let hide: Bool = {
                 if case .hidden(let s) = cloze { return s.isEmpty || s.contains(n) }
+                if case .ask(let k, let open) = cloze { return k == n && !open }
                 return false
             }()
-            if hide { return Text(verbatim: " [ … ] ").font(.postText(size: size, weight: .bold)).foregroundStyle(theme.pack.gold) }
-            if cloze != .plain {
+            if case .ask(let k, _) = cloze, k != n { other = true }
+            if hide { return Text(verbatim: " [" + (r.hint.flatMap { $0.isEmpty ? nil : $0 } ?? "…") + "] ").font(.postText(size: size, weight: .bold)).foregroundStyle(theme.pack.gold) }
+            if cloze != .plain, !other {
                 return Text(verbatim: r.text).font(.postText(size: size, weight: .bold)).foregroundStyle(ink == nil ? theme.pack.gold : base).underline(true, color: theme.pack.gold.opacity(0.7))
             }
         }

@@ -1,103 +1,133 @@
 import SwiftUI
 
-/// «الاختبارات»: سجلّ كل اختبار بدأته — النسبة والمدّة والصواب والخطأ، و«أكمل» أو «أعد».
-struct PastExamsView: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.theme) private var theme
-    let community: Community
-    @Binding var showAccount: Bool
-
-    var body: some View {
-        let study = model.study(community)
-        ZStack {
-            ScreenBackground()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    SpaceHeader(title: community.brand.now, showAccount: $showAccount)
-                    Text(L("الاختبارات", "Exams")).font(.plex(.largeTitle)).foregroundStyle(theme.ink).padding(.horizontal, 20)
-                    if study.exams.isEmpty {
-                        EmptyHint(symbol: "checkmark.rectangle.portrait", title: L("لم تبدأ اختبارًا بعد.", "You haven't started an exam yet."),
-                                  subtitle: L("افتح «الميدان» في أي مادة واختر «اختبر نفسك».", "Open «The Field» in any course and choose «Test yourself»."))
-                    }
-                    ForEach(study.exams) { e in ExamRow(exam: e, community: community).padding(.horizontal, 16) }
-                }
-                .padding(.bottom, 30)
-            }
-            .refreshable { await study.sync() }
-        }
-    }
-}
-
-struct ExamRow: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.theme) private var theme
-    let exam: ExamRecord
-    let community: Community
-    @State private var confirm = false
-
-    var body: some View {
-        let course = model.catalog(community).course(exam.code)
-        HStack(spacing: 14) {
-            ZStack {
-                Circle().stroke(theme.ink.opacity(0.1), lineWidth: 5)
-                Circle().trim(from: 0, to: CGFloat(exam.percent) / 100).stroke(exam.percent >= 60 ? Theme.ok : Theme.warn, style: StrokeStyle(lineWidth: 5, lineCap: .round)).rotationEffect(.degrees(-90))
-                Text("\(exam.percent)%").font(.plex(.caption, weight: .bold)).monospacedDigit().foregroundStyle(theme.ink)
-            }
-            .frame(width: 52, height: 52)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(course?.displayName ?? exam.code).font(.plex(.subheadline, weight: .bold)).foregroundStyle(theme.ink)
-                Text(exam.title).font(.plex(.caption)).foregroundStyle(theme.inkSoft).lineLimit(1)
-                HStack(spacing: 10) {
-                    Text("✓ \(exam.right) " + L("صواب", "right")).foregroundStyle(Theme.ok)
-                    Text("✗ \(exam.wrong) " + L("خطأ", "wrong")).foregroundStyle(Theme.danger)
-                    Text(exam.started.formatted(.relative(presentation: .named))).foregroundStyle(theme.inkSoft)
-                }
-                .font(.plex(.caption2, weight: .semibold))
-            }
-            Spacer()
-            Text(exam.isComplete ? L("مكتمل", "Complete") : L("لم يكتمل", "Incomplete"))
-                .font(.plex(size: 10, weight: .bold)).padding(.horizontal, 8).frame(height: 22)
-                .background(Capsule().fill((exam.isComplete ? Theme.ok : Theme.warn).opacity(0.18))).foregroundStyle(theme.ink)
-        }
-        .padding(14)
-        .surfaceCard()
-        .contextMenu {
-            Button(role: .destructive) { confirm = true } label: { Label(L("حذف من القائمة", "Remove from list"), systemImage: "trash") }
-        }
-        .confirmationDialog(L("حذف هذا الاختبار من القائمة؟", "Remove this exam from the list?"), isPresented: $confirm, titleVisibility: .visible) {
-            Button(L("حذف", "Delete"), role: .destructive) { model.study(community).deleteExam(exam.id) }
-        }
-    }
-}
-
+/// اختبارٌ من سجلّ مجتمع
 struct ComExam: Identifiable { let community: Community; let exam: ExamRecord; var id: String { community.rawValue + exam.id } }
 
-/// في الأساس: اختبارات كل المجتمعات معًا
+/// «الاختبارات»: كلُّ اختبارٍ بدأته — أكملته أو لم تكمله — وما يُفعل به: الإحصاءات أو أكمل، وأعد، واحذف
 struct AllExamsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     @Binding var showAccount: Bool
+    @State private var open: Opened?
+    @State private var note: String?
+    struct Opened: Identifiable { let id = UUID(); let launch: ExamLaunch; let community: Community }
+
     var body: some View {
+        let all = Community.allCases.flatMap { c in model.study(c).exams.map { ComExam(community: c, exam: $0) } }.sorted { $0.exam.ts > $1.exam.ts }
         ZStack {
             ScreenBackground()
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 12) {
                     SpaceHeader(title: L("أكاديميا", "Academia"), showAccount: $showAccount)
                     Text(L("الاختبارات", "Exams")).font(.plex(.largeTitle)).foregroundStyle(theme.ink).padding(.horizontal, 20)
-                    let all = Community.allCases.flatMap { c in model.study(c).exams.map { ComExam(community: c, exam: $0) } }.sorted { $0.exam.started > $1.exam.started }
                     if all.isEmpty {
-                        EmptyHint(symbol: "checkmark.rectangle.portrait", title: L("لم تبدأ اختبارًا بعد.", "You haven't started an exam yet."))
-                    }
-                    ForEach(all) { pair in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(pair.community.name.now).font(.plex(.caption, weight: .bold)).foregroundStyle(theme.inkSoft).padding(.horizontal, 20)
-                            ExamRow(exam: pair.exam, community: pair.community).padding(.horizontal, 16)
+                        VStack(spacing: 7) {
+                            Text(L("لم تبدأ اختبارا بعد.", "You haven't started an exam yet.")).font(.postText(size: 15, weight: .bold)).foregroundStyle(theme.ink)
+                            Text(L("كل اختبار تبدؤه يظهر هنا، أكملته أو لم تكمله.", "Every exam you start shows here, finished or not.")).font(.postText(size: 12.5, weight: .medium)).foregroundStyle(theme.inkSoft)
                         }
+                        .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.horizontal, 20).padding(.top, 60)
                     }
+                    LazyVStack(spacing: 12) {
+                        ForEach(all) { x in ExamRow(exam: x.exam, community: x.community) { act($0, x) } }
+                    }
+                    .frame(maxWidth: 760).frame(maxWidth: .infinity).padding(.horizontal, 16)
                 }
                 .padding(.bottom, 30)
             }
+            .refreshable { await pull() }
         }
+        .task { await pull() }
+        .sheet(item: $open) { o in ExamWindow(launch: o.launch, community: o.community).presentationDetents([.large]).themed(.community(o.community)) }
+        .alert(note ?? "", isPresented: Binding(get: { note != nil }, set: { if !$0 { note = nil } })) { Button(L("حسنا", "OK")) {} }
+    }
+
+    private func pull() async { for c in Community.allCases { await model.study(c).pullExams() } }
+
+    private func act(_ a: ExamRow.Act, _ x: ComExam) {
+        let study = model.study(x.community)
+        if a == .delete { withAnimation(Motion.morph) { study.deleteExam(x.exam.id) }; return }
+        Task {
+            // ما جاء خفيفًا يُجلب كاملًا قبل أن يُكمَل أو تُفتح إحصاءاتُه
+            guard let r = a == .again ? x.exam : await study.full(x.exam.id) else {
+                note = L("تعذر جلب هذا الاختبار من حسابك. تحقق من الاتصال وأعد المحاولة.", "Couldn't fetch this exam from your account. Check your connection and try again.")
+                return
+            }
+            // الإحصاءاتُ من السجلّ لا من رزمةٍ قد ذهبت: تُفتح ولو حُذفت
+            if a == .stats { open = Opened(launch: ExamLaunch(record: r, pool: [], start: .result(r)), community: x.community); return }
+            let store = CourseStoreCache.shared.store(x.community, r.code)
+            await store.load()
+            guard let e = store.maydan(me: model.session.uid, sort: .best).first(where: { $0.post.id == r.pid }) else {
+                note = L("هذه الرزمة لم تعد موجودة في «\(r.code)».", "This pack is no longer in “\(r.code)”.")
+                return
+            }
+            let pool = ExamLaunch.pool(e.pack), want = Set(r.ids)
+            if a == .again, !pool.contains(where: { want.contains($0.record) || want.contains($0.id) }) {
+                note = L("لم يبق من بطائق هذا الاختبار شيء في الرزمة.", "None of this exam's cards are left in the pack.")
+                return
+            }
+            open = Opened(launch: ExamLaunch(record: r, pool: pool, start: a == .again ? .again(r, go: false) : .resume(r)), community: x.community)
+        }
+    }
+}
+
+/// المادةُ وتاريخُه، ثمّ حصادُه (النسبة فالزمن فالأعداد)، ثمّ ما يُفعل به. والمكتملُ خيطٌ في حافّته
+struct ExamRow: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    enum Act { case stats, resume, again, delete }
+    let exam: ExamRecord
+    let community: Community
+    let act: (Act) -> Void
+
+    var body: some View {
+        let c = model.catalog(community).course(exam.code), s = exam.score()
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text([c?.displayName ?? exam.code, c?.full ?? ""].filter { !$0.isEmpty }.joined(separator: " — ")).font(.postText(size: 14.5, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1)
+                Spacer(minLength: 0)
+                Text(SiteDate.moment(exam.ts)).font(.postText(size: 11.5, weight: .medium)).foregroundStyle(theme.inkSoft).fixedSize()
+            }
+            if !exam.who.isEmpty { Text(exam.who).font(.postText(size: 11.5, weight: .medium)).foregroundStyle(theme.inkSoft).padding(.top, -4) }
+            HStack(alignment: .firstTextBaseline, spacing: 14) {
+                Text(verbatim: "\(s.percent)%").font(.display(size: 24, weight: .bold)).foregroundStyle(theme.ink).environment(\.layoutDirection, .leftToRight)
+                Text(verbatim: SiteDate.length(exam.spent)).font(.postText(size: 13, weight: .medium)).monospacedDigit().foregroundStyle(theme.inkSoft).environment(\.layoutDirection, .leftToRight)
+                number(s.n, ExamInk.questions(s.n), theme.ink)
+                number(s.ok, L("صواب", "right"), Color(hex: theme.isDark ? 0x4fae6a : 0x3f8a52))
+                number(s.no, L("خطأ", "wrong"), Color(hex: theme.isDark ? 0xe5625e : 0xb03a52))
+                Spacer(minLength: 0)
+                if !exam.done { Text(verbatim: "\(exam.at)/\(exam.n)").font(.postText(size: 12, weight: .bold)).monospacedDigit().foregroundStyle(theme.gold).environment(\.layoutDirection, .leftToRight) }
+            }
+            .lineLimit(1).minimumScaleFactor(0.8)
+            HStack(spacing: 8) {
+                if exam.done { pill(L("الإحصاءات", "Stats")) { act(.stats) } } else { pill(L("أكمل", "Continue"), gold: true) { act(.resume) } }
+                pill(L("أعد", "Again")) { act(.again) }
+                Spacer(minLength: 0)
+                Button { act(.delete) } label: { Image(systemName: "trash").font(.system(size: 14)).foregroundStyle(theme.inkSoft).frame(width: 36, height: 34).contentShape(Rectangle()) }
+                    .buttonStyle(PressScale()).accessibilityLabel(L("حذف من القائمة", "Remove from list"))
+            }
+        }
+        .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 10)
+        .background(shape.fill(theme.surface))
+        .overlay(alignment: .leading) { if exam.done { theme.gold.opacity(0.7).frame(width: 3) } }
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(theme.ink.opacity(0.1), lineWidth: 1))
+    }
+
+    private func number(_ n: Int, _ t: String, _ c: Color) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text(verbatim: "\(n)").font(.postText(size: 14, weight: .bold)).monospacedDigit().foregroundStyle(c)
+            Text(t).font(.postText(size: 11.5, weight: .medium)).foregroundStyle(theme.inkSoft)
+        }
+    }
+    private func pill(_ t: String, gold: Bool = false, _ act: @escaping () -> Void) -> some View {
+        Button(action: act) {
+            Text(t).font(.postText(size: 12.5, weight: .semibold)).foregroundStyle(gold ? Color(hex: 0x16272b) : theme.ink)
+                .padding(.horizontal, 16).frame(height: 34)
+                .background(Capsule().fill(gold ? theme.gold : .clear)).overlay(Capsule().strokeBorder(gold ? .clear : theme.ink.opacity(0.16), lineWidth: 1))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(PressScale())
     }
 }
 
