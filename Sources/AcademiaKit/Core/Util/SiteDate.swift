@@ -16,6 +16,31 @@ enum SiteDate {
         return "\(p.day ?? 0)/\(p.month ?? 0)/\(p.year ?? 0)"
     }
 
+    /// «الآن · قبل دقيقتين · قبل 3 ساعات · أمس…»: لما يتلاحق في الجلسة الواحدة
+    static func since(_ d: Date, now: Date = .now) -> String {
+        let s = max(0, now.timeIntervalSince(d))
+        if s < 45 { return L("الآن", "just now") }
+        func say(_ n: Int, _ one: String, _ two: String, _ few: String, _ many: String) -> String { n <= 1 ? one : n == 2 ? two : "قبل \(n) " + (n <= 10 ? few : many) }
+        let m = Int(s / 60)
+        if m < 60 { return L(say(m, "قبل دقيقة", "قبل دقيقتين", "دقائق", "دقيقة"), m <= 1 ? "a minute ago" : "\(m) minutes ago") }
+        let h = m / 60
+        if h < 24 { return L(say(h, "قبل ساعة", "قبل ساعتين", "ساعات", "ساعة"), h == 1 ? "an hour ago" : "\(h) hours ago") }
+        let n = h / 24
+        if n < 30 { return L(say(n, "أمس", "قبل يومين", "أيام", "يومًا"), n == 1 ? "yesterday" : "\(n) days ago") }
+        let o = n / 30
+        if o < 12 { return L(say(o, "قبل شهر", "قبل شهرين", "أشهر", "شهرًا"), o == 1 ? "a month ago" : "\(o) months ago") }
+        return L(say(o / 12, "قبل سنة", "قبل سنتين", "سنوات", "سنة"), o / 12 == 1 ? "a year ago" : "\(o / 12) years ago")
+    }
+
+    /// «26/12/2026 · 2:05 م» بتوقيت الرياض كبقيّة تواريخ الموقع
+    static func stamp(_ d: Date) -> String {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "Asia/Riyadh") ?? .current
+        let p = c.dateComponents([.year, .month, .day, .hour, .minute], from: d)
+        let h = p.hour ?? 0
+        return "\(p.day ?? 0)/\(p.month ?? 0)/\(p.year ?? 0) · \(h % 12 == 0 ? 12 : h % 12):" + String(format: "%02d", p.minute ?? 0) + (h < 12 ? L(" ص", " AM") : L(" م", " PM"))
+    }
+
     private static func arAgo(_ n: Int) -> String {
         if n == 0 { return "اليوم" }
         if n == 1 { return "أمس" }

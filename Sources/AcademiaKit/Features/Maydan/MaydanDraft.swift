@@ -138,7 +138,7 @@ final class MaydanDraft: Identifiable {
         let key = "draft.\(community.rawValue).\(courseKey).maydan.\(cardsPost?.id ?? "new").\(cardsPost?.ts ?? 0).\(filmsPost?.ts ?? 0)"
         cacheKey = key
         var was = false
-        if let s = DiskCache.load(Saved.self, key: key), let sc = s.cards.object, let sf = s.films.object {
+        if let s = DiskCache.kept(Saved.self, key: key), let sc = s.cards.object, let sf = s.films.object {
             c = sc; f = sf; st = Visibility(rawValue: s.st) ?? st; was = true
         }
         cards = c
@@ -267,7 +267,7 @@ final class MaydanDraft: Identifiable {
         saving = Task.detached(priority: .utility) {
             try? await Task.sleep(for: .milliseconds(500))
             if Task.isCancelled { return }
-            DiskCache.save(s, key: key)
+            DiskCache.keep(s, key: key)
         }
     }
 

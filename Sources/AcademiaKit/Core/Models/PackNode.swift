@@ -81,9 +81,24 @@ indirect enum PackNode: Identifiable, Hashable, Sendable {
         /// في البنك: المفاهيمُ التي تختبرها (`lk`)
         var links: [String] = []
         var polled: Polled? = nil
+        var seal = Seal()
         /// لغةُ ما في وجهيها إن خالفت لغةَ المساهمة (`ln`)، ونسخُها بغيرها (`L`)
         var tongue: String? = nil
         var tongues: [String: Side] = [:]
+    }
+
+    /// ختمُها: نسختُها (`v`)، ومن نبّه على خطأٍ فيها (`wl`)، وما عُرض عليها من تعديل (`pr`) — لهذه النسخة وحدَها
+    struct Seal: Hashable, Sendable {
+        var version = 1
+        var warns = 0
+        var offers = 0
+        init(_ j: JSONValue) {
+            // المسوّدةُ التي لم تُنشر لا يقرؤها أحد: الرقمُ رقمُ ما عند الناس
+            let v = max(1, (j["pend"]?.bool == true ? j["pv"]?.int : j["v"]?.int) ?? 1)
+            func mine(_ k: String) -> Int { (j[k]?.array ?? []).filter { max(1, $0["v"]?.int ?? 1) == v }.count }
+            version = v; warns = mine("wl"); offers = mine("pr")
+        }
+        init() {}
     }
 
     /// من أجاب عنها (`a`): صوابُهم وخطؤهم، وتوزيعُهم على الخيارات
@@ -112,6 +127,7 @@ indirect enum PackNode: Identifiable, Hashable, Sendable {
         var links: [String] = []
         var seconds: Double? = nil
         var polled: Polled? = nil
+        var seal = Seal()
         var options: [String] { HTMLText.listItems(optionsHTML) }
     }
 
@@ -203,6 +219,7 @@ indirect enum PackNode: Identifiable, Hashable, Sendable {
         for l in j["lk"]?.array ?? [] { if let s = l.string { q.links.append(s) } }
         q.seconds = j["tm"]?.double
         q.polled = Polled(j["a"])
+        q.seal = Seal(j)
         return q
     }
 
@@ -217,6 +234,7 @@ indirect enum PackNode: Identifiable, Hashable, Sendable {
         c.optional = j["nr"]?.bool ?? false
         c.links = (j["lk"]?.array ?? []).compactMap(\.string)
         c.polled = Polled(j["a"])
+        c.seal = Seal(j)
         c.tongue = j["ln"]?.string
         for (k, v) in j["L"]?.object ?? [:] { c.tongues[k] = Side(front: v["f"]?.string ?? "", back: v["b"]?.string ?? "") }
         return c
@@ -406,11 +424,12 @@ struct PackData: Hashable, Sendable {
     /// صفاتُ الجذر كمجلد (بلا أبناء)
     var root = PackNode.Folder(id: "§root", name: "", colorIndex: nil, emoji: nil, page: nil, children: [])
 
-    init(_ j: JSONValue?, videosPost: JSONValue? = nil) {
+    /// `reading`: كما يقرؤها الناس — مسوّدةُ صاحبها في سؤالٍ لا تصلهم حتّى يُنزلها
+    init(_ j: JSONValue?, videosPost: JSONValue? = nil, reading: Bool = false) {
         title = j?["title"]?.string
         cover = j?["img"]?.string
         summary = PackNode.parse(j?["deck"])
-        bank = PackNode.parse(j?["qb"])
+        bank = PackNode.parse(reading ? CardVersions.published(j?["qb"]) : j?["qb"])
         let v1 = PackNode.parse(j?["vids"])
         let v2 = PackNode.parse(videosPost?["deck"])
         videos = v1 + v2

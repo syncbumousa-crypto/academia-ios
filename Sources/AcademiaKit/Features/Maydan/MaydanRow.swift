@@ -7,8 +7,10 @@ struct AreaFacts: Hashable {
     var second = ("", "")
     /// هل للمساحة عمودُ تفاعل (المراجعُ بلا عمود)
     var social = true
+    /// من نبّه على خطأٍ في شيءٍ منها
+    var warns = 0
 
-    static func == (a: Self, b: Self) -> Bool { a.hero == b.hero && a.first == b.first && a.second == b.second && a.social == b.social }
+    static func == (a: Self, b: Self) -> Bool { a.hero == b.hero && a.first == b.first && a.second == b.second && a.social == b.social && a.warns == b.warns }
     func hash(into h: inout Hasher) { h.combine(hero) }
 
     init(_ a: PackArea, _ p: PackData) {
@@ -27,12 +29,15 @@ struct AreaFacts: Hashable {
             second = n(p.marks.count, L("تظليل", "highlights"))
             social = false
         case .summary:
-            hero = p.summary.leaves.count
+            let cards = p.summary.leaves
+            hero = cards.count
+            warns = cards.reduce(0) { if case .card(let c) = $1 { return $0 + c.seal.warns }; return $0 }
             first = n(p.summary.folders, folder)
             second = n(Set(p.marks.flatMap(\.concepts)).count, L("مربوطة", "linked"))
         case .bank:
             let leaves = p.bank.leaves
             hero = leaves.count
+            warns = leaves.reduce(0) { if case .question(let q) = $1 { return $0 + q.seal.warns }; return $0 }
             first = n(p.bank.folders, folder)
             second = n(leaves.filter { if case .question(let q) = $0 { return !q.links.isEmpty || q.key != nil }; return false }.count, L("مربوطة", "linked"))
         }
@@ -145,7 +150,7 @@ struct AreaFrame: View {
             social("save", 0)
             social("eye", 0)
             social("talk", comments ?? 0)
-            social("warn", 0, warn: true)
+            social("warn", facts.warns, warn: true)
         }
         .fixedSize()
     }

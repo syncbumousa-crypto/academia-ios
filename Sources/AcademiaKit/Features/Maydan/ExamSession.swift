@@ -81,19 +81,15 @@ struct ExamSession: View {
             if run.stage == .review {
                 let s = run.record.score(whole: true)
                 HStack(spacing: 8) { ScoreFill(score: s); ScoreBox(text: s.text, strong: true); ScoreBox(text: SiteDate.moment(run.record.ts)) }
-            } else if shown, !launch.who.isEmpty {
-                HStack(spacing: 6) {
-                    Text(L("صاحبها", "By")).font(.postText(size: 12, weight: .medium)).foregroundStyle(ink.lab)
-                    Text(launch.uid != nil && launch.uid == model.session.uid ? L("أنت", "You") : launch.who).font(.postText(size: 13, weight: .bold)).foregroundStyle(ink.strong).lineLimit(1)
-                }
-                .transition(.opacity)
-            }
+            } else if !compact { stamp.padding(.horizontal, 150) }
             HStack {
                 Button { if run.stage == .run, !run.answers.isEmpty { leaving = true } else { close() } } label: {
                     Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundStyle(ink.lab).frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).accessibilityLabel(L("إغلاق", "Close"))
-                Spacer()
+                // في الضيق يجاور الختمُ الإغلاق: الوسطُ لا يسعه مع الساعة
+                if compact, run.stage != .review { stamp }
+                Spacer(minLength: 4)
                 if compact, run.clockShows { ExamDial(left: run.left).padding(.trailing, 6) }
                 else if let u = run.current?.unit, !run.together {
                     let (a, b) = answered(u)
@@ -105,6 +101,14 @@ struct ExamSession: View {
         .background(ink.bar)
         .overlay(alignment: .bottom) { ink.line.frame(height: 1) }
         .animation(.easeOut(duration: 0.32), value: shown)
+    }
+
+    /// حين يخرج الجوابُ تظهر نسختُها وصاحبُها
+    @ViewBuilder private var stamp: some View {
+        if shown, let u = run.current?.unit {
+            SealedBy(seal: u.item.seal, owner: launch.uid != nil && launch.uid == model.session.uid ? L("أنت", "You") : launch.who)
+                .transition(.opacity)
+        }
     }
 
     /// خيطُ الرحلة: طرفُه أوّلُ سؤال، ويمتلئ بما قطعت، وفي وسطه موضعُك
@@ -337,30 +341,14 @@ struct ExamSession: View {
         let r = study.record(u.cid)
         return ((u.item.polled?.ok ?? 0) + r.ok, (u.item.polled?.no ?? 0) + r.no)
     }
-    /// خبرُ البطاقة: من حفظها ومن رآها وما قيل فيها، ثمّ من أصابها ومن أخطأها. وضغطُه يفتح تعليقاتها
+    /// خبرُ البطاقة — وضغطُه يفتح تعليقاتها
     @ViewBuilder private var facts: some View {
         if let u = run.current?.unit {
-            let (a, b) = answered(u), n = comments?.count(u.item.id) ?? 0
-            Button { talk = true } label: {
-                Group {
-                    if compact { HStack(spacing: 9) { fact("save", 0); fact("eye", 0); fact("talk", n); fact("ans-ok", a, ink.ok); fact("ans-no", b, ink.no) } }
-                    else {
-                        VStack(spacing: 1) {
-                            HStack(spacing: 12) { fact("save", 0); fact("eye", 0); fact("talk", n) }
-                            HStack(spacing: 12) { fact("ans-ok", a, ink.ok); fact("ans-no", b, ink.no) }
-                        }
-                    }
-                }
-                .frame(minHeight: 36).contentShape(Rectangle())
-            }
-            .buttonStyle(PressScale())
-            .accessibilityLabel(L("التعليقات \(n)، أصابها \(a)، أخطأها \(b)", "\(n) comments, \(a) right, \(b) wrong"))
-            .transition(.opacity)
+            let (a, b) = answered(u)
+            Button { talk = true } label: { FactCluster(comments: comments?.count(u.item.id) ?? 0, right: a, wrong: b, flat: compact) }
+                .buttonStyle(PressScale())
+                .transition(.opacity)
         }
-    }
-    private func fact(_ g: String, _ n: Int, _ c: Color? = nil) -> some View {
-        HStack(spacing: 3) { GlyphIcon(g, size: 15).foregroundStyle(c ?? ink.lab); Text(verbatim: "\(n)").font(.postText(size: 12, weight: .bold)).monospacedDigit().foregroundStyle(ink.strong) }
-            .frame(height: 18)
     }
 
     // MARK: ورقةُ النتيجة: نسبةٌ فزمنٌ فثلاثةُ أعداد

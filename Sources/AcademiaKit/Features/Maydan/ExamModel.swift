@@ -148,13 +148,14 @@ struct ExamItem: Identifiable, Hashable {
     let correct: Int?
     let note: String?
     let polled: PackNode.Polled?
+    let seal: PackNode.Seal
     /// أرقامُ أوجهها: فراغاتٌ أو أقنعةٌ برقمٍ واحدٍ وجهٌ واحد
     let faces: [Int]
 
     init?(_ n: PackNode) {
         switch n {
         case .question(let q):
-            id = q.id; record = q.recordID; front = q.stem; note = q.explanation; polled = q.polled
+            id = q.id; record = q.recordID; front = q.stem; note = q.explanation; polled = q.polled; seal = q.seal
             kind = q.type == .cloze ? .cloze : q.type == .io ? .io : .q
             options = kind == .q ? q.options : []
             correct = kind == .q ? q.correct : nil
@@ -162,7 +163,7 @@ struct ExamItem: Identifiable, Hashable {
             sheet = q.optionsHTML; tongues = [:]
             tongue = Langs.detect(q.stem + " " + q.optionsHTML)
         case .card(let c):
-            id = c.id; record = c.recordID; front = c.front; back = c.back; options = []; correct = nil; note = nil; polled = c.polled
+            id = c.id; record = c.recordID; front = c.front; back = c.back; options = []; correct = nil; note = nil; polled = c.polled; seal = c.seal
             kind = c.type == .cloze ? .cloze : c.type == .io ? .io : .c
             sheet = c.back; tongues = c.tongues
             tongue = c.lang ?? Langs.detect(c.front + " " + c.back)

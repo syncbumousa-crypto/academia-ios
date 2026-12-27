@@ -263,6 +263,35 @@ struct ScoreBox: View {
     }
 }
 
+/// أخبارُ البطاقة كما في ذيل نافذتها: من حفظها ومن رآها وما قيل فيها، ثمّ من أصابها ومن أخطأها
+struct FactCluster: View {
+    @Environment(\.theme) private var theme
+    let comments: Int
+    let right: Int
+    let wrong: Int
+    /// في الضيق سطرٌ واحد
+    var flat = false
+    var body: some View {
+        Group {
+            if flat { HStack(spacing: 9) { news; people } }
+            else { VStack(spacing: 1) { HStack(spacing: 12) { news }; HStack(spacing: 12) { people } } }
+        }
+        .frame(minHeight: 36).contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L("التعليقات \(comments)، أصابها \(right)، أخطأها \(wrong)", "\(comments) comments, \(right) right, \(wrong) wrong"))
+    }
+    @ViewBuilder private var news: some View { one("save", 0); one("eye", 0); one("talk", comments) }
+    @ViewBuilder private var people: some View { one("ans-ok", right, ExamInk(theme.isDark).ok); one("ans-no", wrong, ExamInk(theme.isDark).no) }
+    private func one(_ g: String, _ n: Int, _ c: Color? = nil) -> some View {
+        let ink = ExamInk(theme.isDark)
+        return HStack(spacing: 3) {
+            GlyphIcon(g, size: 15).foregroundStyle(c ?? ink.lab)
+            Text(verbatim: "\(n)").font(.postText(size: 12, weight: .bold)).monospacedDigit().foregroundStyle(ink.strong)
+        }
+        .frame(height: 18)
+    }
+}
+
 extension ExamRecord.Score { var text: String { L("\(ok) من \(n)", "\(ok) of \(n)") } }
 
 extension SiteDate {

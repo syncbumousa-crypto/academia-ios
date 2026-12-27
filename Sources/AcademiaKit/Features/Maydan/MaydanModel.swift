@@ -547,7 +547,7 @@ extension CourseStore {
         if let hit = MaydanPacks.shared.packs[key] { pack = hit }
         else {
             // للشروح وحدَها عنوانُها من منشورها
-            var d = PackData(cards?.data, videosPost: videos?.data)
+            var d = PackData(cards?.data, videosPost: videos?.data, reading: true)
             if cards == nil { d.title = videos?.data?["title"]?.string }
             pack = d
             MaydanPacks.shared.packs[key] = d

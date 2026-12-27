@@ -61,6 +61,10 @@ final class CardSheet {
     private(set) var saved: [String: JSONValue]?
     /// يتبدّل مع كلّ بطاقةٍ جديدة في النافذة نفسِها
     private(set) var turn = 0
+    /// نسخةٌ مضت تُطالَع الآن، وما كُتب قبلها ولم يُحفظ محجوزٌ حتّى يُعاد إليه
+    private(set) var viewing: Int?
+    private var held: [String: JSONValue]?
+    private var settled: [String: JSONValue]?
 
     init(_ e: CardEdit, draft: MaydanDraft) {
         area = e.area; self.draft = draft; id = e.id; kind = e.kind; folder = e.folder; exists = e.exists
@@ -118,9 +122,11 @@ final class CardSheet {
             o["b"] = .string("")
             if o["ok"]?.int != nil { o["ok"] = nil }
         }
-        if !exists, base.isEmpty {
-            let words = HTMLText.plain(front) ?? HTMLText.plain(back) ?? ""
-            o["lang"] = .string((RichDoc.isRTL(words) ?? (L10n.current == .ar)) ? "ar" : "en")
+        if !exists {
+            if o["lang"] == nil {
+                let words = HTMLText.plain(front) ?? HTMLText.plain(back) ?? ""
+                o["lang"] = .string((RichDoc.isRTL(words) ?? (L10n.current == .ar)) ? "ar" : "en")
+            }
             o["v"] = .number(1)
         }
         return o
@@ -138,41 +144,111 @@ final class CardSheet {
         case .cloze?: return Self.blank(front)
         }
     }
-    var isSaved: Bool { guard let s = saved else { return false }; return s == node && place == folder }
-    var dirty: Bool { !isBlank && !isSaved }
+    private var edited: Bool { saved.map { $0 != node } ?? true }
+    private var moved: Bool { exists && place != folder }
+    /// كُتبت في الموقع ولم تُنزل هناك
+    private var pending: Bool { CardVersions.isDraft(base) }
+    var isSaved: Bool { exists && !edited && !moved && !pending && viewing == nil }
+    var dirty: Bool { !isBlank && (edited || moved || held != nil) }
     private var place: String? { NodeTree.trail(id, draft.nodes(area))?.last }
+
+    // MARK: نسختُها
+
+    /// حالُها لونًا: لم تنزل · فيها ما لم يُنزل · استقرّت · نسخةٌ مضت تُطالَع
+    enum Mood { case fresh, draft, settled, past }
+    var mood: Mood {
+        if !exists { return .fresh }
+        if viewing != nil, !edited { return .past }
+        return edited || pending ? .draft : .settled
+    }
+    var seal: PackNode.Seal {
+        var s = PackNode.Seal(.object(base))
+        switch mood {
+        case .fresh: s = PackNode.Seal()
+        case .past: s.version = viewing ?? 1; s.warns = 0; s.offers = 0
+        // أوّلُ حرفٍ يقطع رقمًا جديدًا — والجديدةُ تبدأ بلا تنبيهٍ ولا اقتراح
+        case .draft: s.version = pending && viewing == nil ? CardVersions.current(base) : max(CardVersions.current(base), CardVersions.top(base)) + 1; s.warns = 0; s.offers = 0
+        case .settled: break
+        }
+        return s
+    }
+    var versions: [CardVersions.Row] { exists ? CardVersions.rows(base) : [] }
+    var version: Int { CardVersions.current(base) }
+
+    /// يُطالَع نصُّ نسخةٍ مضت: لا يتبدّل شيءٌ حتّى تُستعاد أو يُكتب فيها
+    func look(_ r: CardVersions.Row) {
+        if r.version == version {
+            guard viewing != nil else { return }
+            viewing = nil
+            load(held ?? base)
+            saved = settled
+            held = nil; settled = nil
+        } else {
+            if viewing == nil { held = edited ? node : nil; settled = saved }
+            viewing = r.version
+            var o = base
+            o["f"] = .string(r.front); o["b"] = .string(r.back)
+            load(o)
+            saved = node
+        }
+        turn += 1
+    }
 
     func save() {
         guard !isBlank else { return }
+        let now = Double(Stamp.ms())
         var n = node
-        if !exists { n["ct"] = .number(Double(Stamp.ms())) }
+        if !exists { n["ct"] = .number(now) } else {
+            let past = mood == .past ? viewing : nil
+            // ما كُتب قبل المطالعة لا يضيع: نسخةٌ في سجلّها
+            if let h = held { base = CardVersions.land(base, h, at: now); held = nil; if past == nil { for k in ["hist", "v", "pv", "pend", "dt", "pt"] { n[k] = base[k] } } }
+            if let past { n = CardVersions.back(base, to: past) ?? base } else if edited || pending { n = CardVersions.land(base, n, at: now) }
+        }
         draft.store(n, area, in: folder)
-        base = n
+        base = draft.node(id, area)?.object ?? n
         exists = true
+        viewing = nil; settled = nil
         saved = node
     }
 
+    /// حفظُ ما كُتب عند الخروج: من يُطالع نسخةً مضت يعود إلى ما في يده أوّلًا
+    func keep() {
+        if mood == .past, let now = versions.first(where: { $0.version == version }) { look(now) }
+        save()
+    }
+
+    /// كم سؤالًا يُولد منها: أرقامُ فراغاتها أو أقنعتها
+    var faces: Int {
+        switch kind {
+        case .cloze?: return max(1, RichDoc.of(front).clozes.count)
+        case .hide?: return max(1, Set(masks.filter { !$0.fixed }.map(\.n)).count)
+        default: return 1
+        }
+    }
+
+    /// المتنُ وحدَه: بلا هويّته وسجلّه وروابطه وكلام الناس فيه
+    private static func body(_ n: [String: JSONValue]) -> [String: JSONValue] { n.filter { CardVersions.body.contains($0.key) } }
+
     /// التاليةُ من نوعها وفي مجلدها
     func next() {
-        id = NodeTree.newID(); base = [:]; exists = false; saved = nil; turn += 1
+        id = NodeTree.newID(); base = [:]; exists = false; saved = nil; viewing = nil; held = nil; settled = nil; turn += 1
         front = ""; back = ""; choices = []; right = nil; picture = ""; masks = []
         fillBlank()
     }
 
     func duplicate() {
-        save()
-        var n = node
+        if !isSaved { save() }
+        base = Self.body(node)
         id = NodeTree.newID()
-        n["id"] = .string(id)
-        base = n; exists = false; saved = nil
+        exists = false; saved = nil; viewing = nil; held = nil; settled = nil
     }
 
-    func copy() { CardPocket.node = node }
+    func copy() { CardPocket.node = Self.body(node) }
+    /// يحلّ المتنُ الملصوقُ محلَّ ما فيها، وتبقى هي هي بسجلّها وروابطها
     func paste() {
-        guard var n = CardPocket.node else { return }
+        guard let n = CardPocket.node else { return }
         kind = CardEdit.Kind(.object(n))
-        n["id"] = .string(id)
-        base = n
+        if !exists { base = n } else { base["ok"] = n["ok"] }
         turn += 1
         load(n)
     }
@@ -187,20 +263,36 @@ struct CardEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var hSize
     let community: Community
+    let course: Course
     @State private var sheet: CardSheet
     @State private var typing = CardTyping()
     @State private var leaving = false
     @State private var sure = false
     @State private var folders = false
     @State private var landed = false
+    /// نسخُها مبسوطةٌ تحت الختم
+    @State private var fan = false
+    @State private var zoom = CardRuler.kept
 
-    init(edit: CardEdit, draft: MaydanDraft, community: Community) {
+    init(edit: CardEdit, draft: MaydanDraft, community: Community, course: Course) {
         self.community = community
+        self.course = course
         _sheet = State(initialValue: CardSheet(edit, draft: draft))
     }
 
     private var ground: Color { theme.isDark ? Color(hex: 0x10222a) : Color(hex: 0xf4f7f8) }
     private var bar: Color { theme.isDark ? Color(hex: 0x1d333b) : .white }
+    private var ink: CardInk2 { CardInk2(dark: theme.isDark) }
+    private var compact: Bool { hSize == .compact }
+    /// ذهبيٌّ لما لم ينزل، وبرتقاليٌّ لما فيه تعديل، وأخضرُ لما استقرّ، ورصاصيٌّ لما مضى
+    private var tone: Color {
+        switch sheet.mood {
+        case .fresh: return theme.pack.gold
+        case .draft: return Color(hex: 0xd1791f)
+        case .settled: return CardInk2.seal
+        case .past: return Color(hex: 0x7c8ba0)
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -212,7 +304,7 @@ struct CardEditorView: View {
         .background(ground.ignoresSafeArea())
         .interactiveDismissDisabled(sheet.dirty)
         .confirmationDialog(L("لم تُحفظ البطاقة", "The card isn't saved"), isPresented: $leaving, titleVisibility: .visible) {
-            Button(L("حفظ", "Save")) { sheet.save(); dismiss() }
+            Button(L("حفظ", "Save")) { sheet.keep(); dismiss() }
             Button(L("تجاهل التغيير", "Discard"), role: .destructive) { dismiss() }
             Button(L("متابعة الكتابة", "Keep editing"), role: .cancel) {}
         }
@@ -222,35 +314,57 @@ struct CardEditorView: View {
     // MARK: الرأس
 
     private var header: some View {
-        HStack(spacing: 10) {
-            Button { typing.leave(); if sheet.dirty { leaving = true } else { dismiss() } } label: {
-                Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).frame(width: 40, height: 40).contentShape(Rectangle())
-            }
-            .accessibilityLabel(L("إغلاق", "Close"))
-            Spacer(minLength: 0)
-            if let k = sheet.kind {
-                Menu {
-                    ForEach(CardEdit.Kind.allCases, id: \.self) { x in
-                        Button { typing.leave(); withAnimation(Motion.morph) { sheet.pick(x) } } label: { if x == k { Label(x.title, systemImage: "checkmark") } else { Text(x.title) } }
-                    }
-                } label: {
-                    HStack(spacing: 8) {
-                        GlyphIcon(k.glyph, size: 22).foregroundStyle(theme.pack.gold)
-                        Text(k.title).font(.display(size: 15, weight: .bold)).foregroundStyle(theme.ink)
-                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(theme.inkSoft)
-                    }
-                    .frame(height: 40).contentShape(Rectangle())
-                }
-                .accessibilityLabel(L("نوع البطاقة: \(k.title)", "Card type: \(k.title)"))
-            } else {
+        ZStack {
+            if sheet.kind != nil { stamp.padding(.horizontal, 48) } else {
                 Text(sheet.area == .bank ? L("سؤال جديد", "New question") : L("مفهوم جديد", "New concept")).font(.display(size: 15, weight: .bold)).foregroundStyle(theme.ink)
             }
-            Spacer(minLength: 0)
-            Color.clear.frame(width: 40, height: 40)
+            HStack(spacing: 10) {
+                Button { typing.leave(); if sheet.dirty { leaving = true } else { dismiss() } } label: {
+                    Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).frame(width: 40, height: 40).contentShape(Rectangle())
+                }
+                .accessibilityLabel(L("إغلاق", "Close"))
+                Spacer(minLength: 0)
+                if let k = sheet.kind { type(k) }
+            }
         }
         .buttonStyle(.plain).foregroundStyle(theme.ink)
         .padding(.horizontal, 10).frame(height: 54)
         .background(bar)
+    }
+
+    /// الختمُ: رقمُ ما في يدك ولونُ حاله — وتحته نسخُها
+    private var stamp: some View {
+        let rows = sheet.versions
+        return Button { typing.leave(); fan = true } label: {
+            SealedBy(seal: sheet.seal, owner: L("أنت", "You"), tone: tone, bare: rows.isEmpty, opens: !rows.isEmpty)
+                .frame(height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(PressScale())
+        .disabled(rows.isEmpty)
+        .animation(Motion.micro, value: sheet.mood)
+        .accessibilityHint(L("نسخ هذه البطاقة", "Versions of this card"))
+        .popover(isPresented: $fan) {
+            VersionFan(rows: rows, seen: sheet.viewing ?? sheet.version, current: sheet.version) { r in
+                fan = false
+                withAnimation(Motion.morph) { sheet.look(r) }
+            }
+            .presentationCompactAdaptation(.popover)
+        }
+    }
+
+    private func type(_ k: CardEdit.Kind) -> some View {
+        Menu {
+            ForEach(CardEdit.Kind.allCases, id: \.self) { x in
+                Button { typing.leave(); withAnimation(Motion.morph) { sheet.pick(x) } } label: { if x == k { Label(x.title, systemImage: "checkmark") } else { Text(x.title) } }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                GlyphIcon(k.glyph, size: 22).foregroundStyle(theme.pack.gold)
+                Image(systemName: "chevron.down").font(.system(size: 8.5, weight: .bold)).foregroundStyle(theme.inkSoft)
+            }
+            .frame(width: 48, height: 40).contentShape(Rectangle())
+        }
+        .accessibilityLabel(L("نوع البطاقة: \(k.title)", "Card type: \(k.title)"))
     }
 
     // MARK: الأنواع
@@ -298,6 +412,7 @@ struct CardEditorView: View {
     private var boxes: some View {
         ScrollView {
             VStack(spacing: 10) {
+                CardRuler(zoom: $zoom, color: ink.soft)
                 switch sheet.kind {
                 case .choice?:
                     box("front", $sheet.front, minHeight: 74) { QuestionMark(on: typing.box == "front") } tools: { EmptyView() }
@@ -319,7 +434,9 @@ struct CardEditorView: View {
                 case nil: EmptyView()
                 }
             }
-            .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 30)
+            .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 30)
+            // المطالعةُ تخفت: يُحسّ أنّها ليست ما في يدك
+            .opacity(sheet.mood == .past ? 0.82 : 1)
             .frame(maxWidth: 720)
             .frame(maxWidth: .infinity)
             .id(sheet.turn)
@@ -335,10 +452,10 @@ struct CardEditorView: View {
         let shape = TabBoxShape(w: open ? reach : 24, h: open ? 34 : 24)
         return Group {
             if CardStyle.writable(html.wrappedValue) {
-                CardTextView(id: id, typing: typing, html: html.wrappedValue, size: size, ink: theme.pack.name, gold: theme.pack.gold, dark: theme.isDark) { html.wrappedValue = $0 }
+                CardTextView(id: id, typing: typing, html: html.wrappedValue, size: size * CGFloat(zoom), ink: theme.pack.name, gold: theme.pack.gold, dark: theme.isDark) { html.wrappedValue = $0 }
             } else {
                 VStack(alignment: .leading, spacing: 8) {
-                    RichHTML(html: html.wrappedValue, size: size)
+                    RichHTML(html: html.wrappedValue, size: size * CGFloat(zoom))
                     Text(L("في هذا المتن جدول، ويُحرَّر من الموقع", "This text has a table; edit it on the website")).font(.postText(size: 11.5, weight: .medium)).foregroundStyle(theme.pack.soft)
                 }
             }
@@ -426,53 +543,99 @@ struct CardEditorView: View {
     @AppStorage("ac.card.chain") private var chains = false
 
     private var footer: some View {
-        HStack(spacing: 4) {
-            Menu {
-                Toggle(L("تُغلق البطاقة مع الحفظ", "Close the card on save"), isOn: $closes)
-                Toggle(L("تُفتح جديدة كنوعها مع الحفظ", "Open a new one of its kind on save"), isOn: $chains)
-            } label: { GlyphIcon("gearsave", size: 22).foregroundStyle(theme.ink).frame(width: 42, height: 44).contentShape(Rectangle()) }
-                .accessibilityLabel(L("مع الحفظ", "On save"))
-            Menu {
-                Button { sheet.copy() } label: { Label(L("انسخ البطاقة", "Copy card"), systemImage: "doc.on.doc") }
-                Button { withAnimation(Motion.morph) { sheet.paste() } } label: { Label(L("الصق بطاقةً", "Paste card"), systemImage: "doc.on.clipboard") }.disabled(CardPocket.node == nil)
-                Button { withAnimation(Motion.morph) { sheet.duplicate() } } label: { Label(L("كرّر البطاقة", "Duplicate card"), systemImage: "plus.square.on.square") }
-            } label: { GlyphIcon("pocket", size: 22).foregroundStyle(theme.ink).frame(width: 42, height: 44).contentShape(Rectangle()) }
-                .accessibilityLabel(L("الجيب", "Pocket"))
-            save.padding(.horizontal, 4)
-            Rectangle().fill(theme.pack.gold.opacity(0.7)).frame(width: 9, height: 1.5)
-            place
-            Spacer(minLength: 0)
-            if sheet.exists {
-                Button { if sure { sheet.remove(); dismiss() } else { withAnimation(Motion.micro) { sure = true } } } label: {
-                    HStack(spacing: 5) {
-                        GlyphIcon("trash", size: 19)
-                        if sure { Text(L("تأكيد", "Confirm")).font(.postText(size: 12, weight: .bold)) }
-                    }
-                    .foregroundStyle(Theme.danger).frame(minWidth: 40).frame(height: 44).contentShape(Rectangle())
+        Group {
+            if compact {
+                VStack(spacing: 6) {
+                    place
+                    HStack(spacing: 4) { helpers; save.padding(.horizontal, 4); remove; Spacer(minLength: 0); if sheet.exists { news(flat: true) } }
                 }
-                .buttonStyle(PressScale())
-                .accessibilityLabel(sure ? L("اضغط مرة ثانية للتأكيد", "Press again to confirm") : L("حذف البطاقة", "Delete card"))
+            } else {
+                HStack(spacing: 4) {
+                    helpers
+                    save.padding(.leading, 4)
+                    Rectangle().fill(tone.opacity(0.8)).frame(width: 10, height: 1.5)
+                    place
+                    remove
+                    Spacer(minLength: 6)
+                    if sheet.exists { news(flat: false) }
+                }
             }
         }
-        .padding(.horizontal, 10).padding(.vertical, 6)
-        .frame(maxWidth: 760).frame(maxWidth: .infinity)
+        .padding(.horizontal, 12).padding(.top, 9).padding(.bottom, 7)
+        .frame(maxWidth: 860).frame(maxWidth: .infinity)
         .background(bar.ignoresSafeArea(edges: .bottom))
+        .overlay(alignment: .top) { ink.line.frame(height: 1) }
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
+    @ViewBuilder private var helpers: some View {
+        Menu {
+            Toggle(L("تُغلق البطاقة مع الحفظ", "Close the card on save"), isOn: $closes)
+            Toggle(L("تُفتح جديدة كنوعها مع الحفظ", "Open a new one of its kind on save"), isOn: $chains)
+        } label: { GlyphIcon("gearsave", size: 22).foregroundStyle(theme.ink).frame(width: 40, height: 44).contentShape(Rectangle()) }
+            .accessibilityLabel(L("مع الحفظ", "On save"))
+        Menu {
+            Button { sheet.copy() } label: { Label(L("انسخ البطاقة", "Copy card"), systemImage: "doc.on.doc") }
+            Button { withAnimation(Motion.morph) { sheet.paste() } } label: { Label(L("الصق بطاقةً", "Paste card"), systemImage: "doc.on.clipboard") }.disabled(CardPocket.node == nil)
+            Button { withAnimation(Motion.morph) { sheet.duplicate() } } label: { Label(L("كرّر البطاقة", "Duplicate card"), systemImage: "plus.square.on.square") }
+        } label: { GlyphIcon("pocket", size: 22).foregroundStyle(theme.ink).frame(width: 40, height: 44).contentShape(Rectangle()) }
+            .accessibilityLabel(L("الجيب", "Pocket"))
+    }
+
+    @ViewBuilder private var remove: some View {
+        if sheet.exists {
+            Button { if sure { sheet.remove(); dismiss() } else { withAnimation(Motion.micro) { sure = true } } } label: {
+                HStack(spacing: 5) {
+                    GlyphIcon("trash", size: 19)
+                    if sure { Text(L("تأكيد", "Confirm")).font(.postText(size: 12, weight: .bold)) }
+                }
+                .foregroundStyle(Theme.danger).frame(minWidth: 40).frame(height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(PressScale())
+            .accessibilityLabel(sure ? L("اضغط مرة ثانية للتأكيد", "Press again to confirm") : L("حذف البطاقة", "Delete card"))
+        }
+    }
+
+    /// أخبارُها عند الناس
+    private func news(flat: Bool) -> some View {
+        let n = sheet.draft.node(sheet.id, sheet.area)
+        let polled = PackNode.Polled(n?["a"])
+        return FactCluster(comments: sheet.draft.state.talk?.count(sheet.id) ?? 0, right: polled?.ok ?? 0, wrong: polled?.no ?? 0, flat: flat)
+    }
+
+    /// الزرُّ يلبس جلدَ الختم: طوقان ولونُ الحال، وفوقه كم سؤالًا يُولد منها
     private var save: some View {
-        let done = sheet.isSaved
-        let c = done ? Color(hex: 0x4e9d57) : theme.pack.gold
+        let done = sheet.isSaved, past = sheet.mood == .past, c = tone, n = sheet.faces
         return Button(action: keep) {
-            GlyphIcon(done ? "cloud-ok" : "land", size: 21).foregroundStyle(c)
-                .frame(width: 42, height: 36)
-                .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(c, lineWidth: 1.6))
-                .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(c.opacity(0.14)))
-                .contentShape(Rectangle())
+            GlyphIcon(done ? "cloud-ok" : "land", size: 20).foregroundStyle(c)
+                .frame(width: 46, height: 38)
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(c, lineWidth: 2))
+                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(c.opacity(0.4), lineWidth: 1).padding(4))
+                .overlay(alignment: .topTrailing) { count(n, c).offset(x: -8, y: -8) }
+                .contentShape(Rectangle().inset(by: -4))
         }
         .buttonStyle(PressScale())
         .disabled(done || sheet.isBlank)
-        .accessibilityLabel(done ? L("محفوظة", "Saved") : L("حفظ البطاقة", "Save card"))
+        .animation(Motion.micro, value: sheet.mood)
+        .accessibilityLabel(done ? L("محفوظة", "Saved") : past ? L("استعادة هذه النسخة", "Restore this version") : L("حفظ البطاقة", "Save card"))
+        .accessibilityValue(n > 1 ? L("\(n) أسئلة", "\(n) questions") : "")
+    }
+
+    private func count(_ n: Int, _ c: Color) -> some View {
+        ZStack {
+            ForEach(Array((0..<min(n - 1, 3)).reversed()), id: \.self) { i in
+                RoundedRectangle(cornerRadius: 3.2, style: .continuous).fill(c).opacity(1 - Double(i + 1) * 0.2)
+                    .overlay(RoundedRectangle(cornerRadius: 3.2, style: .continuous).stroke(bar, lineWidth: 1.4))
+                    .frame(width: 21, height: 14)
+                    .rotationEffect(.degrees(Double(i + 1) * 7), anchor: UnitPoint(x: 0.5, y: 1.5))
+            }
+            Text(verbatim: "\(n)").font(.postText(size: 10, weight: .bold)).monospacedDigit().foregroundStyle(Color(hex: 0x14233f))
+                .padding(.horizontal, 4).frame(minWidth: 21).frame(height: 14)
+                .background(RoundedRectangle(cornerRadius: 3.2, style: .continuous).fill(c))
+                .overlay(RoundedRectangle(cornerRadius: 3.2, style: .continuous).stroke(bar, lineWidth: 1.4))
+        }
+        .fixedSize()
+        .accessibilityHidden(true)
     }
 
     private func keep() {
@@ -489,28 +652,62 @@ struct CardEditorView: View {
         }
     }
 
-    /// المجلدُ الذي تنزل فيه
+    /// المجلدُ الذي تنزل فيه: يُضغط فتُنقل
     private var place: some View {
-        let f = folderNode(sheet.folder)
+        let ns = sheet.draft.state.nodes(sheet.area), f = folderNode(sheet.folder)
+        let trail = sheet.folder.map { (NodeTree.trail($0, sheet.draft.nodes(sheet.area)) ?? []) + [$0] } ?? []
+        let names = trail.compactMap { folderNode($0)?.title.trimmingCharacters(in: .whitespaces) }
+        let count = (f?.children ?? ns).filter { !$0.isFolder }.count
         return Button { folders = true } label: {
-            HStack(spacing: 6) {
-                FolderMark(color: f.map { Theme.folder($0) } ?? theme.pack.count, size: 16)
-                Text(f?.title ?? L("الجذر", "Top level")).font(.display(size: 13, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1).truncationMode(.tail)
-                Image(systemName: "chevron.up").font(.system(size: 9, weight: .bold)).foregroundStyle(theme.pack.gold)
-            }
-            .padding(.horizontal, 11).frame(height: 36)
-            .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(theme.ink.opacity(0.06)))
-            .contentShape(Rectangle())
+            CardPath(course: course, community: community, status: sheet.draft.status, names: names, color: f.map { Theme.folder($0) } ?? theme.pack.count, count: count, brief: compact, tone: tone, opens: true)
         }
         .buttonStyle(PressScale())
         .accessibilityLabel(L("المجلد: \(f?.title ?? "الجذر")", "Folder: \(f?.title ?? "Top level")"))
-        .popover(isPresented: $folders) { FolderChooser(nodes: sheet.draft.state.nodes(sheet.area), value: sheet.folder) { sheet.folder = $0; folders = false }.presentationCompactAdaptation(.popover) }
+        .popover(isPresented: $folders) { FolderChooser(nodes: ns, value: sheet.folder) { sheet.folder = $0; folders = false }.presentationCompactAdaptation(.popover) }
     }
 
     private func folderNode(_ id: String?) -> PackNode? {
         guard let id else { return nil }
         func walk(_ ns: [PackNode]) -> PackNode? { for n in ns where n.isFolder { if n.id == id { return n }; if let h = walk(n.children) { return h } }; return nil }
         return walk(sheet.draft.state.nodes(sheet.area))
+    }
+}
+
+/// نسخُ البطاقة تحت ختمها: لكلٍّ ختمٌ مصغّر، ومتى كُتبت
+struct VersionFan: View {
+    @Environment(\.theme) private var theme
+    let rows: [CardVersions.Row]
+    let seen: Int
+    let current: Int
+    let pick: (CardVersions.Row) -> Void
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 4) { ForEach(rows) { line($0) } }.padding(8)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(width: 272)
+        .hugHeight(340)
+        .background(theme.surface)
+    }
+    private func line(_ r: CardVersions.Row) -> some View {
+        let c = !r.published ? Color(hex: 0xd1791f) : r.version == current ? CardInk2.seal : Color(hex: 0x7c8ba0)
+        var s = PackNode.Seal(); s.version = r.version
+        let at = r.at > 0 ? Date(timeIntervalSince1970: r.at / 1000) : nil
+        return Button { pick(r) } label: {
+            HStack(spacing: 11) {
+                CardSeal(seal: s, tone: c, bare: true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(at.map { SiteDate.since($0) } ?? "—").font(.postText(size: 13, weight: .bold)).foregroundStyle(theme.pack.name)
+                    Text(verbatim: r.gone ? L("لم يُحفظ نصّها", "Its text wasn't kept") : at.map { SiteDate.stamp($0) } ?? "").font(.postText(size: 11, weight: .medium)).monospacedDigit().foregroundStyle(theme.pack.soft)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 7).frame(height: 44)
+            .background { if r.version == seen { RoundedRectangle(cornerRadius: 10, style: .continuous).fill(theme.ink.opacity(0.07)) } }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).disabled(r.gone).opacity(r.gone ? 0.55 : 1)
+        .accessibilityAddTraits(r.version == seen ? .isSelected : [])
     }
 }
 
@@ -555,12 +752,13 @@ struct FolderChooser: View {
 }
 
 /// «؟» محفورةٌ في بطاقةٍ مصمتة: لسانُ السؤال
-private struct QuestionMark: View {
+struct QuestionMark: View {
     @Environment(\.theme) private var theme
     let on: Bool
+    var tint: Color? = nil
     var body: some View {
         RoundedRectangle(cornerRadius: 4, style: .continuous)
-            .fill(on ? theme.pack.gold : theme.isDark ? Color(hex: 0xcfe0e3) : Color(hex: 0x4b6a71))
+            .fill(on ? theme.pack.gold : tint ?? (theme.isDark ? Color(hex: 0xcfe0e3) : Color(hex: 0x4b6a71)))
             .frame(width: 21, height: 16)
             .overlay(Text(verbatim: L("؟", "?")).font(.postText(size: 13, weight: .bold)).foregroundStyle(theme.isDark ? Color(hex: 0x1b2f36) : .white))
     }

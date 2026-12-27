@@ -229,12 +229,13 @@ private struct TableLine: View {
 
 /// خطوطٌ مائلة: «غير مطلوب»
 struct Stripes: Shape {
+    var gap: CGFloat = 9.9
     func path(in r: CGRect) -> Path {
         var p = Path()
         var x = r.minX - r.height
         while x < r.maxX {
             p.move(to: CGPoint(x: x, y: r.maxY)); p.addLine(to: CGPoint(x: x + r.height, y: r.minY))
-            x += 9.9
+            x += gap
         }
         return p
     }

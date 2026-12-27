@@ -9,7 +9,7 @@ enum DiskCache {
         return d
     }()
 
-    /// ما كتبه صاحبُه (سجلُّ مذاكرته واختباراتُه) لا يسكن مجلدًا يُفرغه النظامُ إن ضاق
+    /// ما كتبه صاحبُه (سجلُّ مذاكرته واختباراتُه ومسوّداتُ مساهماته) لا يسكن مجلدًا يُفرغه النظامُ إن ضاق
     private static let own: URL = {
         let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("academia", isDirectory: true)
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
@@ -45,7 +45,10 @@ enum DiskCache {
         return load(type, key: key)
     }
 
-    static func remove(_ key: String) { try? FileManager.default.removeItem(at: url(key)) }
+    /// وراء كلّ كتابةٍ تنتظر: فلا يعود ما مُحي
+    static func remove(_ key: String) {
+        queue.sync { for u in [url(key), url(key, own)] { try? FileManager.default.removeItem(at: u) } }
+    }
 }
 
 /// تفضيلاتٌ صغيرة محلّية (لا تُزامَن): المجتمع الأخير، «مجتمعاتي»، الأيقونة…

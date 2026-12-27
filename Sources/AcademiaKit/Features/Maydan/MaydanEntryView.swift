@@ -69,6 +69,7 @@ private struct EditAsks: ViewModifier {
     let draft: MaydanDraft?
     let store: CourseStore
     let community: Community
+    let course: Course
     /// النافذةُ الظاهرة الآن (الصفحةُ أو التكبير) هي وحدَها التي تَسأل
     let live: Bool
 
@@ -89,7 +90,7 @@ private struct EditAsks: ViewModifier {
                     Button(L("متابعة الكتابة", "Keep editing"), role: .cancel) {}
                 }
                 .sheet(item: Binding(get: { live ? d.editor : nil }, set: { if live { let was = d.editor; d.editor = $0; if $0 == nil, let was, was.area == .summary { d.sweep(was.id) } } })) { e in
-                    CardEditorView(edit: e, draft: d, community: community).themed(.community(community))
+                    CardEditorView(edit: e, draft: d, community: community, course: course).themed(.community(community))
                 }
         } else { content }
     }
@@ -153,7 +154,7 @@ struct MaydanSheet: View {
         .confirmationDialog(L("حذف مشاركتي؟", "Delete my contribution?"), isPresented: $confirmDelete, titleVisibility: .visible) {
             Button(L("حذف", "Delete"), role: .destructive) { Task { do { try await store.delete(entry.post) } catch { self.error = error.localizedDescription } } }
         }
-        .modifier(EditAsks(draft: state.draft, store: store, community: community, live: full == state.maximized))
+        .modifier(EditAsks(draft: state.draft, store: store, community: community, course: course, live: full == state.maximized))
     }
 
     private func board(fill: CGFloat?) -> some View {

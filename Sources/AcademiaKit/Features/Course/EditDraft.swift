@@ -24,7 +24,7 @@ final class EditDraft: Identifiable {
         data = post?.data?.object ?? [:]
         status = Visibility(rawValue: post?.st ?? "") ?? .priv      // الافتراض «خاصّة» كالموقع
         cacheKey = "draft.\(community.rawValue).\(course).\(sec.rawValue).\(post?.id ?? "new").\(post?.ts ?? 0)"
-        if let s = DiskCache.load(Saved.self, key: cacheKey), let d = s.data.object {
+        if let s = DiskCache.kept(Saved.self, key: cacheKey), let d = s.data.object {
             data = d
             status = Visibility(rawValue: s.st) ?? status
             row = s.row
@@ -40,7 +40,7 @@ final class EditDraft: Identifiable {
         saving = Task.detached(priority: .utility) {
             try? await Task.sleep(for: .milliseconds(500))
             if Task.isCancelled { return }
-            DiskCache.save(snap, key: key)
+            DiskCache.keep(snap, key: key)
         }
     }
     func forget() { saving?.cancel(); DiskCache.remove(cacheKey) }

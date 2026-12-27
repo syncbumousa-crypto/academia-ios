@@ -542,7 +542,7 @@ struct CardTextView: UIViewRepresentable {
     func updateUIView(_ v: UITextView, context: Context) {
         let c = context.coordinator
         c.change = change
-        if c.style.dark != dark { c.style = style; c.last = "\u{0}" }
+        if c.style.dark != dark || c.style.size != size { c.style = style; c.last = "\u{0}" }
         if html != c.last { c.last = html; load(v, c); v.invalidateIntrinsicContentSize() }
         if typing.wanted == id, !v.isFirstResponder { DispatchQueue.main.async { if typing.wanted == id { v.becomeFirstResponder() } } }
     }
