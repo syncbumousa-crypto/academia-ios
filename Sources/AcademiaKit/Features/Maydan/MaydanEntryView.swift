@@ -201,8 +201,7 @@ struct MaydanFoot: View {
     let course: Course
     let compact: Bool
     @Binding var showAccount: Bool
-    @State private var setup: StudyLaunch?
-    @State private var study: StudyLaunch?
+    @State private var exam: ExamLaunch?
 
     var body: some View {
         let area = state.focus.flatMap { state.isOpen($0) ? $0 : nil }
@@ -222,15 +221,10 @@ struct MaydanFoot: View {
             }
         }
         .animation(Motion.morph, value: area)
-        .sheet(item: $setup) { l in
-            ExamSetupSheet(launch: l) { ready in
-                Task { try? await Task.sleep(for: .milliseconds(350)); study = ready }
-            }
-            .presentationDetents([.medium, .large])
-            .themed(.community(community))
-        }
-        .fullScreenCover(item: $study) { s in
-            StudySessionView(launch: s, community: community, code: course.code, postID: entry.post.id).themed(.community(community))
+        .sheet(item: $exam) { l in
+            ExamWindow(launch: l, community: community, code: course.code, postID: entry.post.id)
+                .presentationDetents([.large])
+                .themed(.community(community))
         }
     }
 
@@ -270,7 +264,7 @@ struct MaydanFoot: View {
             split
             button(L("اختبر نفسك", "Test yourself"), "test", theme.pack.gold) {
                 let title = xs.count == 1 ? xs[0].title : (entry.pack.title ?? L("بنك الأسئلة", "Question bank"))
-                setup = StudyLaunch(title: title, nodes: xs, mode: PackData.studiesAsCards(xs, summary: false) ? .cards : .quiz)
+                exam = ExamLaunch(title: title, all: entry.pack.bank.leaves.compactMap(ExamItem.init), selected: xs.leaves.compactMap(ExamItem.init))
             }
             .disabled(none).opacity(none ? 0.35 : 1)
             split

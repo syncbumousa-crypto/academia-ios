@@ -251,6 +251,8 @@ struct PaneBody: View {
 
     /// نافذةُ البطاقة المفتوحة
     @State private var card: CardLaunch?
+    /// إعادةُ اختبارٍ من السجلّ
+    @State private var exam: ExamLaunch?
 
     /// ما يُترك في القاع كي لا تختفي آخرُ الصفوف خلف الشقوق
     private var foot: CGFloat { notchStart + notchEnd > 0 ? 44 : 14 }
@@ -259,6 +261,9 @@ struct PaneBody: View {
         pane
             .sheet(item: $card) { l in
                 CardWindow(launch: l, state: state, community: community, course: course).themed(.community(community))
+            }
+            .sheet(item: $exam) { l in
+                ExamWindow(launch: l, community: community, code: course.code, postID: entry.post.id).presentationDetents([.large]).themed(.community(community))
             }
     }
 
@@ -270,6 +275,11 @@ struct PaneBody: View {
             BookPane(entry: entry, state: state, size: size, foot: foot, touch: compact)
         case .summary:
             SummaryPane(entry: entry, state: state, community: community, size: size, foot: foot, touch: compact) { c in card = state.launch(c.id, .summary) }
+        case .bank where state.bankTab == .log:
+            ExamLog(entry: entry, community: community, size: size, foot: foot) { title, items in
+                exam = ExamLaunch(title: title, all: items, selected: items, direct: true)
+            }
+            .transition(.opacity)
         case .bank:
             PackTree(area: .bank, nodes: entry.pack.bank, state: state, community: community, size: size, touch: compact, foot: foot, head: 14) { n in card = state.launch(n.id, .bank) }
         }
