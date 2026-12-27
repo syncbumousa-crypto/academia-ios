@@ -464,7 +464,10 @@ struct ExamBlock: View {
         }
         .buttonStyle(PressScale())
         .allowsHitTesting(!open)
-        .sensoryFeedback(trigger: run.picks[turn.id]) { _, p in p == i ? (i == turn.item.correct ? .success : .error) : nil }
+        .sensoryFeedback(trigger: run.picks[turn.id]) { (_: Int?, p: Int?) -> SensoryFeedback? in
+            guard let p, p == i else { return nil }
+            return i == turn.item.correct ? SensoryFeedback.success : SensoryFeedback.error
+        }
     }
 }
 

@@ -293,25 +293,26 @@ struct SummaryPane: View {
     let entry: MaydanEntry
     let state: MaydanState
     let community: Community
+    let course: Course
     let size: CGSize
     let foot: CGFloat
     let touch: Bool
+    @Binding var showAccount: Bool
     var onOpen: (Concept) -> Void
 
     var body: some View {
         let xs = state.concepts
+        // الصفحةُ المبرمَجة هي «لوحُ» مجلدها، وعرضا الجدول والأوراق لبطائقه إن كانت له
+        let page = state.openFolder?.space.flatMap { state.summaryView == .tree || xs.isEmpty ? $0 : nil }
         Group {
             if state.folder == nil {
                 SummaryWaiting(size: size)
+            } else if let page {
+                SpacePane(entry: entry, state: state, page: page, community: community, course: course, size: size, foot: foot, showAccount: $showAccount)
             } else if xs.isEmpty {
-                VStack(spacing: 8) {
-                    Text(state.openFolder?.space != nil ? L("هذه صفحةٌ مبرمجة", "This is a programmed page") : L("لا مفاهيم في هذا المجلد", "No concepts in this folder"))
-                        .font(.postText(size: 15, weight: .bold)).foregroundStyle(theme.pack.name)
-                    if state.openFolder?.space != nil {
-                        Text(L("تُفتح الآن من الموقع", "Opens on the website for now")).font(.postText(size: 13, weight: .medium)).foregroundStyle(theme.pack.soft)
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                Text(L("لا مفاهيم في هذا المجلد", "No concepts in this folder"))
+                    .font(.postText(size: 15, weight: .bold)).foregroundStyle(theme.pack.name)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 switch state.summaryView {
                 case .table: ConceptTable(items: xs, headers: state.openFolder?.headers ?? [], state: state, community: community, size: size, foot: foot, onOpen: onOpen)
@@ -320,7 +321,7 @@ struct SummaryPane: View {
                 }
             }
         }
-        .id("\(state.folder ?? "")·\(state.solo)·\(state.summaryView.rawValue)")
+        .id("\(state.folder ?? "")·\(state.solo)·\(page == nil ? state.summaryView.rawValue : "sp")")
         .transition(.opacity)
         .frame(width: size.width, height: size.height)
     }

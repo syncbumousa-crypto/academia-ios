@@ -274,7 +274,7 @@ struct PaneBody: View {
         case .references:
             BookPane(entry: entry, state: state, size: size, foot: foot, touch: compact)
         case .summary:
-            SummaryPane(entry: entry, state: state, community: community, size: size, foot: foot, touch: compact) { c in card = state.launch(c.id, .summary) }
+            SummaryPane(entry: entry, state: state, community: community, course: course, size: size, foot: foot, touch: compact, showAccount: $showAccount) { c in card = state.launch(c.id, .summary) }
         case .bank where state.bankTab == .log:
             ExamLog(entry: entry, community: community, size: size, foot: foot) { title, items in
                 exam = ExamLaunch(title: title, all: items, selected: items, direct: true)
