@@ -72,6 +72,8 @@ struct CourseSections: View {
             .animation(.smooth(duration: 0.3), value: tabsStyle)
             content
         }
+        // عرضُ الأقسام عرضُ الصفحة دائمًا: ما اتّسع في قسمٍ (اسمُه في الشريط أو مساهمةٌ فيه) لا يوسّع الصفحة ولا شريط البحث معها
+        .frame(minWidth: 0, maxWidth: .infinity)
         .task(id: course.key(lab: isLab)) { await store.load() }
         // زرّ «ساهم» دائرةٌ طافية في زاوية الشاشة — يُعلَن للصفحة التي تحمل هذه الأقسام
         .preference(key: ContributeFabKey.self, value: selected.map { tab in
@@ -249,16 +251,19 @@ struct CourseSections: View {
                     Button { withAnimation(Motion.morph) { selected = t } } label: {
                         HStack(spacing: 5) {
                             icon(t, on: on, size: 18)
-                            if on { Text(t.title(community).now).font(.plex(.caption, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1).fixedSize()
+                            if on { Text(t.title(community).now).font(.plex(.caption, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1).minimumScaleFactor(0.75)
                                 .transition(.opacity.combined(with: .scale(scale: 0.8))) }
                         }
-                        .padding(.horizontal, on ? 12 : 9).frame(height: 38)
+                        .padding(.horizontal, on ? 12 : 3).frame(height: 38)
+                        // غيرُ المختار يتقاسم ما بقي، فيضيق قليلًا إذا طال اسمُ المختار («الغياب والتأخير») بدل أن يخرج الشريط عن الشاشة
                         .frame(maxWidth: on ? nil : .infinity)
+                        .contentShape(Rectangle())
                         .background {
                             if on { Capsule().fill(tabColor(t).opacity(0.24)).matchedGeometryEffect(id: "gb", in: ns) }
                         }
                     }
                     .buttonStyle(.plain)
+                    .layoutPriority(on ? 1 : 0)
                 }
             }
             .padding(4)
