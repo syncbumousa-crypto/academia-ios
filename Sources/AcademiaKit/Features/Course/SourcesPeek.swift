@@ -5,7 +5,20 @@ import QuickLook
 @MainActor @Observable
 final class SourcesDrawer {
     static let shared = SourcesDrawer()
-    var open: String?
+    private(set) var open: String?
+    /// آخرُ ما طُوي: يبقى فوق جيرانه حتّى يتمّ انطواؤه
+    private var last: String?
+
+    func set(_ id: String, _ on: Bool) {
+        if on {
+            if open != id { last = open }
+            open = id
+        } else if open == id {
+            last = id
+            open = nil
+        }
+    }
+    func level(_ id: String) -> Double { open == id ? 10 : last == id ? 5 : 0 }
 }
 
 /// «المصادر» في المساهمة: كبسولةُ الدرج تبيّن ما فيها (مجلداتُه بألوانها وعددُه)، ثمّ العنوان، ثمّ الوصف.
@@ -20,16 +33,16 @@ struct SourcesPeek: View {
     /// المجلد المفتوح داخل الدرج (‎nil‎ الجذر)
     @State private var folder: String?
     @State private var preview: URL?
-    @AppStorage(SourcesStyle.key) private var rawStyle = SourcesStyle.chip.rawValue
-    /// عرض النافذة: عرضُ العمود، ولا يزيد على ٣٤٠
+    /// عرض النافذة: عرضُ العمود، ولا يزيد على ٣٤٠. وعرضُ الكبسولة المطويّة: قدرُ محتواها
     @State private var column: CGFloat = 260
-    private var style: SourcesStyle { SourcesStyle(rawValue: rawStyle) ?? .chip }
+    @State private var chip: CGFloat = 0
+    private static let motion = Animation.spring(response: 0.42, dampingFraction: 0.9)
 
     private var title: String { (data.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if !data.tree.isEmpty { capsule.zIndex(open ? 10 : 0) }
+            if !data.tree.isEmpty { capsule.zIndex(10) }
             if !title.isEmpty {
                 Text(title).font(.postText(size: hSize == .compact ? 16 : 17, weight: .bold)).foregroundStyle(theme.ink)
             }
@@ -40,7 +53,6 @@ struct SourcesPeek: View {
             }
         }
         .quickLookPreview($preview)
-        .onChange(of: open) { _, now in if !now { folder = nil } }
     }
 
     private var cap: (bg: Color, line: Color, open: Color, tx: Color, mut: Color) {
@@ -52,66 +64,69 @@ struct SourcesPeek: View {
     /// الكبسولة بقدر محتواها، وتحجز قدَّها المطويّ وحده: النافذةُ فوق ما تحتها — فلا يتحرّك شيءٌ حولها
     private var capsule: some View {
         header(false).hidden()
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { chip = $0 }
             .frame(maxWidth: 340, alignment: .leading)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { column = $0 }
-            .overlay(alignment: .topLeading) {
-                panel
-                    .frame(minWidth: open ? column : 0, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            .overlay(alignment: .topLeading) { panel }
     }
 
-    /// سطرُ الكبسولة: ما فيها، وسهمُها
+    /// سطرُ الكبسولة. هو نفسُه مطويّةً ومفتوحة (الخطّ والأيقونات بقدٍّ واحد): لا يتبدّل إلّا ارتفاعُه وحشوتُه ولونُه — فلا قفزة
     private func header(_ on: Bool) -> some View {
         let c = cap
-        let quiet = !on
-        let icon: CGFloat = quiet ? 17 : 21
-        return HStack(spacing: quiet ? 7 : 9) {
-            if quiet && style == .words {
-                Image(systemName: "folder").font(.system(size: 12, weight: .medium)).foregroundStyle(c.mut)
-            } else {
-                HStack(spacing: quiet ? -4 : -6) {
-                    ForEach(data.tree.prefix(4)) { n in SourceGlyph(node: n, size: icon) }
-                }
-                .saturation(quiet && style == .gray ? 0 : 1)
-                .opacity(quiet && style == .gray ? 0.6 : quiet ? 0.85 : 1)
+        return HStack(spacing: 7) {
+            HStack(spacing: -4) {
+                ForEach(data.tree.prefix(4)) { n in SourceGlyph(node: n, size: 18) }
             }
-            if quiet && style == .icons {
-                Text(verbatim: "\(data.files.count)").font(.postText(size: 12, weight: .semibold)).foregroundStyle(c.mut)
-            } else {
-                Text(summary).font(.postText(size: quiet ? 12 : 13.5, weight: quiet ? .semibold : .bold))
-                    .foregroundStyle(quiet ? c.mut : c.tx).lineLimit(1).truncationMode(.middle)
-            }
-            Image(systemName: "chevron.down").font(.system(size: quiet ? 8 : 10, weight: .bold)).foregroundStyle(c.mut)
+            .opacity(on ? 1 : 0.88)
+            Text(summary).font(.postText(size: 12.5, weight: .semibold))
+                .foregroundStyle(on ? c.tx : c.mut).lineLimit(1).truncationMode(.middle)
+            Image(systemName: "chevron.down").font(.system(size: 8.5, weight: .bold)).foregroundStyle(c.mut)
                 .rotationEffect(.degrees(on ? 180 : 0))
-            if on { Spacer(minLength: 0) }
         }
-        .padding(.horizontal, on ? 15 : style.pad)
-        .frame(height: on ? 44 : style.height)
+        .padding(.horizontal, on ? 15 : 11)
+        .frame(height: on ? 44 : 30)
     }
 
+    /// ارتفاع ما تحت السطر، محسوبًا (لا مقيسًا) ليتحرّك من أوّل إطار
+    private var windowHeight: CGFloat {
+        let inside: SourceNode? = folder.flatMap { SourceNode.find($0, in: data.tree) }
+        let n = (inside?.children ?? data.tree).count
+        let rows: CGFloat = n == 0 ? 42 : min(206, CGFloat(n) * 39 + 11)
+        return rows + (inside == nil ? 0 : 34)
+    }
+
+    private func toggle() {
+        if !open { folder = nil }
+        withAnimation(Self.motion) { open.toggle() }
+    }
+
+    /// صندوقٌ واحدٌ يكبر من قدّ الكبسولة إلى قدّ النافذة: عرضُه وارتفاعُه وزاويتُه ولونُه معًا بنابضٍ واحد، وما فيه ثابتٌ ينكشف
     private var panel: some View {
         let c = cap
-        let shape = RoundedRectangle(cornerRadius: open ? 24 : style.height / 2, style: .continuous)
-        let fill: Color = open ? c.open : style.filled ? c.bg : .clear
-        let line: Color = open || style.lined ? c.line : .clear
+        let shape = RoundedRectangle(cornerRadius: open ? 24 : 15, style: .continuous)
         return VStack(alignment: .leading, spacing: 0) {
-            Button { withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) { open.toggle() } } label: {
+            Button(action: toggle) {
                 header(open)
-                    .background(open ? Color.black.opacity(theme.isDark ? 0.18 : 0.04) : .clear)
-                    .contentShape(Rectangle().inset(by: -7))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.black.opacity(open ? (theme.isDark ? 0.18 : 0.04) : 0))
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(L("المصادر: ", "Sources: ") + summary)
-            if open { window(c.tx, c.mut).transition(.opacity) }
-        }
-        .background {
-            ZStack {
-                if open && theme.isDark { shape.fill(.ultraThinMaterial) }
-                shape.fill(fill)
+            if open {
+                VStack(spacing: 0) { window(c.tx, c.mut) }
+                    .frame(width: column, height: windowHeight, alignment: .top)
+                    .transition(.opacity)
             }
         }
-        .overlay { shape.strokeBorder(line, lineWidth: 1).allowsHitTesting(false) }
+        .frame(width: open ? column : (chip > 0 ? chip : nil), height: open ? 44 + windowHeight : 30, alignment: .topLeading)
+        .background {
+            ZStack {
+                if open && theme.isDark { shape.fill(.ultraThinMaterial).transition(.opacity) }
+                shape.fill(open ? c.open : c.bg)
+            }
+        }
+        .overlay { shape.strokeBorder(c.line, lineWidth: 1).allowsHitTesting(false) }
         .clipShape(shape)
         .shadow(color: .black.opacity(open ? 0.35 : 0), radius: 14, y: 8)
     }
@@ -137,7 +152,7 @@ struct SourcesPeek: View {
         }
         if list.isEmpty {
             Text(L("فارغ", "Empty")).font(.postText(size: 12)).foregroundStyle(mut)
-                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 12)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).frame(height: 42)
         } else {
             ScrollView {
                 VStack(spacing: 1) { ForEach(list) { n in row(n, tx, mut) } }.padding(6)
@@ -145,6 +160,7 @@ struct SourcesPeek: View {
             .scrollBounceBehavior(.basedOnSize)
             .frame(height: min(206, CGFloat(list.count) * 39 + 11))      // حدُّ الموقع، وما زاد يُمرَّر
             .id(folder ?? "root")
+            .transition(.opacity)
         }
     }
 
@@ -167,7 +183,7 @@ struct SourcesPeek: View {
         .buttonStyle(.plain)
     }
 
-    private func go(_ id: String?) { withAnimation(.snappy(duration: 0.25)) { folder = id } }
+    private func go(_ id: String?) { withAnimation(Self.motion) { folder = id } }
 
     private func tap(_ n: SourceNode) {
         guard case .file(let f) = n else { go(n.id); return }

@@ -59,7 +59,7 @@ struct PostCard: View {
                 switch post.section ?? .info {
                 case .abs: AbsPeek(data: absD)
                 case .grade: GradePeek(data: gD)
-                case .srcU, .srcP: SourcesPeek(data: sD, expanded: $expanded, open: Binding(get: { sourcesOpen }, set: { SourcesDrawer.shared.open = $0 ? post.id : nil })).zIndex(sourcesOpen ? 10 : 0)
+                case .srcU, .srcP: SourcesPeek(data: sD, expanded: $expanded, open: Binding(get: { sourcesOpen }, set: { SourcesDrawer.shared.set(post.id, $0) })).zIndex(SourcesDrawer.shared.level(post.id))
                 default: InfoPeek(data: d, course: course, expanded: $expanded)
                 }
                 reactRow(completeness: compact ? done : nil)
@@ -84,7 +84,7 @@ struct PostCard: View {
         .confirmationDialog(L("حذف مشاركتي؟", "Delete my contribution?"), isPresented: $confirmDelete, titleVisibility: .visible) {
             Button(L("حذف", "Delete"), role: .destructive) { Task { do { try await store.delete(post) } catch { self.error = error.localizedDescription } } }
         }
-        .zIndex(sourcesOpen ? 10 : 0)
+        .zIndex(SourcesDrawer.shared.level(post.id))
     }
 
     /// الاسم ثمّ «• قبل …» (يُبدَّل بالتاريخ الكامل بالضغط)

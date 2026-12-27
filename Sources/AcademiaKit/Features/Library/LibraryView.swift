@@ -63,8 +63,6 @@ struct LibraryView: View {
                                           coversPending: store.loading && store.covers.isEmpty)
                             .choreo(.shelf, 2)
 
-                            SourcesStyleBar()      // مؤقّت: لاختيار شكل كبسولة المصادر
-
                             if let code = centered ?? list.first?.code, let course = store.course(code) {
                                 CourseSections(community: community, course: course, inline: true, showAccount: $showAccount,
                                                labChoice: Binding(get: { labPicks[code] ?? false }, set: { labPicks[code] = $0 }))
