@@ -49,6 +49,9 @@ final class CourseStore {
         return xs.sorted { a, b in
             let am = a.uid != nil && a.uid == me, bm = b.uid != nil && b.uid == me
             if am != bm { return am }
+            // مساهمات المعاينة (🧪) أوّلًا فلا تضيع بين الحقيقيّة
+            let ad = a.id.hasPrefix("demo-"), bd = b.id.hasPrefix("demo-")
+            if ad != bd { return ad }
             if a.isPinned != b.isPinned { return a.isPinned }
             switch sort {
             case .best:
