@@ -119,6 +119,12 @@ struct DoctorEntry: Hashable, Identifiable, Sendable {
             guard let d = h["day"]?.int else { return nil }
             return OfficeHour(day: d, from: OfficeHour.time(h["from"]), to: OfficeHour.time(h["to"]))
         }
+        // الصيغة القديمة (‎days/from/to‎) كما يرحّلها الموقع
+        if j["hours"] == nil {
+            hours = (j["days"]?.array ?? []).compactMap { x in
+                x.int.map { OfficeHour(day: $0, from: OfficeHour.time(j["from"]), to: OfficeHour.time(j["to"])) }
+            }
+        }
     }
 
     /// مفتاح التجميع عبر المساهمات (`drTermKey`): بلا لقب ولا تشكيل، حروفٌ فقط
