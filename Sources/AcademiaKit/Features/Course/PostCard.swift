@@ -1251,70 +1251,9 @@ struct InfoPopup: View {
         .padding(.horizontal, 24)
     }
 
-    // «مواضيع المادة» كالموقع (‎shared/glass.css › .cmt-topics‎): لوحٌ زجاجيّ واحد، عنوانٌ بحبر الثيم وعددٌ رقاقةً
-    // بتروليّة، وكلّ موضوعٍ صفّ: رقمه الذهبيّ · وسم الفصل رقاقةً صغيرة · الاسم · زرّ نسخٍ بلا خلفيّة
+    // «مواضيع المادة»: ثيمها من اقتراحات الشريط تحت الكتب (‎TopicsCard‎)
     private var topicsCard: some View {
-        let list = data.topicList
-        let k = Live.dbl("topics.scale", 1.15)
-        let dark = theme.isDark
-        let ink = dark ? Color.white : Color(hex: 0x1b1a18)
-        let tint = dark ? Color(hex: 0x252525) : Color(hex: 0xf1f0ee)
-        let edge = Color.white.opacity(dark ? 0.09 : 0.85)
-        let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
-        let rows = VStack(spacing: 2) {
-            if list.isEmpty {
-                Text(L("لا توجد معلومات", "No data")).font(.postText(size: 12.5 * k)).foregroundStyle(ink.opacity(0.6))
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(8)
-            }
-            ForEach(Array(list.enumerated()), id: \.offset) { i, x in
-                HStack(spacing: 10) {
-                    Text(verbatim: "\(i + 1)").font(.postText(size: 9.5 * k, weight: .heavy)).foregroundStyle(Color(hex: 0x14233f))
-                        .frame(width: 17 * k, height: 17 * k).background(Circle().fill(Color(hex: 0xe1c172)))
-                    if !x.num.isEmpty {
-                        HStack(spacing: 3) {
-                            Text(L("فـ", "Ch")).font(.postText(size: 11 * k, weight: .bold)).foregroundStyle(ink.opacity(0.7))
-                            Text(verbatim: x.num).font(.postText(size: 11 * k, weight: .heavy)).foregroundStyle(ink)
-                        }
-                        .padding(.horizontal, 8).padding(.vertical, 2)
-                        .background(Capsule().fill(ink.opacity(0.08)))
-                        .fixedSize()
-                    }
-                    Text(x.name.isEmpty ? "—" : x.name).font(.postText(size: 13 * k, weight: .bold)).foregroundStyle(ink)
-                        .lineLimit(1).truncationMode(.tail)
-                    Spacer(minLength: 0)
-                    if !x.name.isEmpty { TopicCopy(text: x.name, side: 34, ink: ink) }
-                }
-                .padding(.horizontal, 8).padding(.vertical, 7)
-            }
-        }
-        .padding(.top, 6).padding(.bottom, 6).padding(.leading, 10).padding(.trailing, 8)
-        return VStack(spacing: 2) {
-            HStack(spacing: 10) {
-                Text(L("مواضيع المادة", "Course topics")).font(.display(size: 15 * k, weight: .bold)).foregroundStyle(ink)
-                Spacer(minLength: 0)
-                Text(verbatim: "\(list.count)").font(.postText(size: 12 * k, weight: .bold)).foregroundStyle(.white)
-                    .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(Capsule().fill(Color(hex: 0x2c5e65)))
-            }
-            .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 10)
-            .overlay(alignment: .bottom) { Rectangle().fill(ink.opacity(0.1)).frame(height: 1) }
-            .padding(.horizontal, 6)
-            // بطول القائمة ما وسعتها النافذة، وإلّا تُمرَّر
-            ViewThatFits(in: .vertical) {
-                rows
-                ScrollView { rows }
-            }
-            .frame(maxHeight: min(520, UIScreen.main.bounds.height * 0.58))
-        }
-        .padding(6)
-        .background {
-            shape.fill(.ultraThinMaterial).overlay(shape.fill(tint.opacity(0.84)))
-        }
-        .overlay(shape.strokeBorder(edge, lineWidth: 1))
-        .clipShape(shape)
-        .shadow(color: .black.opacity(dark ? 0.3 : 0.1), radius: 25, y: 22)
-        .frame(maxWidth: 440)
-        .padding(.horizontal, 20)
+        TopicsCard(list: data.topicList.map { (num: $0.num, name: $0.name) })
     }
 }
 
