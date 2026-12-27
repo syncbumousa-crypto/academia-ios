@@ -243,8 +243,8 @@ struct CourseSections: View {
         }
     }
 
-    /// ٢ · شريطٌ زجاجيّ: أيقوناتٌ في كبسولة، والمختار تنزلق خلفه حبّةٌ ويظهر اسمه. و«الميدان» أيقونتُه رسمُ زرّه في الموقع،
-    /// يكبر حين يُختار فيصير الزرَّ نفسه (فاسمُه فيه لا بجنبه)، وعليه بطاقة السعر «دورات»
+    /// ٢ · شريطٌ زجاجيّ: أيقوناتٌ في كبسولة، والمختار تنزلق خلفه حبّةٌ ويظهر اسمه. و«الميدان» رزمةُ بطاقاتٍ تنفرد حين يُختار،
+    /// واسمُه وبطاقةُ «دورات» جزءٌ منها (‎MaydanMark‎)
     private var glassBarStrip: some View {
         HStack(spacing: 10) {
             groupsDoor
@@ -278,10 +278,6 @@ struct CourseSections: View {
             }
             .padding(4)
             .modifier(FloatingGlassCapsule())
-            // فوق الزجاج لا داخله: البطاقة تطلع عن حافّة الشريط العليا فلا يقصّها
-            .overlay(alignment: .topTrailing) {
-                if tabs.contains(.maydan) { MaydanTag(open: selected == .maydan, bar: 46, inset: 4) }
-            }
         }
         .padding(.horizontal, 14).padding(.vertical, 4)
     }
