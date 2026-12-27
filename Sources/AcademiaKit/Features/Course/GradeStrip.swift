@@ -95,7 +95,13 @@ private struct GradeScroller: View {
     let dark: Bool
     @Binding var opened: Bool
     /// ٠ الكبيرة · ١ الصغيرة
-    @State private var p: CGFloat = 0
+    @State private var p: Double = 0
+    // الشفافيّات ‎Double‎ صراحةً: خلطُ ‎CGFloat‎ بها داخل ‎.opacity‎ يُلبس على المترجم
+    private var mainNames: Double { max(0.0, 1.0 - p * 1.6) }
+    private var mainFade: Double { 1.0 - p * 0.6 }
+    private var smallNames: Double { max(0.0, p * 2.0 - 1.0) }
+    private var smallFade: Double { min(1.0, p * 3.0) }
+    private var edgeFade: Double { max(0.0, 1.0 - p * 2.2) }
     @State private var pos: ScrollPosition
 
     init(plan: GradePlan, small: GradePage, width: CGFloat, rtl: Bool, labelColor: Color, mutedColor: Color,
@@ -116,11 +122,11 @@ private struct GradeScroller: View {
         .scrollPosition($pos)
         .defaultScrollAnchor(rtl ? .trailing : .leading)
         .scrollTargetBehavior(EndsSnap())
-        .onScrollGeometryChange(for: CGFloat.self) { g in
-            let room = g.contentSize.width - g.containerSize.width
-            guard room > 1 else { return 0 }
-            let x = min(1, max(0, g.contentOffset.x / room))
-            return rtl ? 1 - x : x
+        .onScrollGeometryChange(for: Double.self) { g in
+            let room = Double(g.contentSize.width) - Double(g.containerSize.width)
+            guard room > 1.0 else { return 0.0 }
+            let x: Double = min(1.0, max(0.0, Double(g.contentOffset.x) / room))
+            return rtl ? 1.0 - x : x
         } action: { _, new in
             p = new
             if opened != (new > 0.5) { opened = new > 0.5 }
@@ -133,14 +139,14 @@ private struct GradeScroller: View {
 
     private var mainPage: some View {
         GradePageView(page: plan.main, y: plan.y, height: plan.height, rtl: rtl, labelColor: labelColor,
-                      mutedColor: mutedColor, dark: dark, labelOpacity: max(0, 1 - p * 1.6))
-            .opacity(1 - p * 0.6)
+                      mutedColor: mutedColor, dark: dark, labelOpacity: mainNames)
+            .opacity(mainFade)
     }
 
     private var smallPage: some View {
         GradePageView(page: small, y: plan.y, height: plan.height, rtl: rtl, labelColor: labelColor,
-                      mutedColor: mutedColor, dark: dark, labelOpacity: max(0, p * 2 - 1))
-            .opacity(min(1, p * 3))
+                      mutedColor: mutedColor, dark: dark, labelOpacity: smallNames)
+            .opacity(smallFade)
     }
 
     private func go(small open: Bool) {
@@ -151,13 +157,14 @@ private struct GradeScroller: View {
     private var foldedEdge: some View {
         let n = small.segs.count
         let e = plan.edge
-        let drop = min(2, 8 / CGFloat(max(n, 1)))
+        let drop: CGFloat = min(CGFloat(2), CGFloat(8) / CGFloat(max(n, 1)))
         return Button { go(small: true) } label: {
             ZStack(alignment: .topLeading) {
                 ForEach(0..<n, id: \.self) { i in
-                    let x = 5 + CGFloat(i) * 8
+                    let x: CGFloat = 5 + CGFloat(i) * 8
+                    let tall: CGFloat = max(CGFloat(4), GradePlan.bar - CGFloat(i) * drop)
                     RoundedRectangle(cornerRadius: 2).fill(small.segs[i].color)
-                        .frame(width: 6, height: max(4, GradePlan.bar - CGFloat(i) * drop))
+                        .frame(width: 6, height: tall)
                         .position(x: rtl ? e - x : x, y: plan.y + GradePlan.bar / 2)
                 }
                 Text(verbatim: "+\(n)").font(.display(size: 12, weight: .bold)).foregroundStyle(mutedColor).fixedSize()
@@ -167,7 +174,7 @@ private struct GradeScroller: View {
             .contentShape(Rectangle().inset(by: -8))
         }
         .buttonStyle(.plain)
-        .opacity(max(0, 1 - p * 2.2))
+        .opacity(edgeFade)
         .allowsHitTesting(p < 0.5)
         .accessibilityLabel(L("افتح \(n) بنود صغيرة", "Open \(n) small items"))
     }
@@ -180,7 +187,7 @@ private struct GradeScroller: View {
                 .contentShape(Rectangle().inset(by: -8))
         }
         .buttonStyle(.plain)
-        .opacity(max(0, p * 2 - 1))
+        .opacity(smallNames)
         .allowsHitTesting(p >= 0.5)
         .accessibilityLabel(L("رجوع للبنود الكبيرة", "Back to main items"))
     }
@@ -203,7 +210,7 @@ private struct GradePageView: View {
     let labelColor: Color
     let mutedColor: Color
     let dark: Bool
-    var labelOpacity: CGFloat = 1
+    var labelOpacity: Double = 1
 
     private func fx(_ x: CGFloat) -> CGFloat { rtl ? page.width - x : x }
 
@@ -265,7 +272,8 @@ private struct GradePageView: View {
 
     private func lineY(_ s: GradeSeg, _ n: Int) -> CGFloat {
         let h = GradePlan.line
-        let top = s.up ? y - page.thread - CGFloat(s.lines.count) * h : y + GradePlan.bar + page.thread
+        let block: CGFloat = CGFloat(s.lines.count) * h
+        let top: CGFloat = s.up ? (y - page.thread - block) : (y + GradePlan.bar + page.thread)
         return top + (CGFloat(n) + 0.5) * h
     }
 
@@ -276,8 +284,9 @@ private struct GradePageView: View {
         return Path { q in
             q.move(to: CGPoint(x: a, y: y0))
             q.addLine(to: CGPoint(x: a, y: y0 + 2 * d))
-            q.addLine(to: CGPoint(x: b, y: y0 + (page.thread - 3) * d))
-            q.addLine(to: CGPoint(x: b, y: y0 + (page.thread - 1) * d))
+            let near: CGFloat = page.thread - 3, tip: CGFloat = page.thread - 1
+            q.addLine(to: CGPoint(x: b, y: y0 + near * d))
+            q.addLine(to: CGPoint(x: b, y: y0 + tip * d))
         }
     }
 }
@@ -469,7 +478,9 @@ struct GradePlan {
         guard let first = ix.first, let last = ix.last else { return [] }
         var off: [CGFloat] = [0]
         for k in 1..<max(1, ix.count) { off.append(off[k - 1] + (t[ix[k - 1]] + t[ix[k]]) / 2 + gap) }
-        let lo = t[first] / 2, hi = w - t[last] / 2 - off[ix.count - 1]
+        let end: CGFloat = off[off.count - 1]
+        let lo: CGFloat = t[first] / 2
+        let hi: CGFloat = w - t[last] / 2 - end
         if hi < lo - 0.01 { return nil }
         var blocks: [(v: CGFloat, n: CGFloat)] = []
         for (k, i) in ix.enumerated() {
