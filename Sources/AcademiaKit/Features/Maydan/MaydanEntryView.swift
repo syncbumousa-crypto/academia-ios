@@ -137,6 +137,7 @@ struct MaydanSheet: View {
                     GeometryReader { g in
                         ScrollView(.vertical, showsIndicators: false) { board(fill: g.size.height) }
                             .scrollBounceBehavior(.basedOnSize)
+                            .holdsStill()
                     }
                 } else if state.maximized {
                     // المساهمةُ في النافذة المكبَّرة: لا مشغّلٌ ثانٍ ولا كتابٌ ثانٍ تحتها
@@ -268,13 +269,13 @@ struct MaydanFoot: View {
     var body: some View {
         let area = state.focus.flatMap { state.isOpen($0) ? $0 : nil }
         Group {
-            if area == .bank || (area == .references && !entry.pack.references.isEmpty) || (area == .summary && (hides || board)) {
+            if area == .bank || (area == .references && !entry.pack.references.isEmpty) || (area == .summary && (hides || board || papers)) {
                 VStack(spacing: 0) {
                     GripLine(label: state.footFolded ? L("إظهار الأدوات", "Show tools") : L("طيّ الأدوات", "Fold tools")) {
                         withAnimation(Motion.morph) { state.footFolded.toggle() }
                     }
                     if !state.footFolded {
-                        Group { if area == .bank { bank } else if area == .summary { Group { if board { BoardZoom(state: state) } else { HideAll(state: state) } }.frame(maxWidth: .infinity) } else { source } }
+                        Group { if area == .bank { bank } else if area == .summary { Group { if board { BoardZoom(state: state) } else if papers { PaperMap(state: state) } else { HideAll(state: state) } }.frame(maxWidth: .infinity) } else { source } }
                             .padding(.top, 2)
                             .transition(.opacity.combined(with: .offset(y: -6)))
                     }
@@ -295,6 +296,8 @@ struct MaydanFoot: View {
 
     /// وللّوحة كبسولةُ التكبير
     private var board: Bool { state.summaryView == .tree && state.boardFrame != nil }
+    /// وللأوراق خريطةُ مربّعاتها
+    private var papers: Bool { state.summaryView == .cards && state.folder != nil && !state.concepts.isEmpty }
 
     // MARK: البنك
 

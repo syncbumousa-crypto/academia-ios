@@ -445,8 +445,7 @@ struct PricePicker: View {
                 }
             }
             .scrollBounceBehavior(.basedOnSize)
-            .frame(maxHeight: 300)
-            .fixedSize(horizontal: false, vertical: true)
+            .hugHeight(300)
             Rectangle().fill(theme.pack.line).frame(height: 1)
             HStack {
                 Text(L("المجموع", "Total")).font(.postText(size: 13.5, weight: .bold)).foregroundStyle(theme.pack.soft)

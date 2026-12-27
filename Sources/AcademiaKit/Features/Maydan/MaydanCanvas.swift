@@ -440,7 +440,7 @@ private struct BoardWorld: View {
         let id = it.id, r = shown(id)
         let lifted: Bool = { if case .move(let m, _)? = act { return m == id }; return false }()
         let aimed: Bool = { if case .wire(_, _, _, let t?)? = act { return t == id }; return false }()
-        return BoardCard(item: it, community: community, chosen: state.card == id || aimed || state.pointed == id, lifted: lifted)
+        return BoardCard(item: it, community: community, state: state, chosen: state.card == id || aimed || state.pointed == id, lifted: lifted)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in if abs((sizes[id] ?? 0) - h) > 0.5 { sizes[id] = h } }
             .onTapGesture { tap(it) }
             .offset(x: r.minX - zero.x, y: r.minY - zero.y)
@@ -617,6 +617,7 @@ private struct BoardCard: View {
     @Environment(\.theme) private var theme
     let item: Concept
     let community: Community
+    let state: MaydanState
     var chosen = false
     var lifted = false
 
@@ -649,7 +650,7 @@ private struct BoardCard: View {
                 .shadow(color: .black.opacity(dark ? 0.25 : 0.08), radius: lifted ? 14 : 6, y: lifted ? 10 : 4)
         }
         .overlay(alignment: .topLeading) {
-            NumberDisc(item: item, community: community, size: 30).offset(x: BoardPlan.wide * 0.7 - 15, y: -36)
+            NumberDisc(item: item, community: community, size: 30, state: state).offset(x: BoardPlan.wide * 0.7 - 15, y: -36)
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .contain)

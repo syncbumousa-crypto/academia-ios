@@ -133,7 +133,7 @@ private struct TableLine: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
                         .onTapGesture { state.focus = .summary; state.cell = nil; state.row = on ? nil : it.id }
                         .accessibilityAddTraits(.isButton).accessibilityLabel(L("تحديد الصف \(it.number)", "Select row \(it.number)"))
-                } else { NumberDisc(item: it, community: community, size: slim ? 31 : tight ? 36 : 44) }
+                } else { NumberDisc(item: it, community: community, size: slim ? 31 : tight ? 36 : 44, state: state) }
             }
             .frame(width: num)
             if it.selfAnswering {

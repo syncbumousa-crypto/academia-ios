@@ -205,8 +205,10 @@ final class MaydanState {
     var folder: String?
     /// المجلدُ المفتوح المضغوط ثانيةً: ما فيه هو وحدَه بلا مجلداته
     var solo = false
-    /// الورقةُ التي وقف عندها في «أوراق»
-    var paper = 0
+    /// «أوراق» كلّ مجلد: في أيّ المربّعات التسعة كلُّ ورقةٍ أُرسلت إلى طرف (يبقى على الجهاز)، وترتيبُ كلّ رزمة، وما يُعرض وحدَه من المربّعات
+    var piles: [String: [String: Int]] = [:]
+    var pileOrder: [String: [String]] = [:]
+    var pileFocus: [String: Set<Int>] = [:]
     /// مفهومٌ أُشير إليه من الكتاب أو من سؤال
     var pointed: String?
     // العددُ أو الوقت — لكلّ مساحةٍ حالُها
@@ -220,6 +222,13 @@ final class MaydanState {
     var bookOpen = false
     var source = 0
     var page = 0
+    /// تظليلاتٌ مؤطّرةٌ في صفحتها: ما أُشير إليه من الملخّص، أو ما حدّده صاحبُها
+    var framed: Set<String> = []
+    var ask: Ask?
+    /// أداةُ التظليل المختارة في التحرير، وحبرُ كلّ أداة
+    var tool: MarkTool?
+    var inkPen = LocalPrefs.get("maydan.ink", as: String.self).flatMap(MarkInk.init) ?? .y
+    var inkBox = LocalPrefs.get("maydan.inkb", as: String.self).flatMap(MarkInk.init) ?? .b
     // الشروح
     var playing: String?
     // التحرير: ما يُسمّى الآن، والصفُّ المحدَّد في الجدول (‎h:‎ للترويسة)، والخانةُ التي يُكتب فيها
@@ -245,7 +254,13 @@ final class MaydanState {
     private var linkMap: [String: [String]] {
         if let m = linkMemo { return m }
         var m: [String: [String]] = [:]
-        for n in entry.pack.bank.leaves { if case .question(let q) = n { for l in q.links { m[l, default: []].append(q.recordID) } } }
+        for n in entry.pack.bank.leaves {
+            switch n {
+            case .question(let q): for l in q.links { m[l, default: []].append(q.recordID) }
+            case .card(let c): for l in c.links { m[l, default: []].append(c.recordID) }
+            default: break
+            }
+        }
         linkMemo = m
         return m
     }
@@ -305,6 +320,7 @@ final class MaydanState {
     init(entry: MaydanEntry) {
         self.entry = entry
         if let v = LocalPrefs.get("maydan.view", as: String.self).flatMap(SummaryView.init) { summaryView = v }
+        piles = LocalPrefs.get("maydan.piles." + entry.post.id, as: [String: [String: Int]].self) ?? [:]
         if let v = LocalPrefs.get("maydan.book", as: String.self).flatMap(BookMode.init) { bookMode = v }
     }
 

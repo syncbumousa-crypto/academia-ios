@@ -537,8 +537,7 @@ struct FolderChooser: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .frame(width: 280)
-        .frame(maxHeight: 360)
-        .fixedSize(horizontal: false, vertical: true)
+        .hugHeight(360)
         .background(theme.surface)
     }
     private func line(_ id: String?, _ t: String, _ c: Color, _ d: Int) -> some View {

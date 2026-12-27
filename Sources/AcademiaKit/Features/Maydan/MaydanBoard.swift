@@ -266,6 +266,20 @@ struct PaneBody: View {
             .sheet(item: $exam) { l in
                 ExamWindow(launch: l, community: community, code: course.code, postID: entry.post.id).presentationDetents([.large]).themed(.community(community))
             }
+            .onChange(of: state.ask) { _, a in
+                guard area == .summary, let a else { return }
+                state.ask = nil
+                // بعد أن تُغلق القائمةُ الصغيرة: لا تُفتح نافذةٌ وأخرى تُغلق
+                Task {
+                    try? await Task.sleep(for: .milliseconds(380))
+                    switch a {
+                    case .card(let id): card = state.launch(id, .bank)
+                    case .exam(let t, let ids):
+                        let xs = entry.pack.bank.leaves.filter { ids.contains($0.id) }.compactMap(ExamItem.init)
+                        exam = ExamLaunch(title: t, all: xs, selected: xs)
+                    }
+                }
+            }
     }
 
     @ViewBuilder private var pane: some View {

@@ -77,7 +77,22 @@ private struct HugWidth: Layout {
         subviews.first?.place(at: b.origin, proposal: ProposedViewSize(width: b.width, height: b.height))
     }
 }
-extension View { func hug(_ limit: CGFloat) -> some View { HugWidth(limit: limit) { self } } }
+/// بقامة ما فيه ولا يتعدّى حدًّا: وما زاد يُمرَّر داخله
+private struct HugHeight: Layout {
+    let limit: CGFloat
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let s = subviews.first else { return .zero }
+        let full = s.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        return CGSize(width: full.width, height: min(limit, ceil(full.height)))
+    }
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: b.origin, proposal: ProposedViewSize(width: b.width, height: b.height))
+    }
+}
+extension View {
+    func hug(_ limit: CGFloat) -> some View { HugWidth(limit: limit) { self } }
+    func hugHeight(_ limit: CGFloat) -> some View { HugHeight(limit: limit) { self } }
+}
 
 // MARK: - الدائرة: الكرةُ للإكمال والحلقةُ للمراحل (`cfSVG`)
 

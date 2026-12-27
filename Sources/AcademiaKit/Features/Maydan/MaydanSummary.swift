@@ -93,7 +93,6 @@ extension MaydanState {
             if !f.children.contains(where: { !$0.isFolder }) { solo = false }
         } else { solo = false }
         folder = f.id
-        paper = 0
     }
 
     /// المثلّثُ يفتح ويطوي ولا يختار — وطيُّ ما فيه المختارُ ينقل الاختيارَ إليه
@@ -101,7 +100,7 @@ extension MaydanState {
         if expanded.contains(f.id) {
             expanded.remove(f.id)
             if folder == f.id { solo = false }
-            else if let s = folder, f.children.contains(where: { Self.has($0, s) }) { folder = f.id; solo = false; paper = 0 }
+            else if let s = folder, f.children.contains(where: { Self.has($0, s) }) { folder = f.id; solo = false }
         } else { expanded.insert(f.id) }
     }
 
@@ -119,6 +118,7 @@ extension MaydanState {
         withAnimation(Motion.pane) {
             if !isOpen(.references) { toggle(.references) }
             source = i; page = max(0, m.page - 1); bookOpen = true; focus = .references
+            framed = Set(m.group.map { g in entry.pack.marks.filter { $0.group == g }.map(\.id) } ?? [m.id])
         }
     }
 
@@ -135,7 +135,6 @@ extension MaydanState {
             if !isOpen(.summary) { toggle(.summary) }
             for f in t.dropLast() { expanded.insert(f.id) }
             folder = last.id; solo = false
-            if let i = concepts.firstIndex(where: { $0.id == id }) { paper = i }
             pointed = id
         }
     }
@@ -498,6 +497,9 @@ struct NumberDisc: View {
     var size: CGFloat = 46
     /// على ورقٍ كريميّ
     var paper = false
+    /// به: رقمُها يفتح ما رُبط بها، وما تحته يعلّمها
+    var state: MaydanState? = nil
+    @State private var open = false
 
     var body: some View {
         let done = PackProgress.shared.isDone(item.recordID)
@@ -521,9 +523,23 @@ struct NumberDisc: View {
         .frame(width: size, height: size)
         .environment(\.layoutDirection, .leftToRight)
         .contentShape(Circle())
-        .onTapGesture { withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { PackProgress.shared.toggleDone(item.recordID) } }
+        .onTapGesture(perform: toggle)
+        .overlay {
+            if state != nil {
+                VStack(spacing: 0) {
+                    Color.clear.contentShape(Rectangle()).onTapGesture { open = true }
+                    Color.clear.contentShape(Rectangle()).onTapGesture(perform: toggle)
+                }
+                .padding(.horizontal, -5).padding(.vertical, -9)
+            }
+        }
+        .popover(isPresented: $open) { if let state { RowLinks(item: item, state: state, community: community).presentationCompactAdaptation(.popover) } }
         .sensoryFeedback(.success, trigger: done) { _, n in n }
         .accessibilityElement().accessibilityAddTraits(.isButton)
         .accessibilityLabel(done ? L("مكتمل \(item.number)", "Done \(item.number)") : L("علّم \(item.number) مكتملًا", "Mark \(item.number) done"))
+        .accessibilityAction { toggle() }
+        .accessibilityAction(named: L("ما رُبط به", "Linked items")) { if state != nil { open = true } }
     }
+
+    private func toggle() { withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { PackProgress.shared.toggleDone(item.recordID) } }
 }

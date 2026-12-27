@@ -122,7 +122,9 @@ struct EditFoot: View {
             case .summary: summary
             case .bank: tree(.bank)
             case .videos: tree(.videos)
-            case .references: SourceTools(draft: draft)
+            case .references:
+                SourceTools(draft: draft)
+                if state.bookOpen, let f = state.file, BookShelf.shared.document(f) != nil { MarkTools(draft: draft) }
             }
             if draft.canUndo || draft.canRedo {
                 split
@@ -133,6 +135,7 @@ struct EditFoot: View {
                 .padding(2).toolCapsule()
             }
             if a == .summary, board { BoardZoom(state: state) }
+            if a == .summary, state.summaryView == .cards, state.folder != nil, !state.concepts.isEmpty { PaperMap(state: state) }
         }
         .padding(.vertical, 5)
         .fixedSize()
@@ -311,7 +314,7 @@ struct EditFoot: View {
             Rectangle().fill(theme.pack.line).frame(width: 1, height: 18)
             // أسئلةٌ وحدَها: تُربط بمفهومها في الملخّص
             if a == .bank, folders == 0, !state.entry.pack.summary.leaves.isEmpty {
-                LinkConcept(draft: draft, ids: Set(xs.map(\.id)))
+                LinkConcept(draft: draft, refs: Set(xs.map { draft.link(of: $0.id) }), key: Set(xs.map(\.id))) { draft.link(Set(xs.map(\.id)), to: $0) }
                 Rectangle().fill(theme.pack.line).frame(width: 1, height: 18)
             }
             ToolButton(glyph: "trash", title: L("حذف المحدد", "Delete selected"), color: Theme.danger) { withAnimation(Motion.morph) { draft.remove(Set(xs.map(\.id)), a) } }.padding(.horizontal, 3)

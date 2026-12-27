@@ -77,6 +77,7 @@ struct LibraryView: View {
                 }
                 .scrollDismissesKeyboard(.immediately)
                 .scrollIndicators(.hidden)
+                .holdsStill()
                 .refreshable { await store.refresh() }
                 .onScrollGeometryChange(for: ScrollProbe.self) { g in
                     ScrollProbe(y: g.contentOffset.y + g.contentInsets.top,

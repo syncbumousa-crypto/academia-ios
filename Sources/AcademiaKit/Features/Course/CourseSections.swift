@@ -852,6 +852,7 @@ struct CourseView: View {
                 }
                 .padding(.bottom, 40)
             }
+            .holdsStill()
         }
         .toolbar(.hidden, for: .navigationBar)
     }

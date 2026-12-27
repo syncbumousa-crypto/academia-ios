@@ -72,6 +72,8 @@ indirect enum PackNode: Identifiable, Hashable, Sendable {
         var joined = false
         var tint: String? = nil
         var optional = false
+        /// في البنك: المفاهيمُ التي تختبرها (`lk`)
+        var links: [String] = []
     }
 
     struct Question: Hashable, Sendable {
@@ -185,6 +187,7 @@ indirect enum PackNode: Identifiable, Hashable, Sendable {
         c.joined = j["ja"]?.bool ?? false
         c.tint = j["clr"]?.string
         c.optional = j["nr"]?.bool ?? false
+        c.links = (j["lk"]?.array ?? []).compactMap(\.string)
         return c
     }
 
@@ -314,6 +317,8 @@ struct HighlightMark: Identifiable, Hashable, Sendable {
     var text: String
     var color: String     // y · g · b · p
     var isBox: Bool
+    /// ما جُمّع معًا تظليلٌ واحد (`g`)
+    var group: String?
 
     /// كسورٌ من الصفحة
     struct Bar: Hashable, Sendable {
@@ -337,6 +342,7 @@ struct HighlightMark: Identifiable, Hashable, Sendable {
         text = j["tx"]?.string ?? ""
         color = j["col"]?.string ?? "y"
         isBox = j["kind"]?.string == "box"
+        group = j["g"]?.string
     }
 }
 

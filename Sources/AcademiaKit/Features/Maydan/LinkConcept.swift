@@ -32,11 +32,16 @@ extension MaydanDraft {
     }
 }
 
-/// ربطُ ما حُدِّد من الأسئلة بمفهومٍ في الملخّص: مجلدُه ثمّ رقمُه في جدوله. والخانةُ فارغةً تفكّ الربط
+/// ربطُ ما حُدِّد (أسئلةً أو تظليلات) بمفهومٍ في الملخّص: مجلدُه ثمّ رقمُه في جدوله. والخانةُ فارغةً تفكّ الربط
 struct LinkConcept: View {
     @Environment(\.theme) private var theme
     let draft: MaydanDraft
-    let ids: Set<String>
+    /// ما رُبط به كلٌّ منها الآن
+    let refs: Set<String?>
+    let key: Set<String>
+    /// والرقمُ الذي بعد الأخير صفٌّ جديد
+    var grows = false
+    let link: (String?) -> Void
     @State private var open = false
     @State private var folder: String?
     @State private var text = ""
@@ -45,20 +50,19 @@ struct LinkConcept: View {
     @FocusState private var typing: Bool
 
     var body: some View {
-        let refs = Set(ids.map { draft.link(of: $0) })
         Group {
-            if open { field(refs) } else { closed(refs) }
+            if open { field } else { closed }
         }
-        .onChange(of: ids) { _, _ in open = false }
+        .onChange(of: key) { _, _ in open = false }
     }
 
-    @ViewBuilder private func closed(_ refs: Set<String?>) -> some View {
+    @ViewBuilder private var closed: some View {
         let title = L("اربط بمفهوم في الملخّص", "Link to a concept in the summary")
         if refs == [nil] {
-            ToolButton(glyph: "link", title: title) { begin(refs) }.padding(.horizontal, 3)
+            ToolButton(glyph: "link", title: title) { begin() }.padding(.horizontal, 3)
         } else {
             let at = refs.count == 1 ? refs.first.flatMap { $0 }.flatMap { draft.place(ofConcept: $0) } : nil
-            Button { begin(refs) } label: {
+            Button(action: begin) {
                 HStack(spacing: 5) {
                     GlyphIcon("link", size: 15)
                     if let at { FolderMark(color: Theme.folder(at.folder), size: 15) }
@@ -81,9 +85,9 @@ struct LinkConcept: View {
     }
     private var number: Int? { Int(text.compactMap { $0.wholeNumberValue.map(String.init) }.joined()) }
 
-    private func field(_ refs: Set<String?>) -> some View {
+    private var field: some View {
         let f = folder.flatMap { draft.state.find($0) }
-        let n = number ?? 0, right = n >= 1 && n <= cards.count, wrong = !text.isEmpty && !right
+        let n = number ?? 0, right = n >= 1 && n <= cards.count + (grows ? 1 : 0), wrong = !text.isEmpty && !right
         let tint = wrong ? Theme.danger : right ? Theme.ok : theme.pack.gold
         return HStack(spacing: 6) {
             Button { choosing = true } label: {
@@ -105,10 +109,10 @@ struct LinkConcept: View {
             TextField("", text: $text, prompt: Text(verbatim: "#").foregroundStyle(theme.pack.soft.opacity(0.75)))
                 .font(.postText(size: 14, weight: .bold)).monospacedDigit().keyboardType(.numberPad).textFieldStyle(.plain).multilineTextAlignment(.center)
                 .foregroundStyle(wrong ? Theme.danger : theme.pack.name)
-                .focused($typing).onSubmit { done(refs) }
+                .focused($typing).onSubmit(done)
                 .frame(width: 42)
                 .accessibilityLabel(L("رقم المفهوم في الملخّص", "Concept number in the summary"))
-            Button { done(refs) } label: {
+            Button(action: done) {
                 Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(tint).frame(width: 30, height: 30).background(Circle().fill(tint.opacity(0.16))).contentShape(Circle())
             }
             .buttonStyle(PressScale())
@@ -122,7 +126,7 @@ struct LinkConcept: View {
         .transition(.opacity.combined(with: .scale(scale: 0.8)))
     }
 
-    private func begin(_ refs: Set<String?>) {
+    private func begin() {
         let at = refs.count == 1 ? refs.first.flatMap { $0 }.flatMap { draft.place(ofConcept: $0) } : nil
         let st = draft.state
         folder = at?.folder.id ?? st.folder ?? st.summaryFolders.first?.id
@@ -131,14 +135,13 @@ struct LinkConcept: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { typing = true }
     }
 
-    private func done(_ refs: Set<String?>) {
+    private func done() {
         if text.isEmpty {
-            if refs == [nil] { withAnimation(.smooth(duration: 0.2)) { open = false } } else { withAnimation(Motion.morph) { draft.link(ids, to: nil) } }
+            if refs == [nil] { withAnimation(.smooth(duration: 0.2)) { open = false } } else { withAnimation(Motion.morph) { link(nil) } }
             return
         }
-        guard let n = number, n >= 1, n <= cards.count else { withAnimation(.linear(duration: 0.35)) { shake += 1 }; return }
-        let id = cards[n - 1].id
-        withAnimation(Motion.morph) { draft.link(ids, to: id) }
+        guard let n = number, n >= 1, n <= cards.count + (grows ? 1 : 0), let folder else { withAnimation(.linear(duration: 0.35)) { shake += 1 }; return }
+        withAnimation(Motion.morph) { link(n <= cards.count ? cards[n - 1].id : draft.newRow(in: folder)) }
     }
 }
 
