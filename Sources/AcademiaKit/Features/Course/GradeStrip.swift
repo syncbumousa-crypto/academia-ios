@@ -95,9 +95,11 @@ private struct GradePager: View {
                 return GradePlan.place(flip ? room - x : x, stops)
             } action: { _, new in t = new }
             .overlay(alignment: rtl ? .leading : .trailing) {
-                ZStack { ForEach(0..<(count - 1), id: \.self) { j in fold(j) } }
+                ZStack { ForEach(0..<(count - 1), id: \.self) { j in fold(j, after: true) } }
             }
-            .overlay(alignment: rtl ? .trailing : .leading) { back }
+            .overlay(alignment: rtl ? .trailing : .leading) {
+                ZStack { ForEach(1..<count, id: \.self) { j in fold(j, after: false) } }
+            }
             .sensoryFeedback(.selection, trigger: current)
         }
     }
@@ -106,12 +108,8 @@ private struct GradePager: View {
         GradePageView(page: plan.pages[j], rtl: rtl, labelColor: labelColor, mutedColor: mutedColor, dark: dark, labelOpacity: names(j))
     }
 
-    /// الصفحةُ التالية خفيّةٌ حتّى تُسحب (مكانها الشرائح المطويّة)، والسابقةُ يبقى طرفُها بلونه كما كان — فيُرى الشريط متّصلًا
-    private func pageFade(_ j: Int) -> Double {
-        let d = Double(j) - t
-        if d > 0.0 { return min(1.0, max(0.0, 1.0 - d) * 3.0) }
-        return 1.0
-    }
+    /// الصفحةُ المجاورة خفيّةٌ حتّى تُسحب: مكانها في الطرف شرائحُها المطويّة
+    private func pageFade(_ j: Int) -> Double { min(1.0, max(0.0, 1.0 - abs(Double(j) - t)) * 3.0) }
 
     private func names(_ j: Int) -> Double { max(0.0, 1.0 - abs(Double(j) - t) * 2.0) }
 
@@ -122,20 +120,21 @@ private struct GradePager: View {
         withAnimation(.smooth(duration: 0.4)) { pos.scrollTo(x: rtl ? room - stop : stop) }
     }
 
-    /// ما بعد الصفحة ‎j‎: ألوانه مرصوصةً تصغر بالتدريج، وتحتها عدده
-    private func fold(_ j: Int) -> some View {
-        let rest: [GradeSeg] = plan.pages[(j + 1)...].flatMap(\.segs)
+    /// ما بعد الصفحة ‎j‎ (أو ما قبلها، في الطرف المقابل): ألوانه مرصوصةً تصغر كلّما ابتعدت عن الشريط، وتحتها عدده
+    private func fold(_ j: Int, after: Bool) -> some View {
+        let rest: [GradeSeg] = after ? plan.pages[(j + 1)...].flatMap(\.segs) : plan.pages[..<j].flatMap(\.segs).reversed()
         let shown = min(rest.count, GradePlan.maxFolds)
         let e = GradePlan.edge(rest.count)
         let drop: CGFloat = min(CGFloat(2), CGFloat(8) / CGFloat(max(shown, 1)))
-        return Button { go(j + 1) } label: {
+        let onLeft = after == rtl
+        return Button { go(after ? j + 1 : j - 1) } label: {
             ZStack(alignment: .topLeading) {
                 ForEach(0..<shown, id: \.self) { i in
                     let x: CGFloat = 5 + CGFloat(i) * 8
                     let tall: CGFloat = max(CGFloat(4), GradePlan.bar - CGFloat(i) * drop)
                     RoundedRectangle(cornerRadius: 2).fill(rest[i].color)
                         .frame(width: 6, height: tall)
-                        .position(x: rtl ? e - x : x, y: GradePlan.mid)
+                        .position(x: onLeft ? e - x : x, y: GradePlan.mid)
                 }
                 Text(verbatim: "+\(rest.count)").font(.display(size: 12, weight: .bold)).foregroundStyle(mutedColor).fixedSize()
                     .position(x: e / 2, y: GradePlan.lowText)
@@ -146,21 +145,9 @@ private struct GradePager: View {
         .buttonStyle(.plain)
         .opacity(names(j))
         .allowsHitTesting(current == j)
-        .frame(width: GradePlan.edge(GradePlan.maxFolds), alignment: rtl ? .leading : .trailing)
-        .accessibilityLabel(L("بقيّة البنود: \(rest.count)", "\(rest.count) more items"))
-    }
-
-    private var back: some View {
-        Button { go(current - 1) } label: {
-            Image(systemName: rtl ? "chevron.right" : "chevron.left").font(.system(size: 11, weight: .heavy)).foregroundStyle(Color(hex: 0x14233f))
-                .position(x: GradePlan.peek / 2, y: GradePlan.mid)
-                .frame(width: GradePlan.peek, height: GradePlan.height)
-                .contentShape(Rectangle().inset(by: -8))
-        }
-        .buttonStyle(.plain)
-        .opacity(min(1.0, max(0.0, t * 2.0 - 1.0)))
-        .allowsHitTesting(current > 0)
-        .accessibilityLabel(L("رجوع", "Back"))
+        .frame(width: GradePlan.edge(GradePlan.maxFolds), alignment: onLeft ? .leading : .trailing)
+        .accessibilityLabel(after ? L("بقيّة البنود: \(rest.count)", "\(rest.count) more items")
+                                  : L("البنود السابقة: \(rest.count)", "\(rest.count) previous items"))
     }
 }
 
@@ -265,8 +252,6 @@ struct GradePlan {
     static let mid: CGFloat = 29
     static let highText: CGFloat = 8
     static let lowText: CGFloat = 50
-    /// ما يبقى ظاهرًا من الصفحة السابقة (وفيه سهم الرجوع)
-    static let peek: CGFloat = 26
     static let maxFolds = 5
     private static let gap: CGFloat = 9
 
@@ -314,7 +299,7 @@ struct GradePlan {
         var run: CGFloat = 0
         var i = 0
         while i < items.count {
-            let lead: CGFloat = pages.isEmpty ? 0 : peek
+            let lead: CGFloat = edge(i)      // ما سبق مطويٌّ في الطرف المقابل
             var made: GradePage?
             var n = items.count - i
             while made == nil {
