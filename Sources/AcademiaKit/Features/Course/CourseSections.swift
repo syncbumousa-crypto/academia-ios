@@ -243,35 +243,53 @@ struct CourseSections: View {
         }
     }
 
-    /// ٢ · شريطٌ زجاجيّ: أيقوناتٌ في كبسولة، والمختار تنزلق خلفه حبّةٌ ويظهر اسمه
+    /// ٢ · شريطٌ زجاجيّ: أيقوناتٌ في كبسولة، والمختار تنزلق خلفه حبّةٌ ويظهر اسمه. و«الميدان» أيقونتُه رسمُ زرّه في الموقع،
+    /// يكبر حين يُختار فيصير الزرَّ نفسه (فاسمُه فيه لا بجنبه)، وعليه بطاقة السعر «دورات»
     private var glassBarStrip: some View {
         HStack(spacing: 10) {
             groupsDoor
             HStack(spacing: 2) {
                 ForEach(tabs) { t in
-                    let on = selected == t
-                    Button { withAnimation(Motion.morph) { selected = t } } label: {
+                    let on = selected == t, field = t == .maydan
+                    let pad: CGFloat = field ? MaydanMark.pad(on) : (on ? 12 : 3)
+                    Button { glassPick(t) } label: {
                         HStack(spacing: 5) {
-                            icon(t, on: on, size: 18)
-                            if on { Text(t.title(community).now).font(.plex(.caption, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1).minimumScaleFactor(0.75)
-                                .transition(.opacity.combined(with: .scale(scale: 0.8))) }
+                            if field {
+                                MaydanMark(on: on)
+                            } else {
+                                icon(t, on: on, size: 18)
+                                if on { Text(t.title(community).now).font(.plex(.caption, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1).minimumScaleFactor(0.75)
+                                    .transition(.opacity.combined(with: .scale(scale: 0.8))) }
+                            }
                         }
-                        .padding(.horizontal, on ? 12 : 3).frame(height: 38)
+                        .padding(.horizontal, pad).frame(height: 38)
                         // غيرُ المختار يتقاسم ما بقي، فيضيق قليلًا إذا طال اسمُ المختار («الغياب والتأخير») بدل أن يخرج الشريط عن الشاشة
-                        .frame(maxWidth: on ? nil : .infinity)
+                        .frame(maxWidth: on || field ? nil : .infinity)
                         .contentShape(Rectangle())
                         .background {
                             if on { Capsule().fill(tabColor(t).opacity(0.24)).matchedGeometryEffect(id: "gb", in: ns) }
                         }
                     }
                     .buttonStyle(.plain)
-                    .layoutPriority(on ? 1 : 0)
+                    .layoutPriority(on || field ? 1 : 0)
+                    .accessibilityLabel(field ? L("الميدان، وفيه دورات", "Maydan, with courses") : t.title(community).now)
+                    .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
             .padding(4)
             .modifier(FloatingGlassCapsule())
+            // فوق الزجاج لا داخله: البطاقة تطلع عن حافّة الشريط العليا فلا يقصّها
+            .overlay(alignment: .topTrailing) {
+                if tabs.contains(.maydan) { MaydanTag(open: selected == .maydan, bar: 46, inset: 4) }
+            }
         }
         .padding(.horizontal, 14).padding(.vertical, 4)
+    }
+
+    /// تحوّلُ «الميدان» أكبرُ من تبديل أيقونة، فيأخذ مهلةً أطول قليلًا
+    private func glassPick(_ t: CourseTab) {
+        let a: Animation = t == .maydan || selected == .maydan ? .smooth(duration: 0.42) : Motion.morph
+        withAnimation(a) { selected = t }
     }
 
     /// ٣ · خطٌّ سفليّ: أسماءٌ بأيقوناتٍ صغيرة، وخطٌّ ملوّنٌ ينزلق تحت المختار
@@ -749,35 +767,6 @@ struct MaydanGlyph: View {
             }
         }
         .accessibilityHidden(true)
-    }
-}
-
-/// بطاقة السعر الذهبيّة «دورات»: طرفٌ مدبّبٌ وثقب، مائلةٌ ‎16°‎ (كـ`.cm-mf__bdg`)
-struct CoursesTag: View {
-    var body: some View {
-        Text(L("دورات", "Courses"))
-            .font(.display(size: 9.5, weight: .bold))
-            .foregroundStyle(Color(hex: 0x1b2427))
-            .padding(.leading, 15).padding(.trailing, 8).padding(.vertical, 4)
-            .background(TagShape().fill(Color(hex: 0xd4b36a), style: FillStyle(eoFill: true)))
-            .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
-            .rotationEffect(.degrees(-16))
-    }
-}
-
-private struct TagShape: Shape {
-    func path(in r: CGRect) -> Path {
-        var p = Path()
-        p.move(to: CGPoint(x: r.minX + 8, y: r.minY))
-        p.addLine(to: CGPoint(x: r.maxX - 4, y: r.minY))
-        p.addQuadCurve(to: CGPoint(x: r.maxX, y: r.minY + 4), control: CGPoint(x: r.maxX, y: r.minY))
-        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY - 4))
-        p.addQuadCurve(to: CGPoint(x: r.maxX - 4, y: r.maxY), control: CGPoint(x: r.maxX, y: r.maxY))
-        p.addLine(to: CGPoint(x: r.minX + 8, y: r.maxY))
-        p.addLine(to: CGPoint(x: r.minX, y: r.midY))
-        p.closeSubpath()
-        p.addEllipse(in: CGRect(x: r.minX + 6.2, y: r.midY - 2.3, width: 4.6, height: 4.6))   // الثقب
-        return p
     }
 }
 
