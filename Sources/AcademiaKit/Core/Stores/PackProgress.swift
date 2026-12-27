@@ -11,12 +11,15 @@ final class PackProgress {
     private(set) var rev = 0
     private var done: Set<String>
     private var watch: [String: Double]
+    /// خاناتٌ أخفاها القارئ ليتذكّرها: «المفهوم|f» أو «المفهوم|b» (`kthide`)
+    private var covered: Set<String>
     @ObservationIgnored private var positions: [String: Double]
     @ObservationIgnored private var lastSave = Date.distantPast
 
     init() {
         done = Set(LocalPrefs.get("ktok", as: [String].self) ?? [])
         watch = LocalPrefs.get("watch", as: [String: Double].self) ?? [:]
+        covered = Set(LocalPrefs.get("kthide", as: [String].self) ?? [])
         positions = LocalPrefs.get("wpos", as: [String: Double].self) ?? [:]
     }
 
@@ -26,6 +29,13 @@ final class PackProgress {
         if done.contains(id) { done.remove(id) } else { done.insert(id) }
         rev += 1
         LocalPrefs.set("ktok", Array(done))
+    }
+
+    func isCovered(_ cell: String) -> Bool { covered.contains(cell) }
+
+    func cover(_ cells: [String], _ on: Bool) {
+        if on { covered.formUnion(cells) } else { covered.subtract(cells) }
+        LocalPrefs.set("kthide", Array(covered))
     }
 
     /// نصيبُ الشرح من المشاهدة ٠…١ — وما جاوز ٩٢٪ فقد تمّ

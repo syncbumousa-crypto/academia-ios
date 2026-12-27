@@ -307,7 +307,7 @@ struct StatusGlyph: View {
 }
 
 /// «من يرى مساهمتك؟»: ثلاث بلاطاتٍ في صفّ وسط الشاشة، واللمسُ خارجها يغلق
-private struct VisibilityAsk: View {
+struct VisibilityAsk: View {
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
     let title: String
@@ -370,7 +370,7 @@ private struct VisibilityAsk: View {
 }
 
 /// حين يُفتح المحرّر والصفحة ممرَّرة: تُرجَع إلى أوّله
-private struct ScrollIntoView: UIViewRepresentable {
+struct ScrollIntoView: UIViewRepresentable {
     final class Probe: UIView {
         private var done = false
         override func didMoveToWindow() {
@@ -418,7 +418,7 @@ private struct DraftText: View {
 
 /// صورٌ تُرفع إلى المستودع قبل الحفظ، بحدّه (١ م.ب)
 @MainActor
-private enum EditUpload {
+enum EditUpload {
     static func image(_ data: Data, side: CGFloat, _ session: SessionStore) async throws -> String? {
         guard let img = UIImage(data: data) else { return nil }
         var q: CGFloat = 0.85
@@ -1180,7 +1180,7 @@ private struct SourcesEdit: View {
 }
 
 /// «أيقونة المجلد»: لونٌ أو إيموجي
-private struct FolderPaint: View {
+struct FolderPaint: View {
     let pick: (Int?, String?) -> Void
     private let cols = Array(repeating: GridItem(.fixed(36), spacing: 4), count: 5)
     var body: some View {

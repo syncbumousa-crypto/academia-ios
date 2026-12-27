@@ -229,9 +229,13 @@ struct TabBox<Content: View>: View {
     }
 }
 
-private struct TabBoxShape: Shape {
+struct TabBoxShape: Shape {
+    /// نصفُ عرض اللسان وقامتُه
+    var w: CGFloat = 24
+    var h: CGFloat = 22
+    var animatableData: AnimatablePair<CGFloat, CGFloat> { get { AnimatablePair(w, h) } set { w = newValue.first; h = newValue.second } }
     func path(in r: CGRect) -> Path {
-        let w: CGFloat = 24, h: CGFloat = 22, m = r.midX
+        let m = r.midX
         let q: [(Double, Double, Double)] = [
             (Double(r.minX), Double(r.minY), 18), (Double(m - w), Double(r.minY), 0), (Double(m - w), Double(r.minY - h), 12), (Double(m + w), Double(r.minY - h), 12),
             (Double(m + w), Double(r.minY), 0), (Double(r.maxX), Double(r.minY), 18), (Double(r.maxX), Double(r.maxY), 18), (Double(r.minX), Double(r.maxY), 18)

@@ -38,7 +38,8 @@ final class BookShelf {
         switch phase(f) { case .loading, .ready: return; default: break }
         let mine = Self.own.appendingPathComponent(f.id + ".pdf")
         if let d = PDFDocument(url: mine) { phases[f.id] = .ready(d); return }
-        guard !f.isProtected, let url = f.url else { return }
+        if f.isProtected { await unlock(f, into: mine); return }
+        guard let url = f.url else { return }
         let local = Self.dir.appendingPathComponent(f.id + ".pdf")
         if let d = PDFDocument(url: local) { phases[f.id] = .ready(d); return }
         phases[f.id] = .loading
@@ -49,6 +50,30 @@ final class BookShelf {
                 phases[f.id] = .ready(d)
             } else { phases[f.id] = .failed }
         } catch { phases[f.id] = .failed }
+    }
+
+    /// كتابٌ محميٌّ لمن له حقٌّ فيه (صاحبُه، أو من رفع نسختَه من قبل): الخادمُ يعطيه رابطًا يعيش دقيقة
+    private func unlock(_ f: ReferenceFile, into mine: URL) async {
+        struct R: Decodable { let url: String }
+        guard let h = f.hash, TokenStore.shared.token != nil else { return }
+        guard let r: R = try? await APIClient.shared.json(.init(path: "/books", query: [.init(name: "h", value: h)])), let u = URL(string: r.url) else { return }
+        phases[f.id] = .loading
+        guard let (data, _) = try? await URLSession.shared.data(from: u), let d = PDFDocument(data: data) else { phases[f.id] = .waiting; return }
+        try? data.write(to: mine, options: .atomic)
+        phases[f.id] = .ready(d)
+    }
+
+    /// ملفٌّ أضافه صاحبُ المساهمة للتوّ: يُفتح من جهازه بلا انتظار
+    func adopt(_ id: String, _ data: Data) {
+        guard let d = PDFDocument(data: data) else { return }
+        try? data.write(to: Self.own.appendingPathComponent(id + ".pdf"), options: .atomic)
+        phases[id] = .ready(d)
+    }
+
+    func bytes(_ f: ReferenceFile) async -> Data? {
+        await load(f)
+        for u in [Self.own.appendingPathComponent(f.id + ".pdf"), Self.dir.appendingPathComponent(f.id + ".pdf")] { if let d = try? Data(contentsOf: u) { return d } }
+        return document(f)?.dataRepresentation()
     }
 
     /// يحفظ نسخةَ القارئ — ‎false‎: ليس ‎PDF‎

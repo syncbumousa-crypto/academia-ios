@@ -1,6 +1,6 @@
 import SwiftUI
 
-// طريقتا الملخّص الأخريان كما في الموقع: رزمةُ أوراقٍ كريميّة تُقلب، ولوحةٌ منقّطة تُبسط عليها البطائق
+// «أوراق» الملخّص كما في الموقع: رزمةٌ كريميّة تُقلب
 
 /// ورقةٌ مربّعة لها لسانٌ من أعلاها يحمل رقمَها. ‎`tab`‎ موضعُ اللسان من العرض (وبعد القلب يصير في الجهة الأخرى)
 struct PaperShape: Shape {
@@ -40,6 +40,8 @@ struct ConceptPapers: View {
     let size: CGSize
     let foot: CGFloat
     var onOpen: (Concept) -> Void
+    /// في التحرير: قلمٌ في زاوية الورقة
+    var onEdit: ((Concept) -> Void)? = nil
 
     @State private var turn: Double = 0        // ‎0‎ وجهٌ · ‎180‎ ظهر
     @State private var slide: CGFloat = 0
@@ -122,6 +124,13 @@ struct ConceptPapers: View {
                     .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
                 }
             }
+            .overlay(alignment: .bottomTrailing) {
+                if words, let onEdit {
+                    Button { onEdit(it) } label: { GlyphIcon("e-pen", size: 18).foregroundStyle(Self.ink.opacity(0.42)).frame(width: 46, height: 46).contentShape(Rectangle()) }
+                        .buttonStyle(PressScale()).padding(8)
+                        .accessibilityLabel(L("تعديل البطاقة", "Edit card"))
+                }
+            }
             .overlay(alignment: .topLeading) {
                 if front {
                     NumberDisc(item: it, community: community, size: w * 0.118, paper: true)
@@ -191,233 +200,4 @@ struct ConceptPapers: View {
     }
 
     private func after(_ s: Double, _ f: @escaping () -> Void) { DispatchQueue.main.asyncAfter(deadline: .now() + s, execute: f) }
-}
-
-// MARK: - اللوحة
-
-/// أعمدةٌ تُملأ من الأقصر، أوّلُها في جهة البداية — كما يفرشها الموقع
-private struct BoardGrid: Layout {
-    var columns: Int
-    var rtl: Bool
-    static let card: CGFloat = 240, gapX: CGFloat = 50, gapY: CGFloat = 20, tab: CGFloat = 40, pad: CGFloat = 26
-
-    private func spots(_ subs: Subviews) -> ([CGPoint], CGSize) {
-        var bottoms = [CGFloat](repeating: Self.pad, count: columns)
-        var out: [CGPoint] = []
-        let w = 2 * Self.pad + CGFloat(columns) * Self.card + CGFloat(columns - 1) * Self.gapX
-        for s in subs {
-            let h = s.sizeThatFits(ProposedViewSize(width: Self.card, height: nil)).height
-            var c = 0
-            for j in 1..<max(1, columns) where bottoms[j] < bottoms[c] - 0.5 { c = j }
-            let x = Self.pad + CGFloat(c) * (Self.card + Self.gapX)
-            out.append(CGPoint(x: rtl ? w - x - Self.card : x, y: bottoms[c] + Self.tab))
-            bottoms[c] += Self.tab + h + Self.gapY
-        }
-        return (out, CGSize(width: w, height: (bottoms.max() ?? 0) + Self.pad))
-    }
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { spots(subviews).1 }
-    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let p = spots(subviews).0
-        for (i, s) in subviews.enumerated() {
-            s.place(at: CGPoint(x: b.minX + p[i].x, y: b.minY + p[i].y), anchor: .topLeading, proposal: ProposedViewSize(width: Self.card, height: nil))
-        }
-    }
-}
-
-struct ConceptBoard: View {
-    @Environment(\.theme) private var theme
-    let items: [Concept]
-    let links: [PackNode.Link]
-    let state: MaydanState
-    let community: Community
-    let size: CGSize
-    let foot: CGFloat
-    var onOpen: (Concept) -> Void
-
-    @State private var zoom: CGFloat = 0
-    @State private var held: CGFloat = 1
-    @State private var pan: CGSize = .zero
-    @State private var from: CGSize?
-    @State private var extent: CGSize = .zero
-    @State private var frames: [String: CGRect] = [:]
-    @State private var shown = 80
-
-    private var rtl: Bool { L10n.current == .ar }
-
-    var body: some View {
-        let side: CGFloat = size.width < 420 ? 8 : 14
-        let box = CGSize(width: size.width - 2 * side, height: size.height - 14 - (foot > 20 ? 44 : side))
-        let cols = min(size.width < 420 ? 2 : 3, max(1, Int(Double(items.count).squareRoot().rounded(.up))))
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-        let z = (zoom == 0 ? fit(box, cols) : zoom) * held
-        let xs = Array(items.prefix(shown))
-        ZStack(alignment: .topLeading) {
-            shape.fill(theme.isDark ? Color.white.opacity(0.035) : Color.white.opacity(0.65))
-            dots(z).clipShape(shape)
-            BoardGrid(columns: cols, rtl: rtl) {
-                ForEach(xs) { it in
-                    BoardCard(item: it, community: community)
-                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("board")) } action: { frames[it.id] = $0 }
-                        .onTapGesture { onOpen(it) }
-                }
-            }
-            .fixedSize()
-            .background { arrows }
-            .coordinateSpace(.named("board"))
-            .onGeometryChange(for: CGSize.self) { $0.size } action: { extent = $0 }
-            .scaleEffect(z, anchor: .topLeading)
-            .offset(x: origin(box, z).x + pan.width, y: origin(box, z).y + pan.height)
-            .frame(width: box.width, height: box.height, alignment: .topLeading)
-        }
-        .frame(width: box.width, height: box.height)
-        .clipShape(shape)
-        .overlay(shape.strokeBorder(theme.pack.line, lineWidth: 1))
-        .contentShape(shape)
-        .highPriorityGesture(DragGesture(minimumDistance: 6)
-            .onChanged { v in
-                if from == nil { from = pan }
-                pan = CGSize(width: (from?.width ?? 0) + v.translation.width, height: (from?.height ?? 0) + v.translation.height)
-            }
-            .onEnded { v in
-                let base = from ?? .zero
-                from = nil
-                let end = CGSize(width: base.width + v.predictedEndTranslation.width, height: base.height + v.predictedEndTranslation.height)
-                withAnimation(.smooth(duration: 0.35)) { pan = clamp(end, box, z) }
-            })
-        .simultaneousGesture(MagnifyGesture()
-            .onChanged { v in held = min(3, max(0.3, v.magnification)) }
-            .onEnded { _ in
-                let base = zoom == 0 ? fit(box, cols) : zoom
-                let n = min(1.8, max(0.25, base * held))
-                zoom = n; held = 1
-                withAnimation(.smooth(duration: 0.25)) { pan = clamp(pan, box, n) }
-            })
-        .overlay(alignment: rtl ? .bottomLeading : .bottomTrailing) { zoomBar(box, cols, z) }
-        .offset(y: 14)
-        .frame(width: size.width, height: size.height, alignment: .top)
-        .environment(\.layoutDirection, .leftToRight)
-    }
-
-    private func fit(_ box: CGSize, _ cols: Int) -> CGFloat {
-        let w = 2 * BoardGrid.pad + CGFloat(cols) * BoardGrid.card + CGFloat(cols - 1) * BoardGrid.gapX
-        let a = min(1, box.width / w)
-        guard extent.height > 1 else { return a }
-        return min(a, max(box.height / extent.height, a * 0.72))
-    }
-
-    /// البدايةُ يمينًا بالعربيّة
-    private func origin(_ box: CGSize, _ z: CGFloat) -> CGPoint { CGPoint(x: rtl ? box.width - extent.width * z : 0, y: 0) }
-
-    private func clamp(_ p: CGSize, _ box: CGSize, _ z: CGFloat) -> CGSize {
-        let ex = max(0, extent.width * z - box.width), ey = max(0, extent.height * z - box.height)
-        let x = rtl ? min(max(p.width, 0), ex) : max(min(p.width, 0), -ex)
-        return CGSize(width: x, height: max(min(p.height, 0), -ey))
-    }
-
-    private func dots(_ z: CGFloat) -> some View {
-        let c = theme.isDark ? Color.white.opacity(0.16) : Color(hex: 0x14233f).opacity(0.14)
-        let step = max(12, 20 * z)
-        let dx = pan.width.truncatingRemainder(dividingBy: step), dy = pan.height.truncatingRemainder(dividingBy: step)
-        return Canvas { ctx, sz in
-            var p = Path()
-            var y = dy - step + 9
-            while y < sz.height + step {
-                var x = dx - step + 9
-                while x < sz.width + step { p.addEllipse(in: CGRect(x: x - 0.8, y: y - 0.8, width: 1.6, height: 1.6)); x += step }
-                y += step
-            }
-            ctx.fill(p, with: .color(c))
-        }
-    }
-
-    /// أسهمُ الترابط بين البطائق وما كُتب عليها
-    private var arrows: some View {
-        let tone = PackArea.summary.tone(theme.isDark)
-        return Canvas { ctx, _ in
-            for l in links {
-                guard let a = frames[l.from], let b = frames[l.to] else { continue }
-                let p = Self.edge(a, toward: b), q = Self.edge(b, toward: a)
-                let mx = (p.x + q.x) / 2
-                var line = Path()
-                line.move(to: p)
-                if abs(p.x - q.x) > abs(p.y - q.y) { line.addCurve(to: q, control1: CGPoint(x: mx, y: p.y), control2: CGPoint(x: mx, y: q.y)) }
-                else { let my = (p.y + q.y) / 2; line.addCurve(to: q, control1: CGPoint(x: p.x, y: my), control2: CGPoint(x: q.x, y: my)) }
-                ctx.stroke(line, with: .color(tone.opacity(0.75)), style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                let ang = abs(p.x - q.x) > abs(p.y - q.y) ? (q.x > p.x ? 0 : Double.pi) : (q.y > p.y ? Double.pi / 2 : -Double.pi / 2)
-                var tip = Path()
-                for s in [-1.0, 1.0] {
-                    tip.move(to: q)
-                    tip.addLine(to: CGPoint(x: q.x - 9 * CGFloat(cos(ang + s * 0.5)), y: q.y - 9 * CGFloat(sin(ang + s * 0.5))))
-                }
-                ctx.stroke(tip, with: .color(tone.opacity(0.9)), style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                if !l.label.isEmpty {
-                    let t = ctx.resolve(Text(verbatim: l.label).font(.postText(size: 12, weight: .semibold)).foregroundStyle(theme.pack.name))
-                    let m = t.measure(in: CGSize(width: 180, height: 60))
-                    let r = CGRect(x: mx - m.width / 2 - 7, y: (p.y + q.y) / 2 - m.height / 2 - 3, width: m.width + 14, height: m.height + 6)
-                    ctx.fill(Path(roundedRect: r, cornerRadius: r.height / 2), with: .color(theme.pack.pane))
-                    ctx.draw(t, at: CGPoint(x: r.midX, y: r.midY))
-                }
-            }
-        }
-        .allowsHitTesting(false)
-    }
-
-    private static func edge(_ a: CGRect, toward b: CGRect) -> CGPoint {
-        let dx = b.midX - a.midX, dy = b.midY - a.midY
-        if abs(dx) * a.height > abs(dy) * a.width { return CGPoint(x: dx > 0 ? a.maxX + 3 : a.minX - 3, y: a.midY) }
-        return CGPoint(x: a.midX, y: dy > 0 ? a.maxY + 3 : a.minY - 3)
-    }
-
-    private func zoomBar(_ box: CGSize, _ cols: Int, _ z: CGFloat) -> some View {
-        HStack(spacing: 0) {
-            if items.count > shown {
-                Button { shown += 80 } label: { Text(L("+\(items.count - shown)", "+\(items.count - shown)")).font(.postText(size: 12, weight: .bold)).padding(.horizontal, 12).frame(height: 32) }
-                Rectangle().fill(theme.pack.line).frame(width: 1, height: 16)
-            }
-            Button { set(z * 0.8, box) } label: { Image(systemName: "minus").font(.system(size: 11, weight: .bold)).frame(width: 34, height: 32) }
-            Button { withAnimation(.smooth(duration: 0.3)) { zoom = 0; pan = .zero } } label: {
-                Text(verbatim: "\(Int((z * 100).rounded()))%").font(.postText(size: 11.5, weight: .bold)).monospacedDigit().frame(width: 44, height: 32)
-            }
-            Button { set(z * 1.25, box) } label: { Image(systemName: "plus").font(.system(size: 11, weight: .bold)).frame(width: 34, height: 32) }
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(theme.pack.count)
-        .background(Capsule().fill(theme.pack.pane))
-        .overlay(Capsule().strokeBorder(theme.pack.line, lineWidth: 1))
-        .padding(10)
-    }
-
-    private func set(_ v: CGFloat, _ box: CGSize) {
-        let n = min(1.8, max(0.25, v))
-        withAnimation(.smooth(duration: 0.25)) { zoom = n; pan = clamp(pan, box, n) }
-    }
-}
-
-/// بطاقةُ اللوحة: لسانٌ برقمها، فالمفهوم، فخطّ، فالمعنى
-private struct BoardCard: View {
-    @Environment(\.theme) private var theme
-    let item: Concept
-    let community: Community
-    var body: some View {
-        let dark = theme.isDark
-        let shape = PaperShape(tab: 0.7, radius: 12, unit: 1.19)
-        VStack(alignment: .leading, spacing: 0) {
-            RichHTML(html: item.front, size: 14, weight: .bold, maxImage: 180).padding(.horizontal, 13).padding(.vertical, 10)
-            if !item.selfAnswering, !item.back.isEmpty {
-                Rectangle().fill(theme.pack.line).frame(height: 1)
-                RichHTML(html: item.back, size: 13, weight: .medium, maxImage: 200).padding(.horizontal, 13).padding(.vertical, 10)
-            }
-        }
-        .frame(width: 240, alignment: .leading)
-        .environment(\.layoutDirection, L10n.current.direction)
-        .background {
-            shape.fill(dark ? Color(hex: 0x3a4448) : .white)
-                .overlay(shape.stroke(dark ? Color.white.opacity(0.12) : Color(hex: 0x14233f).opacity(0.12), lineWidth: 1))
-                .shadow(color: .black.opacity(dark ? 0.25 : 0.08), radius: 6, y: 4)
-        }
-        .overlay(alignment: .topLeading) {
-            NumberDisc(item: item, community: community, size: 30).offset(x: 240 * 0.7 - 15, y: -36)
-        }
-        .contentShape(Rectangle())
-    }
 }

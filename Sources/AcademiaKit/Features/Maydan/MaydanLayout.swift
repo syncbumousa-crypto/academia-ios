@@ -86,6 +86,16 @@ struct PaneVec: VectorArithmetic, Sendable {
     }
 }
 
+/// عرضُ شقّي اللوح في قاعه، يسارًا ويمينًا: لما يحبّ أن يعانقهما من محتواه
+struct PaneNotch: Equatable {
+    var left: CGFloat = 0
+    var right: CGFloat = 0
+    var any: Bool { left + right > 0 }
+    static let height = CGFloat(PaneVec.notchHeight)
+}
+private struct PaneNotchKey: EnvironmentKey { static let defaultValue = PaneNotch() }
+extension EnvironmentValues { var paneNotch: PaneNotch { get { self[PaneNotchKey.self] } set { self[PaneNotchKey.self] = newValue } } }
+
 struct PaneShape: Shape {
     var vec: PaneVec
     var animatableData: PaneVec { get { vec } set { vec = newValue } }

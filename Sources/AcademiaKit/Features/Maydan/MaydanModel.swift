@@ -7,10 +7,12 @@ struct MaydanEntry: Identifiable, Hashable {
     let id: String
     let post: Post
     let videosPost: Post?
-    let pack: PackData
+    var pack: PackData
+    /// رقمُ التعديل في مساهمةٍ تُكتب
+    var rev = 0
 
     static func == (a: Self, b: Self) -> Bool {
-        a.id == b.id && a.post.updated == b.post.updated && a.post.ts == b.post.ts && a.post.likes == b.post.likes && a.post.liked == b.post.liked
+        a.id == b.id && a.rev == b.rev && a.post.updated == b.post.updated && a.post.ts == b.post.ts && a.post.likes == b.post.likes && a.post.liked == b.post.liked
             && a.post.st == b.post.st && a.videosPost?.id == b.videosPost?.id && a.videosPost?.updated == b.videosPost?.updated
     }
     func hash(into h: inout Hasher) { h.combine(id) }
@@ -90,7 +92,8 @@ enum PackCounter {
         var out = AreaStats()
         let progress = PackProgress.shared
 
-        func leaf(_ n: PackNode, fill: Double) -> FolderStat {
+        /// `same`: زمنٌ واحدٌ لكلّ مفهومٍ ولو كان له زمنُه
+        func leaf(_ n: PackNode, fill: Double, same: Bool) -> FolderStat {
             var s = FolderStat()
             s.leaves = 1
             var secs = 0.0, done = 0.0, k = 0
@@ -101,7 +104,7 @@ enum PackCounter {
             case .card(let c):
                 let r = study.record(c.recordID)
                 k = index(AcademiaModel.stage(r))
-                secs = c.seconds ?? fill
+                secs = same ? fill : c.seconds ?? fill
                 if area == .summary {
                     let qs = links[c.id] ?? c.key.flatMap { links[$0] } ?? []
                     if progress.isDone(c.recordID) { done = 1 }
@@ -127,13 +130,13 @@ enum PackCounter {
             return s
         }
 
-        func walk(_ ns: [PackNode], fill: Double) -> FolderStat {
+        func walk(_ ns: [PackNode], fill: Double, same: Bool = false) -> FolderStat {
             var sum = FolderStat()
             for n in ns {
-                guard case .folder(let f) = n else { sum.add(leaf(n, fill: fill)); sum.direct += 1; continue }
-                var sub = fill
-                if area == .summary, let m = f.timeMode { sub = m == "own" ? 0 : (f.timeValue ?? 60) }
-                var s = walk(f.children, fill: sub)
+                guard case .folder(let f) = n else { sum.add(leaf(n, fill: fill, same: same)); sum.direct += 1; continue }
+                var sub = fill, one = same
+                if area == .summary, !same, let m = f.timeMode { sub = m == "own" ? 0 : (f.timeValue ?? 60); one = m == "each" }
+                var s = walk(f.children, fill: sub, same: one)
                 let direct = s.direct
                 s.direct = direct
                 out.folders[f.id] = s
@@ -174,7 +177,12 @@ final class MaydanState {
     }
     enum BankTab: String, CaseIterable { case bank, log }
 
-    let entry: MaydanEntry
+    private(set) var entry: MaydanEntry
+    /// المسوّدةُ حين تكون المساهمةُ تُكتب (‎nil‎ للقراءة)
+    @ObservationIgnored weak var draft: MaydanDraft?
+    var editing: Bool { draft != nil }
+    /// المساحاتُ التي تُعرض: في القراءة ما فيه شيء، وفي التحرير الأربعُ كلُّها
+    var areas: [PackArea] { editing ? PackArea.ordered : entry.areas }
     /// المفتوحةُ بترتيبها الثابت
     private(set) var open: [PackArea] = []
     var maximized = false
@@ -214,14 +222,85 @@ final class MaydanState {
     var page = 0
     // الشروح
     var playing: String?
+    // التحرير: ما يُسمّى الآن، والصفُّ المحدَّد في الجدول (‎h:‎ للترويسة)، والخانةُ التي يُكتب فيها
+    var naming: String?
+    /// ما حُدِّد من الأشجار بمعرّفه، مجلدًا كان أو ورقة (فالمجلدُ الفارغُ يُحدَّد كذلك)
+    var marks: Set<String> = []
+    var row: String?
+    var cell: String?
+    /// ما حُدِّد على اللوحة: بطاقةٌ أو سهم
+    var card: String?
+    var wire: String?
+    /// نظرُه إلى لوحة كلّ مجلد، والخريطةُ المصغّرة — ونظرةُ المعروضة الأولى تقولها اللوحةُ لتذييلها
+    var eyes: [String: BoardEye] = [:]
+    var minimap = false
+    var boardFrame: BoardFrame?
+    var boardKey: String { (folder ?? "") + (solo ? "·" : "") }
+    /// أدواتُ التذييل المبسوطة
+    var tools: Set<String> = Set(LocalPrefs.get("maydan.tools", as: [String].self) ?? ["add", "qadd", "vadd"])
 
     @ObservationIgnored private var statsKey: [PackArea: String] = [:]
     @ObservationIgnored private var statsMemo: [PackArea: AreaStats] = [:]
-    @ObservationIgnored private lazy var linkMap: [String: [String]] = {
+    @ObservationIgnored private var linkMemo: [String: [String]]?
+    private var linkMap: [String: [String]] {
+        if let m = linkMemo { return m }
         var m: [String: [String]] = [:]
         for n in entry.pack.bank.leaves { if case .question(let q) = n { for l in q.links { m[l, default: []].append(q.recordID) } } }
+        linkMemo = m
         return m
-    }()
+    }
+
+    /// تغيّر المتنُ في التحرير: ما حُسب منه يُحسب من جديد
+    func renew(_ e: MaydanEntry) {
+        entry = e
+        statsKey = [:]; statsMemo = [:]; factsMemo = [:]; linkMemo = nil; bankCards = nil
+        if let f = folder, find(f) == nil { folder = nil; solo = false }
+        let alive = Set(e.pack.bank.leaves.map(\.id)).union(e.pack.videos.leaves.map(\.id))
+        if !picked.isSubset(of: alive) { picked.formIntersection(alive) }
+        if !marks.isEmpty { marks = marks.filter { trail($0, .bank) != nil || trail($0, .videos) != nil } }
+    }
+
+    func nodes(_ a: PackArea) -> [PackNode] {
+        switch a {
+        case .videos: return entry.pack.videos
+        case .bank: return entry.pack.bank
+        case .summary: return entry.pack.summary
+        case .references: return []
+        }
+    }
+
+    /// المجلداتُ فوقه، من الجذر إليه
+    func trail(_ id: String, _ a: PackArea) -> [PackNode]? {
+        func walk(_ ns: [PackNode], _ t: [PackNode]) -> [PackNode]? {
+            for n in ns {
+                if n.id == id { return t }
+                if n.isFolder, let hit = walk(n.children, t + [n]) { return hit }
+            }
+            return nil
+        }
+        return walk(nodes(a), [])
+    }
+
+    /// تحديدُ مجلدٍ يشمل ما فيه؛ ورفعُه عن واحدٍ ممّا فيه يُبقي إخوتَه
+    func toggleMark(_ n: PackNode, _ a: PackArea) {
+        if marks.remove(n.id) != nil { return }
+        let up = trail(n.id, a) ?? []
+        if let k = up.firstIndex(where: { marks.contains($0.id) }) {
+            marks.remove(up[k].id)
+            let path = up[k...].map(\.id) + [n.id]
+            for (i, f) in up[k...].enumerated() { for c in f.children where c.id != path[i + 1] { marks.insert(c.id) } }
+            return
+        }
+        func under(_ x: PackNode) { for c in x.children { marks.remove(c.id); under(c) } }
+        under(n)
+        marks.insert(n.id)
+    }
+
+    /// رؤوسُ ما حُدِّد في مساحة
+    func marked(_ a: PackArea) -> [PackNode] {
+        func walk(_ ns: [PackNode]) -> [PackNode] { ns.flatMap { marks.contains($0.id) ? [$0] : walk($0.children) } }
+        return marks.isEmpty ? [] : walk(nodes(a))
+    }
 
     init(entry: MaydanEntry) {
         self.entry = entry
@@ -297,7 +376,13 @@ final class MaydanState {
         default: return false
         }
     }
-    @ObservationIgnored private lazy var bankHasCards: Bool = !entry.pack.bank.cards.isEmpty
+    @ObservationIgnored private var bankCards: Bool?
+    private var bankHasCards: Bool {
+        if let b = bankCards { return b }
+        let b = !entry.pack.bank.cards.isEmpty
+        bankCards = b
+        return b
+    }
 
     /// دوائرُ الشروح تتبع مفتاحَ الملخّص
     func toggleTime(_ a: PackArea) {
@@ -312,8 +397,11 @@ final class MaydanState {
         case .summary, .references: return nil
         case .videos:
             if playing != nil { return nil }
+            if editing && entry.pack.videos.isEmpty { return 322 }
             return CGFloat(visibleFolders(entry.pack.videos, .videos)) * 40 + 18
-        case .bank: return CGFloat(visibleFolders(entry.pack.bank, .bank)) * 40 + 14
+        case .bank:
+            if editing && entry.pack.bank.isEmpty { return 300 }
+            return CGFloat(visibleFolders(entry.pack.bank, .bank)) * 40 + 14
         }
     }
 
@@ -322,6 +410,7 @@ final class MaydanState {
     }
 
     func isFolded(_ a: PackArea, _ id: String) -> Bool { !(unfolded[a]?.contains(id) ?? false) }
+    func unfold(_ a: PackArea, _ ids: [String]) { unfolded[a, default: []].formUnion(ids) }
     func toggleFold(_ a: PackArea, _ id: String) {
         var s = unfolded[a] ?? []
         if s.contains(id) { s.remove(id) } else { s.insert(id) }
@@ -372,6 +461,9 @@ final class MaydanState {
 final class MaydanStates {
     static let shared = MaydanStates()
     private var all: [String: MaydanState] = [:]
+    func known(_ id: String) -> MaydanState? { all[id] }
+    /// ما كان مفتوحًا في التحرير يبقى مفتوحًا بعد «تمّ»، وبالعكس
+    func hand(_ s: MaydanState, to id: String) { s.maximized = false; all[id] = s }
     func state(_ e: MaydanEntry) -> MaydanState {
         if let s = all[e.id], s.entry == e { return s }
         let s = MaydanState(entry: e)

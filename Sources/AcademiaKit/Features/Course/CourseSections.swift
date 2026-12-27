@@ -28,7 +28,7 @@ struct CourseSections: View {
     @State private var sort: CourseStore.Sort = .best
     /// مساهمتي وهي تُكتب: بطاقةٌ في أوّل القائمة
     @State private var draft: EditDraft? = nil
-    @State private var editingPack = false
+    @State private var pack: MaydanDraft? = nil
     @Namespace private var ns
     /// السائل: البند تحت الإصبع (العدسة تتبعه)، وتمدّد العدسة لحظة انتقالها، ومواضع البنود
     @State private var hover: CourseTab?
@@ -80,16 +80,12 @@ struct CourseSections: View {
         .preference(key: ContributeFabKey.self, value: selected.map { tab in
             // الدكاترة: مساهمةٌ لكلّ دكتور — فلا تخفت إلّا والمحرّرُ مفتوح
             let has = tab.sections.contains { store.mine($0, me: me) != nil }
-            let mine = tab != .maydan && (draft != nil || (tab != .doc && has))
+            let mine = tab == .maydan ? pack != nil : draft != nil || (tab != .doc && has)
             return ContributeFab(id: "\(course.code)|\(tab.rawValue)|\(isLab)", disabled: mine) { contribute(tab) }
         })
         .sheet(isPresented: $showGroups) {
             GroupsSheet(community: community, course: course, showAccount: $showAccount)
                 .presentationDetents([.medium, .large])
-                .themed(.community(community))
-        }
-        .fullScreenCover(isPresented: $editingPack) {
-            PackEditorView(community: community, course: course, store: store, me: me)
                 .themed(.community(community))
         }
         .sheet(isPresented: $showDocFilters) {
@@ -568,14 +564,23 @@ struct CourseSections: View {
     // MARK: «الميدان» — مساهمةٌ لكلّ كاتب، تنفتح في مكانها ألواحًا كالكمبيوتر
 
     private var maydan: some View {
-        let xs = store.maydan(me: me, sort: sort)
+        let all = store.maydan(me: me, sort: sort)
+        let xs = pack == nil ? all : all.filter { $0.post.uid != me }
         return VStack(spacing: 12) {
-            sortBar(.maydan, count: xs.count)
+            sortBar(.maydan, count: all.count)
+            if let pack {
+                MaydanEditor(draft: pack, store: store, course: course, community: community, showAccount: $showAccount)
+                    .id(ObjectIdentifier(pack))
+                    .padding(.horizontal, 14)
+                    .transition(.opacity)
+            }
             if !store.loaded && store.loading && xs.isEmpty {
                 SkeletonRows(count: 3).padding(.horizontal, 20)
             } else if xs.isEmpty {
-                EmptyHint(symbol: "sparkles", title: L("لا مشاركات بعد — كن أول من يشارك علمه", "No contributions yet — be the first to share"),
-                          action: (L("ساهم", "Contribute"), { contribute(.maydan) }))
+                if pack == nil {
+                    EmptyHint(symbol: "sparkles", title: L("لا مشاركات بعد — كن أول من يشارك علمه", "No contributions yet — be the first to share"),
+                              action: (L("ساهم", "Contribute"), { contribute(.maydan) }))
+                }
             } else {
                 LazyVStack(spacing: hSize == .compact ? 14 : 8) {
                     ForEach(xs) { e in
@@ -699,7 +704,20 @@ struct CourseSections: View {
 
     private func contribute(_ tab: CourseTab) {
         guard model.session.isSignedIn else { showAccount = true; return }
-        if tab == .maydan { editingPack = true } else { edit(tab) }
+        if tab == .maydan { compose() } else { edit(tab) }
+    }
+
+    /// يفتح مساهمتي في «الميدان» للكتابة في مكانها — القائمةَ أو جديدة
+    private func compose() {
+        guard pack == nil, let user = model.session.user else { return }
+        let mine = store.maydan(me: me, sort: sort).first { $0.post.uid != nil && $0.post.uid == me }
+        let d = MaydanDraft(entry: mine, user: user, code: course.code, key: course.key(lab: isLab), community: community)
+        d.close = { [weak d] in
+            // والجديدةُ بمعرّفها بعد أن نُشرت
+            if let d, let id = mine?.id ?? store.mine(.cards, me: me)?.id ?? store.mine(.videos, me: me)?.id { MaydanStates.shared.hand(d.state, to: id) }
+            withAnimation(Motion.morph) { pack = nil }
+        }
+        withAnimation(Motion.morph) { pack = d }
     }
 
     @ViewBuilder private func editor(_ tab: CourseTab) -> some View {
@@ -730,6 +748,7 @@ struct CourseSections: View {
     }
 
     private func putAway() {
+        if let p = pack { if !p.canFinish { p.forget() }; pack = nil }
         guard let d = draft else { return }
         if !d.canFinish { d.forget() }
         draft = nil

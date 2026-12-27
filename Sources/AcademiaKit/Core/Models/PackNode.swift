@@ -24,6 +24,21 @@ indirect enum PackNode: Identifiable, Hashable, Sendable {
         /// وقتُ مفاهيمه: `each` لكلٍّ مثلُه · `fill` لما لا وقتَ له · `own` كما حُدِّد
         var timeMode: String? = nil
         var timeValue: Double? = nil
+        /// أصلُ منطقته على لوحة أبيه إن سُحبت
+        var zone: Spot? = nil
+        /// موضعُ الترويسة الأولى: قبل أيّ مفهوم (`$end` آخرَ الجدول)، وترويساتٌ أضافها صاحبُها
+        var headAt: String? = nil
+        var heads: [Head] = []
+
+        /// ما فيه هو وحدَه بلا مجلداته
+        var alone: Folder { var f = self; f.children = children.filter { !$0.isFolder }; return f }
+    }
+
+    /// صفُّ ترويسةٍ مضاف
+    struct Head: Hashable, Sendable, Identifiable {
+        var id: String
+        var at: String
+        var cells: [String]
     }
 
     /// نقطةٌ على اللوحة
@@ -53,6 +68,10 @@ indirect enum PackNode: Identifiable, Hashable, Sendable {
         var seconds: Double? = nil
         /// مفتاحُها في الصفحة المبرمَجة (`ak`)
         var key: String? = nil
+        /// صفُّها في الجدول ملتصقٌ بما فوقه (`ja`)، ولونُه (`clr`: y · g · b)، و«غير مطلوب» (`nr`)
+        var joined = false
+        var tint: String? = nil
+        var optional = false
     }
 
     struct Question: Hashable, Sendable {
@@ -122,6 +141,13 @@ indirect enum PackNode: Identifiable, Hashable, Sendable {
         }
     }
 
+    /// ما على المساهمة نفسِها من صفات المجلد (ترويسةُ جدول الجذر وأسهمُه)
+    static func root(_ j: JSONValue, id: String) -> Folder {
+        guard var o = j.object else { return Folder(id: id, name: "", colorIndex: nil, emoji: nil, page: nil, children: []) }
+        for k in ["deck", "qb", "src", "hl", "ch"] { o[k] = nil }
+        return parseFolder(.object(o), id: id)
+    }
+
     private static func parseFolder(_ j: JSONValue, id: String) -> Folder {
         var f = Folder(id: id, name: j["name"]?.string ?? L("مجلد", "Folder"), colorIndex: j["ci"]?.int,
                        emoji: j["em"]?.string ?? j["face"]?.string, page: j["page"]?.string, children: parse(j["ch"]))
@@ -129,6 +155,12 @@ indirect enum PackNode: Identifiable, Hashable, Sendable {
         f.headers = headers(j["kth"])
         f.timeMode = j["tmm"]?.string
         f.timeValue = j["tmv"]?.double
+        f.headAt = j["kthAt"]?.string
+        f.zone = point(j["zone"])
+        for x in j["kx"]?.array ?? [] {
+            guard let hid = x["id"]?.string else { continue }
+            f.heads.append(Head(id: hid, at: x["at"]?.string ?? "", cells: headers(x["c"])))
+        }
         for (i, l) in (j["links"]?.array ?? []).enumerated() {
             guard let a = l["a"]?.string, let b = l["b"]?.string else { continue }
             f.links.append(Link(id: l["id"]?.string ?? "l\(i)", from: a, to: b, label: l["label"]?.string ?? ""))
@@ -150,6 +182,9 @@ indirect enum PackNode: Identifiable, Hashable, Sendable {
         c.pos = point(j["pos"])
         c.seconds = j["tm"]?.double
         c.key = j["ak"]?.string
+        c.joined = j["ja"]?.bool ?? false
+        c.tint = j["clr"]?.string
+        c.optional = j["nr"]?.bool ?? false
         return c
     }
 
@@ -228,6 +263,8 @@ enum CardName {
 
 extension Array where Element == PackNode {
     var leaves: [PackNode] { flatMap { $0.flatLeaves } }
+    /// بترتيب الجدول: ما في المجلد نفسِه أوّلًا، ثمّ مجلداتُه واحدًا واحدًا
+    var tableOrder: [PackNode] { filter { !$0.isFolder } + filter(\.isFolder).flatMap { $0.children.tableOrder } }
     var cards: [PackNode.Card] { leaves.compactMap { if case .card(let c) = $0 { return c }; return nil } }
     var questions: [PackNode.Question] { leaves.compactMap { if case .question(let q) = $0 { return q }; return nil } }
     var videos: [PackNode.Video] { leaves.compactMap { if case .video(let v) = $0 { return v }; return nil } }
@@ -324,6 +361,11 @@ struct PackData: Hashable, Sendable {
     var mode: String?        // org | prog (مساحة مبرمجة)
     var marks: [HighlightMark] = []
     var art: PackCover? = nil
+    /// «رحلة»: خطٌّ بين دوائر الشجرة (وبدونه «قائمة»)
+    var journey = true
+    var videoJourney = true
+    /// صفاتُ الجذر كمجلد (بلا أبناء)
+    var root = PackNode.Folder(id: "§root", name: "", colorIndex: nil, emoji: nil, page: nil, children: [])
 
     init(_ j: JSONValue?, videosPost: JSONValue? = nil) {
         title = j?["title"]?.string
@@ -348,6 +390,9 @@ struct PackData: Hashable, Sendable {
         } else if let cover, !cover.isEmpty { art = .image(cover) }
         price = j?["sale"]?["price"]?.double
         saleMode = j?["sale"]?["m"]?.string
+        journey = j?["jr"]?.bool ?? true
+        if let j { root = PackNode.root(j, id: "§root") }
+        videoJourney = videosPost?["jr"]?.bool ?? true
         mode = j?["mode"]?.string
     }
 

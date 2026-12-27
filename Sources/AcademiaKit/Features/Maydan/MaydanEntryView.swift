@@ -35,6 +35,66 @@ struct MaydanEntryView: View {
     }
 }
 
+/// مساهمتي وهي تُكتب، في مكانها من القائمة: الصفُّ نفسُه بألواحه نفسِها، والأربعُ مساحاتٍ ظاهرةٌ ولو كانت خالية
+struct MaydanEditor: View {
+    @Environment(\.horizontalSizeClass) private var hSize
+    let draft: MaydanDraft
+    let store: CourseStore
+    let course: Course
+    let community: Community
+    @Binding var showAccount: Bool
+    @State private var width: CGFloat = 0
+
+    var body: some View {
+        let state = draft.state
+        let compact = hSize == .compact
+        VStack(spacing: 0) {
+            if width > 0 {
+                MaydanSheet(entry: state.entry, state: state, store: store, course: course, community: community, width: width, compact: compact, showAccount: $showAccount)
+            } else { Color.clear.frame(height: 200) }
+        }
+        .frame(maxWidth: .infinity, alignment: .top)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .padding(.vertical, compact ? 10 : 20)
+        .background { ScrollIntoView() }
+        .fullScreenCover(isPresented: Binding(get: { state.maximized }, set: { state.maximized = $0 })) {
+            MaydanFull(entry: state.entry, state: state, store: store, course: course, community: community, showAccount: $showAccount)
+                .themed(.community(community))
+        }
+    }
+}
+
+/// ما يُسأل عنه في التحرير: من يرى المساهمة، والخروجُ بلا حفظ، ونافذةُ البطاقة
+private struct EditAsks: ViewModifier {
+    let draft: MaydanDraft?
+    let store: CourseStore
+    let community: Community
+    /// النافذةُ الظاهرة الآن (الصفحةُ أو التكبير) هي وحدَها التي تَسأل
+    let live: Bool
+
+    func body(content: Content) -> some View {
+        if let d = draft {
+            content
+                .disabled(d.sending)
+                .fullScreenCover(item: Binding(get: { live ? d.asking : nil }, set: { if live { d.asking = $0 } })) { kind in
+                    VisibilityAsk(title: kind == .finish ? L("من يرى مساهمتك؟", "Who sees your contribution?") : L("وضع المساهمة", "Contribution status"), current: d.status) { v in
+                        d.setStatus(v)
+                        if kind == .finish { d.send(store) }
+                    }
+                    .presentationBackground(Color.black.opacity(0.45))
+                    .themed(.community(community))
+                }
+                .confirmationDialog(L("إلغاء التعديل؟", "Discard your changes?"), isPresented: Binding(get: { live && d.discarding }, set: { d.discarding = $0 }), titleVisibility: .visible) {
+                    Button(L("تجاهل ما كتبته", "Discard changes"), role: .destructive) { d.drop() }
+                    Button(L("متابعة الكتابة", "Keep editing"), role: .cancel) {}
+                }
+                .sheet(item: Binding(get: { live ? d.editor : nil }, set: { if live { let was = d.editor; d.editor = $0; if $0 == nil, let was, was.area == .summary { d.sweep(was.id) } } })) { e in
+                    CardEditorView(edit: e, draft: d, community: community).themed(.community(community))
+                }
+        } else { content }
+    }
+}
+
 /// الرأسُ فالخطُّ فالألواحُ فالتذييل — هي هي في الصفحة وفي التكبير
 struct MaydanSheet: View {
     @Environment(\.theme) private var theme
@@ -84,13 +144,15 @@ struct MaydanSheet: View {
                 } else {
                     board(fill: nil)
                 }
-                MaydanFoot(entry: entry, state: state, community: community, course: course, compact: compact, showAccount: $showAccount)
+                if let d = state.draft { EditFoot(draft: d, community: community, compact: compact) }
+                else { MaydanFoot(entry: entry, state: state, community: community, course: course, compact: compact, showAccount: $showAccount) }
             }
-            if let error { Text(error).font(.plex(.caption)).foregroundStyle(Theme.danger).padding(.top, 6) }
+            if let error = state.draft?.error ?? error { Text(error).font(.plex(.caption)).foregroundStyle(Theme.danger).padding(.top, 6) }
         }
         .confirmationDialog(L("حذف مشاركتي؟", "Delete my contribution?"), isPresented: $confirmDelete, titleVisibility: .visible) {
             Button(L("حذف", "Delete"), role: .destructive) { Task { do { try await store.delete(entry.post) } catch { self.error = error.localizedDescription } } }
         }
+        .modifier(EditAsks(draft: state.draft, store: store, community: community, live: full == state.maximized))
     }
 
     private func board(fill: CGFloat?) -> some View {
@@ -206,13 +268,13 @@ struct MaydanFoot: View {
     var body: some View {
         let area = state.focus.flatMap { state.isOpen($0) ? $0 : nil }
         Group {
-            if area == .bank || (area == .references && !entry.pack.references.isEmpty) {
+            if area == .bank || (area == .references && !entry.pack.references.isEmpty) || (area == .summary && (hides || board)) {
                 VStack(spacing: 0) {
                     GripLine(label: state.footFolded ? L("إظهار الأدوات", "Show tools") : L("طيّ الأدوات", "Fold tools")) {
                         withAnimation(Motion.morph) { state.footFolded.toggle() }
                     }
                     if !state.footFolded {
-                        Group { if area == .bank { bank } else { source } }
+                        Group { if area == .bank { bank } else if area == .summary { Group { if board { BoardZoom(state: state) } else { HideAll(state: state) } }.frame(maxWidth: .infinity) } else { source } }
                             .padding(.top, 2)
                             .transition(.opacity.combined(with: .offset(y: -6)))
                     }
@@ -227,6 +289,12 @@ struct MaydanFoot: View {
                 .themed(.community(community))
         }
     }
+
+    /// «إخفاء الكل» للجدول وحدَه
+    private var hides: Bool { state.summaryView == .table && state.folder != nil && !state.concepts.isEmpty }
+
+    /// وللّوحة كبسولةُ التكبير
+    private var board: Bool { state.summaryView == .tree && state.boardFrame != nil }
 
     // MARK: البنك
 
@@ -343,7 +411,7 @@ struct MaydanFoot: View {
         if let f = state.file {
             HStack(spacing: 8) {
                 GlyphIcon(f.isProtected ? "lock" : "page", size: 16).foregroundStyle(PackArea.references.tone(theme.isDark))
-                Text(f.title).font(.postText(size: 13, weight: .bold)).foregroundStyle(theme.pack.name).lineLimit(1).truncationMode(.middle).frame(maxWidth: compact ? 170 : 300).fixedSize()
+                Text(f.title).font(.postText(size: 13, weight: .bold)).foregroundStyle(theme.pack.name).lineLimit(1).truncationMode(.middle).hug(compact ? 170 : 300)
                 if menu { Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(theme.pack.soft) }
             }
             .padding(.horizontal, 15).frame(height: 40).contentShape(Rectangle())

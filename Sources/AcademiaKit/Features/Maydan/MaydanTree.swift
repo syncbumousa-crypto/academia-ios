@@ -126,7 +126,9 @@ struct TreeRowView: View {
         let start = folder || row.ringed ? m.label(d) : m.label(d - 1) + 6
         let grip = folder || row.ringed ? m.grip(d) : m.tri(d - 1)
         ZStack(alignment: .topLeading) {
-            TreeRails(row: row, m: m, rtl: rtl).stroke(ink.rail, style: StrokeStyle(lineWidth: 2))
+            if area == .videos ? state.entry.pack.videoJourney : state.entry.pack.journey {
+                TreeRails(row: row, m: m, rtl: rtl).stroke(ink.rail, style: StrokeStyle(lineWidth: 2))
+            }
             if row.ringed {
                 ball.frame(width: 34, height: 34).contentShape(Circle())
                     .onTapGesture { fan = true }
@@ -271,7 +273,7 @@ struct TreeRowView: View {
 }
 
 /// خطوطُ الشجرة: عمودٌ بين دوائر الإخوة، وشَرطةٌ من الدائرة إلى مربّعها
-private struct TreeRails: Shape {
+struct TreeRails: Shape {
     let row: TreeRow
     let m: TreeMetrics
     let rtl: Bool

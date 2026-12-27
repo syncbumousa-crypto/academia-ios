@@ -65,6 +65,20 @@ struct PaneInk {
 
 extension Theme { var pack: PaneInk { PaneInk(dark: isDark) } }
 
+/// بعرض ما فيه ولا يتعدّى حدًّا: وما زاد يُقصّ عنده
+private struct HugWidth: Layout {
+    let limit: CGFloat
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let s = subviews.first else { return .zero }
+        let w = min(limit, ceil(s.sizeThatFits(.unspecified).width))
+        return CGSize(width: w, height: s.sizeThatFits(ProposedViewSize(width: w, height: nil)).height)
+    }
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: b.origin, proposal: ProposedViewSize(width: b.width, height: b.height))
+    }
+}
+extension View { func hug(_ limit: CGFloat) -> some View { HugWidth(limit: limit) { self } } }
+
 // MARK: - الدائرة: الكرةُ للإكمال والحلقةُ للمراحل (`cfSVG`)
 
 /// قوسُ مرحلةٍ في الحلقة: من كسرٍ إلى كسرٍ من الدورة، وفاصلٌ ثابتُ العرض بين الأقواس
@@ -189,8 +203,9 @@ struct StageBall: View {
 // MARK: - غلافُ المساهمة: اثنتا عشرة رسمةً بخمس لوحات (`pcScene`)
 
 struct PackCoverView: View {
+    @Environment(AppModel.self) private var model
     let entry: MaydanEntry
-    var course: Course? = nil
+    let community: Community
     var width: CGFloat = 168
 
     /// بلا اختيار: رسمةٌ ثابتةٌ من معرّف المساهمة
@@ -209,6 +224,8 @@ struct PackCoverView: View {
                 RemoteImage(url: APIClient.assetURL(s)) { scene }.scaledToFill()
             case .scene(let n, let c)?:
                 PackScene(n: n, palette: c)
+            case .book(let y)?:
+                if let u = book { BookSlice(url: u, width: width, y: y ?? 50) } else { scene }
             default:
                 scene
             }
@@ -219,6 +236,24 @@ struct PackCoverView: View {
     }
 
     private var scene: some View { let a = Self.auto(entry.id); return PackScene(n: a.0, palette: a.1) }
+    private var book: URL? { entry.post.code.flatMap { model.catalog(community).coverURL($0) } }
+}
+
+/// شريحةٌ من غلاف كتاب المادة بعرضه كلِّه: ‎`y`‎ موضعُها من الأعلى (‎٠‎) إلى الأسفل (‎١٠٠‎)
+struct BookSlice: View {
+    let url: URL
+    let width: CGFloat
+    let y: Double
+    @State private var tall: CGFloat = 0
+    var body: some View {
+        let h = width * 2 / 3
+        RemoteImage(url: url, contentMode: .fit) { Rectangle().fill(Color.gray.opacity(0.2)).frame(height: h) }
+            .frame(width: width)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
+            .offset(y: -max(0, tall - h) * CGFloat(y / 100))
+            .frame(width: width, height: h, alignment: .top)
+            .clipped()
+    }
 }
 
 struct PackScene: View {

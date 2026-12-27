@@ -34,7 +34,7 @@ struct MaydanBoard: View {
     private var layout: BoardLayout {
         let h = AppWindow.size.height
         let limit = min(560, max(400, h * (compact ? 0.6 : 0.64)))
-        return BoardLayout(areas: entry.areas, state: state, width: width, rtl: rtl, limit: limit, fill: fill) { a in
+        return BoardLayout(areas: state.areas, state: state, width: width, rtl: rtl, limit: limit, fill: fill) { a in
             state.treeHeight(a)
         }
     }
@@ -42,15 +42,15 @@ struct MaydanBoard: View {
     var body: some View {
         let lay = layout
         ZStack(alignment: .topLeading) {
-            ForEach(entry.areas) { a in pane(a, lay) }
-            ForEach(entry.areas) { a in
+            ForEach(state.areas) { a in pane(a, lay) }
+            ForEach(state.areas) { a in
                 if state.isOpen(a), let p = lay.panes[a] { content(a, p, lay) }
             }
             ForEach(lay.grips) { g in splitter(g, lay) }
-            ForEach(entry.areas) { a in
+            ForEach(state.areas) { a in
                 if state.isOpen(a), let p = lay.panes[a] { corners(a, p) }
             }
-            ForEach(entry.areas) { a in icon(a, lay) }
+            ForEach(state.areas) { a in icon(a, lay) }
             if let a = petal, let p = lay.panes[a] { petalLayer(a, p, lay) }
         }
         .frame(width: width, height: lay.height, alignment: .topLeading)
@@ -259,6 +259,7 @@ struct PaneBody: View {
 
     var body: some View {
         pane
+            .environment(\.paneNotch, L10n.current == .ar ? PaneNotch(left: notchEnd, right: notchStart) : PaneNotch(left: notchStart, right: notchEnd))
             .sheet(item: $card) { l in
                 CardWindow(launch: l, state: state, community: community, course: course).themed(.community(community))
             }
@@ -269,8 +270,15 @@ struct PaneBody: View {
 
     @ViewBuilder private var pane: some View {
         switch area {
+        case .videos where state.playing == nil && state.draft != nil:
+            if let d = state.draft {
+                if entry.pack.videos.isEmpty { EmptyPane(area: .videos, state: state, size: size) }
+                else { EditTree(area: .videos, draft: d, community: community, size: size, touch: compact, foot: foot) { _ in } }
+            }
         case .videos:
             VideoPane(entry: entry, state: state, community: community, size: size, foot: foot, touch: compact)
+        case .references where state.editing && entry.pack.references.isEmpty:
+            EmptyPane(area: .references, state: state, size: size)
         case .references:
             BookPane(entry: entry, state: state, size: size, foot: foot, touch: compact)
         case .summary:
@@ -280,6 +288,11 @@ struct PaneBody: View {
                 exam = ExamLaunch(title: title, all: items, selected: items, direct: true)
             }
             .transition(.opacity)
+        case .bank where state.draft != nil:
+            if let d = state.draft {
+                if entry.pack.bank.isEmpty { EmptyPane(area: .bank, state: state, size: size) }
+                else { EditTree(area: .bank, draft: d, community: community, size: size, touch: compact, foot: foot) { n in d.edit(n.id, .bank) } }
+            }
         case .bank:
             PackTree(area: .bank, nodes: entry.pack.bank, state: state, community: community, size: size, touch: compact, foot: foot, head: 14) { n in card = state.launch(n.id, .bank) }
         }

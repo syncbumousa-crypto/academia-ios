@@ -358,6 +358,16 @@ enum FolderEmoji {
         guard let slug, !slug.isEmpty else { return nil }
         return map[slug]
     }
+    /// بحثٌ بالاسم (بالإنجليزيّة) أو بالحرف نفسِه
+    static func search(_ q: String) -> [(slug: String, char: String)] {
+        let k = q.trimmingCharacters(in: .whitespaces).lowercased().replacingOccurrences(of: " ", with: "-")
+        guard !k.isEmpty else { return [] }
+        if k.unicodeScalars.contains(where: { $0.value > 0x2000 }) {
+            return Array(map.filter { k.contains($0.value) }.prefix(20)).map { (slug: $0.key, char: $0.value) }
+        }
+        let hits = map.filter { $0.key.contains(k) }
+        return hits.sorted { ($0.key.hasPrefix(k) ? 0 : 1, $0.key) < ($1.key.hasPrefix(k) ? 0 : 1, $1.key) }.prefix(60).map { (slug: $0.key, char: $0.value) }
+    }
     /// ما يُختار منه لأيقونة المجلد: (الاسم المحفوظ، الحرف)
     static let choices: [(slug: String, char: String)] = [
         "books", "open-book", "memo", "pushpin", "star", "fire", "brain", "light-bulb", "test-tube", "microscope",
@@ -381,6 +391,13 @@ enum HTMLText {
         s = s.replacingOccurrences(of: "\n{3,}", with: "\n\n", options: .regularExpression)
         let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
         return t.isEmpty ? nil : t
+    }
+
+    /// فيه وسومٌ أو فراغاتٌ (كُتب في نافذة البطاقة)، لا نصٌّ مجرّد
+    static func isRich(_ s: String) -> Bool {
+        if s.contains("{{c") { return true }
+        guard s.contains("<") else { return false }
+        return s.range(of: #"</?[a-zA-Z][^>]*>"#, options: .regularExpression) != nil
     }
 
     /// خيارات سؤال «المتعدّد» محفوظة كـ`<ul><li>…</li></ul>`

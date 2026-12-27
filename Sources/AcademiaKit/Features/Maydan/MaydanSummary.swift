@@ -10,12 +10,18 @@ struct Concept: Identifiable, Hashable {
     let kind: PackNode.CardType
     let pos: PackNode.Spot?
     let key: String?
+    /// صفُّه في الجدول: ملتصقٌ بما فوقه، ولونُه، و«غير مطلوب»، وزمنُه
+    var joined = false
+    var tint: String?
+    var optional = false
+    var seconds: Double?
 
     init?(_ n: PackNode, number: Int) {
         self.number = number
         switch n {
         case .card(let c):
             id = c.id; recordID = c.recordID; front = c.front; back = c.back; kind = c.type; pos = c.pos; key = c.key
+            joined = c.joined; tint = c.tint; self.optional = c.optional; seconds = c.seconds
         case .question(let q):
             id = q.id; recordID = q.recordID; front = q.stem
             let right = q.correct.flatMap { q.options.indices.contains($0) ? q.options[$0] : nil }
@@ -37,8 +43,9 @@ extension MaydanState {
         let folders = entry.pack.summary.filter(\.isFolder)
         let loose = entry.pack.summary.filter { !$0.isFolder }
         guard !loose.isEmpty else { return folders }
-        let root = PackNode.folder(.init(id: Self.rootFolder, name: L("الجذر", "Root"), colorIndex: nil, emoji: nil, page: nil, children: loose))
-        return [root] + folders
+        var root = entry.pack.root
+        root.name = L("الجذر", "Root"); root.children = loose
+        return [.folder(root)] + folders
     }
 
     func find(_ id: String) -> PackNode.Folder? {
@@ -54,8 +61,27 @@ extension MaydanState {
     /// ما يُعرض: مفاهيمُ المجلد وما تحته، أو ما فيه هو وحدَه
     var concepts: [Concept] {
         guard let f = openFolder else { return [] }
-        let xs = solo ? f.children.filter { !$0.isFolder } : f.children.leaves
+        let xs = solo ? f.children.filter { !$0.isFolder } : f.children.tableOrder
         return xs.enumerated().compactMap { Concept($1, number: $0 + 1) }
+    }
+
+    /// صفوفُ الجدول: الترويساتُ في مواضعها بين المفاهيم — وما التصق منها بجاره
+    var tableRows: [TableRow] {
+        let xs = concepts
+        let f = openFolder
+        let ids = Set(xs.map(\.id)), first = xs.first?.id ?? "$end"
+        func place(_ at: String?) -> String { at == "$end" ? "$end" : at.flatMap { ids.contains($0) ? $0 : nil } ?? first }
+        var heads: [(String, String, [String])] = [("main", place(f?.headAt), f?.headers ?? [])]
+        for h in f?.heads ?? [] { heads.append((h.id, place(h.at), h.cells)) }
+        let taken = Set(heads.map(\.1))
+        func rows(_ at: String) -> [TableRow] { heads.filter { $0.1 == at }.map { TableRow(id: "h:" + $0.0, kind: .head($0.2)) } }
+        var out: [TableRow] = []
+        for (i, c) in xs.enumerated() {
+            out += rows(c.id)
+            let next = i + 1 < xs.count ? xs[i + 1] : nil
+            out.append(TableRow(id: c.id, kind: .concept(c), up: c.joined && i > 0 && !taken.contains(c.id), down: next.map { $0.joined && !taken.contains($0.id) } ?? false))
+        }
+        return out + rows("$end")
     }
 
     /// الوجهُ يختار ولا يطوي؛ والمفتوحُ المختارُ يبدّل «وحدَه» (ما فيه هو بلا مجلداته)
@@ -175,9 +201,13 @@ struct FolderStrip: View {
 
     var body: some View {
         let folders = state.summaryFolders
+        if state.editing && folders.isEmpty { StripPlaceholder(width: width, corner: corner) } else { strip(folders) }
+    }
+
+    private func strip(_ folders: [PackNode]) -> some View {
         let stats = state.stats(.summary, study: model.study(community))
         let h = state.trayHeight(folders)
-        ScrollView(.horizontal, showsIndicators: false) {
+        return ScrollView(.horizontal, showsIndicators: false) {
             StripRow(nodes: folders, total: max(60, width - corner - 8), height: h, state: state, stats: stats)
                 .frame(height: h)
                 .padding(.trailing, 8)
@@ -189,6 +219,26 @@ struct FolderStrip: View {
         .padding(.leading, corner)
         .padding(.top, 11).padding(.bottom, 8)
         .frame(width: width, alignment: .leading)
+    }
+}
+
+/// لا مجلداتِ بعد: مكانُها منقّط
+private struct StripPlaceholder: View {
+    @Environment(\.theme) private var theme
+    let width: CGFloat
+    let corner: CGFloat
+    var body: some View {
+        HStack(spacing: 8) {
+            GlyphIcon("fold", size: 15).scaleEffect(x: L10n.current == .ar ? -1 : 1)
+            Text(L("هنا تظهر مجلدات الملخص", "Summary folders appear here")).font(.display(size: 12.5, weight: .bold)).lineLimit(1)
+        }
+        .foregroundStyle(theme.pack.name.opacity(0.85))
+        .frame(maxWidth: .infinity).frame(height: 38)
+        .overlay(Capsule().strokeBorder(theme.pack.soft.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
+        .padding(.leading, corner).padding(.trailing, 12)
+        .padding(.top, 11).padding(.bottom, 8)
+        .frame(width: width)
+        .allowsHitTesting(false)
     }
 }
 
@@ -214,15 +264,35 @@ private struct FolderPill: View {
     let state: MaydanState
     let stats: AreaStats
     let height: CGFloat
+    @State private var menu = false
+    @State private var over = false
+    @State private var wide: CGFloat = 0
 
     var body: some View {
+        if let d = state.draft, folder.id != MaydanState.rootFolder {
+            // في التحرير يُمسك المجلدُ بضغطةٍ مطوّلة فيُنقل: على طرف أخيه يجاوره، وعلى وسطه يدخل فيه
+            pill
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { wide = $0 }
+                .draggable(folder.id) { Text(folder.name).font(.postText(size: 13, weight: .bold)).padding(.horizontal, 14).frame(height: 38) }
+                .dropDestination(for: String.self) { ids, at in
+                    guard let id = ids.first, id != folder.id else { return false }
+                    let rtl = L10n.current == .ar
+                    let t = wide > 0 ? (rtl ? 1 - at.x / wide : at.x / wide) : 0.5
+                    withAnimation(Motion.morph) { d.move([id], .summary, to: t < 0.3 ? .before(folder.id) : t > 0.7 ? .after(folder.id) : .end(folder.id)) }
+                    if t >= 0.3 && t <= 0.7 { state.expanded.insert(folder.id) }
+                    return true
+                } isTargeted: { over = $0 }
+        } else { pill }
+    }
+
+    private var pill: some View {
         let kids = folder.children.filter(\.isFolder)
         let open = !kids.isEmpty && state.expanded.contains(folder.id)
         let on = state.folder == folder.id
         let dark = theme.isDark
         let r: CGFloat = open ? 24 : 19
         let shape = RoundedRectangle(cornerRadius: r, style: .continuous)
-        VStack(alignment: .leading, spacing: 0) {
+        return VStack(alignment: .leading, spacing: 0) {
             face(kids: !kids.isEmpty, open: open)
                 .frame(height: open ? 49 : 38)
             if open {
@@ -240,6 +310,7 @@ private struct FolderPill: View {
                 .shadow(color: .black.opacity(dark ? 0.16 : 0.06), radius: 5, y: 3)
         }
         .overlay { if on { shape.strokeBorder(Theme.folder(folder), lineWidth: 1.6) } }
+        .overlay { if over { shape.strokeBorder(theme.pack.gold, lineWidth: 2) } }
         .contentShape(shape)
         .onTapGesture { withAnimation(Motion.morph) { state.pick(folder); state.focus = .summary } }
         .accessibilityElement(children: .contain)
@@ -261,17 +332,35 @@ private struct FolderPill: View {
                     .accessibilityElement().accessibilityAddTraits(.isButton)
                     .accessibilityLabel(open ? L("طيّ \(folder.name)", "Collapse \(folder.name)") : L("توسيع \(folder.name)", "Expand \(folder.name)"))
             }
-            if let e = folder.emoji.flatMap(FolderFace.emoji) { Text(verbatim: e).font(.system(size: 17)).frame(width: 22, height: 22) }
-            else { FolderMark(color: root ? theme.pack.count : Theme.folder(folder), size: 22) }
-            Text(folder.name.trimmingCharacters(in: .whitespaces)).font(.postText(size: 13, weight: .bold)).foregroundStyle(theme.isDark ? Color(hex: 0xeef2f3) : Color(hex: 0x14233f))
-                .lineLimit(1).truncationMode(.tail)
-                .frame(maxWidth: 210, alignment: .leading)
-                .fixedSize()
+            if let d = state.draft, !root {
+                Button { menu = true; state.focus = .summary } label: { icon(root).frame(width: 32, height: 38).contentShape(Rectangle()) }
+                    .buttonStyle(PressScale())
+                    .accessibilityLabel(L("خيارات \(folder.name)", "\(folder.name) options"))
+                    .popover(isPresented: $menu) { FolderMenu(folder: folder, area: .summary, draft: d).presentationCompactAdaptation(.popover) }
+                    .padding(.horizontal, -5)
+            } else { icon(root) }
+            if let d = state.draft, state.naming == folder.id {
+                NameField(value: folder.name, font: .postText(size: 13, weight: .bold)) { t in
+                    d.rename(folder.id, .summary, to: t)
+                    if state.naming == folder.id { state.naming = nil }
+                }
+                .frame(width: 150)
+                .overlay(alignment: .bottom) { Rectangle().fill(theme.pack.gold).frame(height: 1.4).offset(y: 3) }
+            } else {
+                Text(folder.name.trimmingCharacters(in: .whitespaces)).font(.postText(size: 13, weight: .bold)).foregroundStyle(theme.isDark ? Color(hex: 0xeef2f3) : Color(hex: 0x14233f))
+                    .lineLimit(1).truncationMode(.tail)
+                    .hug(210)
+            }
             StageBall(stat: s, timed: state.timed.contains(.summary), size: 22, count: open ? s.direct : nil)
                 .padding(.leading, 4)
         }
         .padding(.leading, kids ? 4 : 14).padding(.trailing, 15)
         .fixedSize()
+    }
+
+    @ViewBuilder private func icon(_ root: Bool) -> some View {
+        if let e = folder.emoji.flatMap(FolderFace.emoji) { Text(verbatim: e).font(.system(size: 17)).frame(width: 22, height: 22) }
+        else { FolderMark(color: root ? theme.pack.count : Theme.folder(folder), size: 22) }
     }
 }
 
@@ -305,19 +394,23 @@ struct SummaryPane: View {
         // الصفحةُ المبرمَجة هي «لوحُ» مجلدها، وعرضا الجدول والأوراق لبطائقه إن كانت له
         let page = state.openFolder?.space.flatMap { state.summaryView == .tree || xs.isEmpty ? $0 : nil }
         Group {
-            if state.folder == nil {
+            if state.editing && entry.pack.summary.isEmpty {
+                EmptyPane(area: .summary, state: state, size: size)
+            } else if state.folder == nil {
                 SummaryWaiting(size: size)
             } else if let page {
                 SpacePane(entry: entry, state: state, page: page, community: community, course: course, size: size, foot: foot, showAccount: $showAccount)
+            } else if xs.isEmpty && state.editing {
+                EmptyPane(area: .summary, state: state, size: size)
             } else if xs.isEmpty {
                 Text(L("لا مفاهيم في هذا المجلد", "No concepts in this folder"))
                     .font(.postText(size: 15, weight: .bold)).foregroundStyle(theme.pack.name)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 switch state.summaryView {
-                case .table: ConceptTable(items: xs, headers: state.openFolder?.headers ?? [], state: state, community: community, size: size, foot: foot, onOpen: onOpen)
-                case .cards: ConceptPapers(items: xs, state: state, community: community, size: size, foot: foot, onOpen: onOpen)
-                case .tree: ConceptBoard(items: xs, links: state.openFolder?.links ?? [], state: state, community: community, size: size, foot: foot, onOpen: onOpen)
+                case .table: ConceptTable(state: state, community: community, size: size, foot: foot, onOpen: onOpen)
+                case .cards: ConceptPapers(items: xs, state: state, community: community, size: size, foot: foot, onOpen: onOpen, onEdit: state.draft.map { d in { c in d.edit(c.id, .summary) } })
+                case .tree: if let f = state.openFolder { ConceptBoard(folder: f, state: state, community: community, size: size, foot: foot, onOpen: onOpen) }
                 }
             }
         }
@@ -432,86 +525,5 @@ struct NumberDisc: View {
         .sensoryFeedback(.success, trigger: done) { _, n in n }
         .accessibilityElement().accessibilityAddTraits(.isButton)
         .accessibilityLabel(done ? L("مكتمل \(item.number)", "Done \(item.number)") : L("علّم \(item.number) مكتملًا", "Mark \(item.number) done"))
-    }
-}
-
-// MARK: - الجدول
-
-struct ConceptTable: View {
-    @Environment(\.theme) private var theme
-    let items: [Concept]
-    let headers: [String]
-    let state: MaydanState
-    let community: Community
-    let size: CGSize
-    let foot: CGFloat
-    var onOpen: (Concept) -> Void
-
-    var body: some View {
-        let side: CGFloat = size.width < 420 ? 8 : 14
-        let inner = size.width - 2 * side
-        let num: CGFloat = inner < 270 ? 38 : inner < 400 ? 44 : 52
-        // عمودُ المفهوم ثلثُه أو أقلّ، والمعنى ما بقي
-        let term = (inner - num) * (inner < 270 ? 0.44 : inner < 400 ? 0.38 : inner < 640 ? 0.34 : 0.295)
-        ScrollViewReader { proxy in
-            ScrollView(.vertical, showsIndicators: false) {
-                LazyVStack(spacing: 0) {
-                    header(num, term).padding(.bottom, 9)
-                    ForEach(items) { it in
-                        row(it, num, term).padding(.bottom, inner < 400 ? 10 : 14).id(it.id)
-                    }
-                }
-                .padding(.horizontal, side)
-                .padding(.top, 14).padding(.bottom, foot)
-            }
-            .onChange(of: state.pointed, initial: true) { _, p in
-                guard let p else { return }
-                withAnimation(Motion.settle) { proxy.scrollTo(p, anchor: .center) }
-            }
-        }
-    }
-
-    private var line: Color { theme.isDark ? Color.white.opacity(0.14) : Color(hex: 0x14233f).opacity(0.13) }
-
-    private func header(_ num: CGFloat, _ term: CGFloat) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-        return HStack(spacing: 0) {
-            Text(verbatim: "#").frame(width: num)
-            line.frame(width: 1)
-            Text(name(0)).lineLimit(1).padding(.horizontal, 10).frame(width: term, alignment: .leading)
-            line.frame(width: 1)
-            Text(name(1)).lineLimit(1).padding(.horizontal, 12).frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .font(.postText(size: 12.5, weight: .bold)).foregroundStyle(theme.pack.count)
-        .frame(height: 37)
-        .background(shape.fill(theme.isDark ? Color.white.opacity(0.065) : Color.white.opacity(0.7)))
-        .overlay(shape.strokeBorder(line, lineWidth: 1))
-    }
-
-    private func name(_ i: Int) -> String {
-        if headers.indices.contains(i), !headers[i].isEmpty { return HTMLText.plain(headers[i]) ?? headers[i] }
-        return L("اسم العمود \(i + 1)", "Column \(i + 1)")
-    }
-
-    private func row(_ it: Concept, _ num: CGFloat, _ term: CGFloat) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-        let tight = num < 50, slim = num < 40
-        return HStack(spacing: 0) {
-            NumberDisc(item: it, community: community, size: slim ? 31 : tight ? 36 : 44).frame(width: num)
-            if it.selfAnswering {
-                // جوابُه في متنه: عمودٌ واحد بعرض الاثنين
-                RichHTML(html: it.front, size: 13.5, weight: .semibold, maxImage: 260).padding(12).frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                RichHTML(html: it.front, size: slim ? 12 : tight ? 13 : 14, weight: .bold, maxImage: 160).padding(.horizontal, slim ? 6 : 10).padding(.vertical, 12).frame(width: term, alignment: .leading)
-                RichHTML(html: it.back, size: slim ? 12.5 : tight ? 13 : 13.5, weight: .medium, maxImage: 260).padding(slim ? 8 : 12).frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-        .frame(minHeight: 64)
-        .overlay(alignment: .leading) { line.frame(width: 1).padding(.leading, num) }
-        .overlay(alignment: .leading) { if !it.selfAnswering { line.frame(width: 1).padding(.leading, num + term) } }
-        .background { if state.pointed == it.id { shape.fill(PackArea.summary.rgb.color.opacity(0.14)) } }
-        .overlay(shape.strokeBorder(state.pointed == it.id ? PackArea.summary.tone(theme.isDark) : line, lineWidth: state.pointed == it.id ? 1.6 : 1))
-        .contentShape(shape)
-        .onTapGesture { onOpen(it) }
     }
 }

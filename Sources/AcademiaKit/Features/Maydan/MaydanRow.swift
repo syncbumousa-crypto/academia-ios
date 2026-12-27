@@ -92,6 +92,7 @@ struct AreaFrame: View {
                     Text(verbatim: "\(facts.hero)").font(.postText(size: 20, weight: .bold)).foregroundStyle(area.tone(dark))
                     Text(area.unit).font(.postText(size: 16, weight: .medium)).foregroundStyle(area.word(dark))
                 }
+                .opacity(facts.hero == 0 ? 0.4 : 1)
                 .frame(height: 26)
                 line(facts.first).padding(.top, 2)
                 line(facts.second).padding(.top, 1.5)
@@ -229,7 +230,7 @@ struct MaydanHead: View {
     private var framesWidth: CGFloat {
         let w: [PackArea: CGFloat] = L10n.current == .ar ? [.videos: 171, .references: 118, .summary: 154, .bank: 160]
                                                          : [.videos: 176, .references: 122, .summary: 178, .bank: 196]
-        return entry.areas.reduce(CGFloat(0)) { $0 + (w[$1] ?? 160) + 16 } - 16
+        return state.areas.reduce(CGFloat(0)) { $0 + (w[$1] ?? 160) + 16 } - 16
     }
     /// سطرٌ واحد كالكمبيوتر ما دام للعنوان ما يكفيه
     private var single: Bool { !compact && width - 60 - 168 - 22 - 16 - 40 - framesWidth >= 100 }
@@ -240,7 +241,8 @@ struct MaydanHead: View {
                 PostAvatar(post: entry.post, size: compact ? 40 : 46)
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 0) {
-                        PostNameLine(post: entry.post, compact: compact) { EmptyView() }
+                        if state.draft == nil { PostNameLine(post: entry.post, compact: compact) { EmptyView() } }
+                        else { Text(entry.post.authorName).font(.display(size: compact ? 15 : 16, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1) }
                         Spacer(minLength: 8)
                         if compact { menu(vertical: false) }
                     }
@@ -266,37 +268,46 @@ struct MaydanHead: View {
 
     private var cover: some View {
         VStack(alignment: .leading, spacing: 6) {
-            PackCoverView(entry: entry, width: compact ? 126 : 168)
-                .shadow(color: theme.isDark ? .black.opacity(0.5) : Color(hex: 0x14233f).opacity(0.22), radius: 9, y: 8)
-            PostThumbs(post: entry.post, store: store, showAccount: $showAccount, error: $error) { EmptyView() }
+            if let d = state.draft {
+                EditCover(draft: d, entry: entry, width: compact ? 126 : 168)
+                EditActions(draft: d, store: store)
+            } else {
+                PackCoverView(entry: entry, community: community, width: compact ? 126 : 168)
+                    .shadow(color: theme.isDark ? .black.opacity(0.5) : Color(hex: 0x14233f).opacity(0.22), radius: 9, y: 8)
+                PostThumbs(post: entry.post, store: store, showAccount: $showAccount, error: $error) { EmptyView() }
+            }
         }
     }
 
     private var titleBlock: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(entry.pack.title.flatMap { $0.isEmpty ? nil : $0 } ?? "—")
-                .font(.postText(size: compact ? 15.5 : 16.8, weight: .bold)).foregroundStyle(theme.pack.name)
-                .lineLimit(2).multilineTextAlignment(.leading)
-                .frame(minHeight: 25)
+            if let d = state.draft { EditTitle(draft: d, size: compact ? 15.5 : 16.8) } else {
+                Text(entry.pack.title.flatMap { $0.isEmpty ? nil : $0 } ?? "—")
+                    .font(.postText(size: compact ? 15.5 : 16.8, weight: .bold)).foregroundStyle(theme.pack.name)
+                    .lineLimit(2).multilineTextAlignment(.leading)
+                    .frame(minHeight: 25)
+            }
             Spacer(minLength: 0)
-            SaleLine(pack: entry.pack)
+            if let d = state.draft { PriceChip(draft: d, entry: entry) } else { SaleLine(pack: entry.pack, mine: isMine) }
             Spacer(minLength: 0)
             ProgressLine(state: state, community: community)
         }
         .padding(.top, compact ? 0 : 4)
-        .frame(height: compact ? 106 : 116)
+        .frame(height: (compact ? 106 : 116) + (state.editing ? 8 : 0))
     }
 
     private var frames: some View {
         HStack(alignment: .top, spacing: 16) {
-            ForEach(entry.areas) { a in
+            ForEach(state.areas) { a in
                 AreaFrame(area: a, facts: state.facts(a), comments: state.comments(a), open: state.isOpen) { onOpen(a) }
             }
         }
     }
 
-    private func menu(vertical: Bool) -> some View {
-        PostOptionsMenu(isMine: isMine, vertical: vertical, small: !vertical, reported: $reported, onEdit: onEdit, onDelete: onDelete)
+    @ViewBuilder private func menu(vertical: Bool) -> some View {
+        if let d = state.draft { EditStatus(draft: d) } else {
+            PostOptionsMenu(isMine: isMine, vertical: vertical, small: !vertical, reported: $reported, onEdit: onEdit, onDelete: onDelete)
+        }
     }
 }
 
@@ -309,7 +320,7 @@ struct PhoneFrames: View {
     var onOpen: (PackArea) -> Void
 
     var body: some View {
-        let xs = entry.areas
+        let xs = state.areas
         if state.isOpen {
             HStack(spacing: 8) {
                 ForEach(xs) { a in
@@ -344,17 +355,22 @@ struct PhoneFrames: View {
 struct SaleLine: View {
     @Environment(\.theme) private var theme
     let pack: PackData
+    /// صاحبُها لا يُعرض له سعرُ ما كتب: «مدفوعة» وحدَها
+    var mine = false
     var body: some View {
         let ink = theme.isDark ? Color(hex: 0x8fc9c9) : Color(hex: 0x2c5e65)
+        let preview = L("يوجد معاينة مجانية", "Free preview available")
         HStack(spacing: 9) {
             if let p = pack.price, p > 0 {
-                GlyphIcon("lock", size: 16.8)
-                HStack(spacing: 4) {
-                    Text(verbatim: p.formatted(.number.precision(.fractionLength(0...2)).locale(Locale(identifier: "en_US")))).font(.postText(size: 14, weight: .semibold))
-                    RiyalMark().fill(ink).frame(width: 12, height: 13).environment(\.layoutDirection, .leftToRight)
-                }
-                if pack.saleMode == "part" {
-                    Text(L("يوجد معاينة مجانية", "Free preview available")).font(.postText(size: 11.5, weight: .medium)).foregroundStyle(theme.inkSoft)
+                if mine {
+                    Text(pack.saleMode == "part" ? preview : L("مدفوعة", "Paid")).font(.postText(size: 14, weight: .semibold))
+                } else {
+                    GlyphIcon("lock", size: 16.8)
+                    HStack(spacing: 4) {
+                        Text(verbatim: p.formatted(.number.precision(.fractionLength(0...2)).locale(Locale(identifier: "en_US")))).font(.postText(size: 14, weight: .semibold))
+                        RiyalMark().fill(ink).frame(width: 12, height: 13).environment(\.layoutDirection, .leftToRight)
+                    }
+                    if pack.saleMode == "part" { Text(preview).font(.postText(size: 11.5, weight: .medium)).foregroundStyle(theme.inkSoft) }
                 }
             } else {
                 GlyphIcon("gift", size: 16.8)

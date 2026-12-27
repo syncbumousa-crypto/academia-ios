@@ -14,9 +14,18 @@ struct RichDoc: Hashable, Sendable {
         /// لونٌ كُتب في المتن
         var ink: UInt32? = nil
         var mark: UInt32? = nil
+        /// لونٌ من لوحة الموقع باسمه (‎cdi-red‎ حبرًا و‎cdh-red‎ تظليلًا): قيمتُه تتبع الجلد
+        var inkName: String? = nil
+        var markName: String? = nil
         var small = false
     }
-    struct Box: Hashable, Sendable { var index: Int; var left: Double; var top: Double; var width: Double; var height: Double }
+    struct Box: Hashable, Sendable {
+        var index: Int; var left: Double; var top: Double; var width: Double; var height: Double
+        var oval = false
+        /// ثابتٌ يبقى ساترًا بعد الجواب
+        var fixed = false
+        var fill: UInt32? = nil
+    }
     enum Block: Hashable, Sendable {
         case text([Run], marker: String?, level: Int)
         case image(String, [Box])
@@ -48,12 +57,14 @@ struct RichDoc: Hashable, Sendable {
         var bold = 0, italic = 0, under = 0, small = 0
         var cloze: Int? = nil
         var links: [String] = []
-        var inks: [(String, UInt32?, UInt32?)] = []
+        var inks: [(tag: String, ink: UInt32?, mark: UInt32?, inkName: String?, markName: String?)] = []
         var lists: [(ordered: Bool, n: Int)] = []
         var marker: String? = nil
         var buf = ""
+        /// نصٌّ مجرّد (خانةُ جدول): سطرُه سطر
+        let bare: Bool
 
-        init(_ html: String) { s = Array(html) }
+        init(_ html: String) { s = Array(html); bare = !HTMLText.isRich(html) }
 
         mutating func run() -> RichDoc {
             while i < s.count {
@@ -61,8 +72,10 @@ struct RichDoc: Hashable, Sendable {
                 if c == "<" { tag() }
                 else if c == "&" { entity() }
                 else if c == "{", at("{{c") { openCloze() }
+                else if c == "i", cloze == nil, at("image-occlusion:") { bareBox() }
                 else if c == "}", cloze != nil, at("}}") { i += 2; flushRun(); cloze = nil }
                 else if cloze != nil, c == ":", at("::") { skipHint() }
+                else if bare, c.isNewline { flushRun(); if runs.isEmpty { i += 1; continue }; breakLine(); i += 1 }
                 else if c == "\n" || c == "\r" || c == "\t" { if !buf.hasSuffix(" ") { buf.append(" ") }; i += 1 }
                 else { buf.append(c); i += 1 }
             }
@@ -81,8 +94,10 @@ struct RichDoc: Hashable, Sendable {
             guard !buf.isEmpty else { return }
             var r = Run(text: buf, bold: bold > 0, italic: italic > 0, underline: under > 0, link: links.last, cloze: cloze)
             r.small = small > 0
-            r.ink = inks.last(where: { $0.1 != nil })?.1
-            r.mark = inks.last(where: { $0.2 != nil })?.2
+            r.ink = inks.last(where: { $0.ink != nil })?.ink
+            r.mark = inks.last(where: { $0.mark != nil })?.mark
+            r.inkName = inks.last(where: { $0.inkName != nil })?.inkName
+            r.markName = inks.last(where: { $0.markName != nil })?.markName
             runs.append(r)
             buf = ""
         }
@@ -121,6 +136,13 @@ struct RichDoc: Hashable, Sendable {
             cloze = Int(num) ?? 1
         }
 
+        /// قناعٌ ثابت: سطرُه بلا قوسين
+        mutating func bareBox() {
+            var body = ""
+            while i < s.count, s[i] != "<", !s[i].isNewline { body.append(s[i]); i += 1 }
+            if var b = Parser.box(body, 0) { b.fixed = true; attach(b) }
+        }
+
         mutating func skipHint() {
             // تلميحُ الفراغ بعد ‎::‎ لا يُقرأ مع الجواب
             var j = i + 2
@@ -130,12 +152,18 @@ struct RichDoc: Hashable, Sendable {
 
         static func box(_ t: String, _ n: Int) -> Box? {
             var v: [String: Double] = [:]
+            var fill: UInt32?
             for p in t.split(separator: ":") {
                 let kv = p.split(separator: "=")
-                if kv.count == 2, let d = Double(kv[1]) { v[String(kv[0])] = d }
+                guard kv.count == 2 else { continue }
+                if kv[0] == "fill" { fill = hex(String(kv[1])) }
+                // ‎`.12`‎ بلا صفرٍ قبل النقطة: هكذا يكتبها أنكي
+                else if let d = Double(kv[1].hasPrefix(".") ? "0" + kv[1] : String(kv[1])) { v[String(kv[0])] = d }
             }
-            guard let l = v["left"], let tp = v["top"], let w = v["width"], let h = v["height"] else { return nil }
-            return Box(index: n, left: l, top: tp, width: w, height: h)
+            guard let l = v["left"], let tp = v["top"] else { return nil }
+            if let rx = v["rx"], let ry = v["ry"] { return Box(index: n, left: l, top: tp, width: rx * 2, height: ry * 2, oval: true, fill: fill) }
+            guard let w = v["width"], let h = v["height"] else { return nil }
+            return Box(index: n, left: l, top: tp, width: w, height: h, fill: fill)
         }
 
         mutating func attach(_ b: Box) {
@@ -214,10 +242,13 @@ struct RichDoc: Hashable, Sendable {
             case "a": flushRun(); if close { if !links.isEmpty { links.removeLast() } } else { links.append(Parser.attr(body, "href") ?? "") }
             case "span", "font", "mark":
                 flushRun()
-                if close { if let k = inks.lastIndex(where: { $0.0 == name }) { inks.remove(at: k) } }
+                if close { if let k = inks.lastIndex(where: { $0.tag == name }) { inks.remove(at: k) } }
                 else {
                     let st = Parser.attr(body, "style") ?? ""
-                    inks.append((name, Parser.color(st, "color") ?? Parser.hex(Parser.attr(body, "color")), Parser.color(st, "background") ?? Parser.color(st, "background-color") ?? (name == "mark" ? 0xf6d678 : nil)))
+                    let cls = (Parser.attr(body, "class") ?? "").split(separator: " ").map(String.init)
+                    let mark = Parser.color(st, "background") ?? Parser.color(st, "background-color") ?? (name == "mark" ? 0xf6d678 : nil)
+                    inks.append((name, Parser.color(st, "color") ?? Parser.hex(Parser.attr(body, "color")), mark,
+                                 cls.first { $0.hasPrefix("cdi-") }.map { String($0.dropFirst(4)) }, cls.first { $0.hasPrefix("cdh-") }.map { String($0.dropFirst(4)) }))
                 }
             default: break
             }
@@ -263,6 +294,8 @@ struct RichDoc: Hashable, Sendable {
         }
     }
 
+    static func color(_ v: String) -> UInt32? { Parser.hex(v) }
+
     /// جهةُ الفقرة من أوّل حرفٍ ذي جهة
     static func isRTL(_ t: String) -> Bool? {
         for u in t.unicodeScalars {
@@ -306,7 +339,7 @@ struct RichHTML: View {
     }
 
     private func hiddenBoxes(_ b: [RichDoc.Box]) -> Set<Int> {
-        if case .hidden(let s) = cloze { return s.isEmpty ? Set(b.map(\.index)) : s }
+        if case .hidden(let s) = cloze { return s.isEmpty ? Set(b.filter { !$0.fixed }.map(\.index)) : s }
         return []
     }
 
@@ -341,9 +374,40 @@ struct RichHTML: View {
         var t = Text(verbatim: r.text).font(.postText(size: r.small ? size * 0.78 : size, weight: r.bold ? .bold : weight))
         if r.italic { t = t.italic() }
         if r.underline || r.link != nil { t = t.underline() }
+        if let m = r.markName.flatMap(CardInk.of) {
+            // تظليلٌ من لوحة الموقع: خلفيّتُه واحدةٌ في الجلدين وحبرُه الداكن معه
+            var a = AttributedString(r.text)
+            a.backgroundColor = Color(hex: m.mark)
+            t = Text(a).font(.postText(size: r.small ? size * 0.78 : size, weight: r.bold ? .bold : weight))
+            if r.italic { t = t.italic() }
+            if r.underline { t = t.underline() }
+            return t.foregroundStyle(r.inkName.flatMap(CardInk.of).map { Color(hex: $0.light) } ?? Color(hex: m.on))
+        }
+        if let k = r.inkName.flatMap(CardInk.of) { return t.foregroundStyle(Color(hex: theme.isDark ? k.dark : k.light)) }
         // لونٌ كُتب للخلفيّة البيضاء يُقرأ على الداكنة: يُترك الأسودُ والأبيض للجلد
         if let c = r.ink, !(c < 0x303030 || c > 0xe8e8e8) { return t.foregroundStyle(Color(hex: c)) }
         return t.foregroundStyle(base)
+    }
+}
+
+/// لوحةُ ألوان المتن في الموقع: لكلّ لونٍ حبرُه في الجلدين، وتظليلُه وما يُكتب عليه
+struct CardInk: Hashable, Sendable {
+    let key: String
+    let dark: UInt32, light: UInt32, mark: UInt32, on: UInt32
+    static let all: [CardInk] = [
+        .init(key: "red", dark: 0xff748b, light: 0xc30048, mark: 0xff8d9d, on: 0x3a171d), .init(key: "orn", dark: 0xff7c46, light: 0xaf4000, mark: 0xff9369, on: 0x3a1a0d),
+        .init(key: "amb", dark: 0xe39500, light: 0x905c00, mark: 0xf4a000, on: 0x341f00), .init(key: "gold", dark: 0xbbaa00, light: 0x766a00, mark: 0xc9b700, on: 0x292500),
+        .init(key: "grn", dark: 0x75c000, light: 0x477900, mark: 0x7ece00, on: 0x1a290b), .init(key: "emr", dark: 0x00c688, light: 0x007d54, mark: 0x00d492, on: 0x022c1c),
+        .init(key: "teal", dark: 0x00c0bc, light: 0x007976, mark: 0x00ceca, on: 0x002b2a), .init(key: "pet", dark: 0x00bae4, light: 0x007590, mark: 0x00c7f5, on: 0x002935),
+        .init(key: "blu", dark: 0x5eacff, light: 0x0069bf, mark: 0x79b9ff, on: 0x0e253e), .init(key: "ind", dark: 0x9a9bff, light: 0x5e48e1, mark: 0xa8aaff, on: 0x20203e),
+        .init(key: "viol", dark: 0xd07dff, light: 0x922ec1, mark: 0xd793ff, on: 0x2d1b37), .init(key: "pnk", dark: 0xff63ce, light: 0xb4098b, mark: 0xff81d4, on: 0x36182b)
+    ]
+    /// مفاتيحُ اللوحة الأولى باقيةٌ في متونٍ قديمة: تُقرأ بأقرب لون
+    private static let old = ["y": "gold", "s": "pet", "o": "orn", "p": "pnk", "r": "red"]
+    static func of(_ k: String) -> CardInk? {
+        if k == "gry" { return .init(key: "gry", dark: 0xa9bcc9, light: 0x4a5c6e, mark: 0xa9bcc9, on: 0x14233f) }
+        let n = old[k] ?? k
+        return all.first { $0.key == n }
     }
 }
 
@@ -371,10 +435,11 @@ struct CardImage: View {
         .overlay {
             GeometryReader { g in
                 ForEach(Array(boxes.enumerated()), id: \.offset) { _, b in
-                    let on = hidden.contains(b.index)
-                    RoundedRectangle(cornerRadius: 3)
-                        .fill(on ? theme.pack.gold : .clear)
-                        .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(theme.pack.gold, lineWidth: on ? 0 : 1.2))
+                    let on = b.fixed || hidden.contains(b.index)
+                    let c = b.fill.map { Color(hex: $0) } ?? theme.pack.gold
+                    let shape = b.oval ? AnyShape(Ellipse()) : AnyShape(RoundedRectangle(cornerRadius: 3))
+                    shape.fill(on ? c : .clear)
+                        .overlay(shape.stroke(c, lineWidth: on ? 0 : 1.2))
                         .frame(width: g.size.width * CGFloat(b.width), height: g.size.height * CGFloat(b.height))
                         .offset(x: g.size.width * CGFloat(b.left), y: g.size.height * CGFloat(b.top))
                 }
