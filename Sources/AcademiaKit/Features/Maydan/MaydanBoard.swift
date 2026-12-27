@@ -1,0 +1,277 @@
+import SwiftUI
+
+/// ارتفاعُ نافذة التطبيق (لا الشاشة: فالآيباد يقسمها)
+@MainActor
+enum AppWindow {
+    static var size: CGSize {
+        let w = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow?.bounds.size
+        return w ?? CGSize(width: 390, height: 844)
+    }
+}
+
+/// لوحةُ المساهمة المفتوحة: الألواحُ جنبًا إلى جنب بقاعدة الكمبيوتر نفسِها، والمغلقةُ أيقوناتٌ في الشقوق.
+/// كلُّ شيءٍ هنا من اليسار بإحداثيّاتٍ صريحة، والمحتوى داخل لوحه يعود إلى اتّجاه اللغة
+struct MaydanBoard: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    let entry: MaydanEntry
+    let state: MaydanState
+    let store: CourseStore
+    let community: Community
+    let course: Course
+    let width: CGFloat
+    let compact: Bool
+    /// ارتفاعٌ تملؤه الألواح (وضع التكبير)
+    var fill: CGFloat? = nil
+    @Binding var showAccount: Bool
+
+    /// بتلةُ طرق العرض المفتوحة
+    @State private var petal: PackArea?
+    @State private var dragFrom: CGFloat?
+
+    private var rtl: Bool { L10n.current == .ar }
+
+    private var layout: BoardLayout {
+        let h = AppWindow.size.height
+        let limit = min(560, max(400, h * (compact ? 0.6 : 0.64)))
+        return BoardLayout(areas: entry.areas, state: state, width: width, rtl: rtl, limit: limit, fill: fill) { a in
+            state.treeHeight(a)
+        }
+    }
+
+    var body: some View {
+        let lay = layout
+        ZStack(alignment: .topLeading) {
+            ForEach(entry.areas) { a in pane(a, lay) }
+            ForEach(entry.areas) { a in
+                if state.isOpen(a), let p = lay.panes[a] { content(a, p, lay) }
+            }
+            ForEach(lay.grips) { g in splitter(g, lay) }
+            ForEach(entry.areas) { a in
+                if state.isOpen(a), let p = lay.panes[a] { corners(a, p) }
+            }
+            ForEach(entry.areas) { a in icon(a, lay) }
+            if let a = petal, let p = lay.panes[a] { petalLayer(a, p, lay) }
+        }
+        .frame(width: width, height: lay.height, alignment: .topLeading)
+        .environment(\.layoutDirection, .leftToRight)
+        .onChange(of: state.open) { _, _ in petal = nil }
+    }
+
+    // MARK: الألواح
+
+    private func pane(_ a: PackArea, _ lay: BoardLayout) -> some View {
+        let vec = lay.panes[a]?.vec ?? .zero
+        let on = state.focus == a && state.open.count > 1
+        return PaneShape(vec: vec)
+            .fill(on ? theme.pack.paneOn : theme.pack.pane)
+            .overlay { if !theme.isDark { PaneShape(vec: vec).stroke(theme.pack.line.opacity(on ? 1 : 0), lineWidth: 1) } }
+            .animation(.easeOut(duration: 0.22), value: on)
+            .frame(width: lay.width, height: max(1, lay.height))
+            .contentShape(PaneShape(vec: vec))
+            .onTapGesture { state.focus = a }
+    }
+
+    private func content(_ a: PackArea, _ p: BoardLayout.Pane, _ lay: BoardLayout) -> some View {
+        ZStack(alignment: .topLeading) {
+            PaneBody(area: a, entry: entry, state: state, store: store, community: community, course: course,
+                     size: p.box.size, notchStart: p.notchStart, notchEnd: p.notchEnd, compact: compact, showAccount: $showAccount)
+                .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
+                .frame(width: p.box.width, height: p.box.height)
+                .offset(x: p.box.minX, y: p.box.minY)
+            if !p.band.isNull {
+                FolderStrip(entry: entry, state: state, community: community, width: p.band.width)
+                    .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
+                    .frame(width: p.band.width, height: p.band.height)
+                    .offset(x: p.band.minX, y: p.band.minY)
+            }
+        }
+        .frame(width: lay.width, height: max(1, lay.height), alignment: .topLeading)
+        .clipShape(PaneShape(vec: p.vec))
+        .contentShape(PaneShape(vec: p.vec))
+        .simultaneousGesture(TapGesture().onEnded { if state.focus != a { state.focus = a } })
+        // المحتوى يظهر بعد أن يأخذ لوحُه مكانه، ويخفت قبل أن ينطوي
+        .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.24).delay(0.2)), removal: .opacity.animation(.easeIn(duration: 0.12))))
+    }
+
+    // MARK: الزوايا
+
+    @ViewBuilder private func corners(_ a: PackArea, _ p: BoardLayout.Pane) -> some View {
+        let b = p.band.isNull ? p.box : p.band
+        let start = rtl ? b.maxX - 40 : b.minX
+        let end = rtl ? b.minX : b.maxX - 40
+        Group {
+            if let o = options(a) {
+                ViewArcs(area: a, count: o.count, active: o.firstIndex { $0.id == activeOption(a) } ?? 0) {
+                    withAnimation(Motion.micro) { petal = petal == a ? nil : a }
+                }
+                .scaleEffect(x: rtl ? 1 : -1)
+                .offset(x: start, y: b.minY)
+            }
+            if state.countsTime(a) {
+                CountTimeBeads(area: a, timed: state.timed.contains(a)) { state.toggleTime(a) }
+                    .scaleEffect(x: rtl ? 1 : -1)
+                    .offset(x: end, y: b.minY)
+            }
+        }
+        .transition(.opacity.animation(.easeOut(duration: 0.2).delay(0.16)))
+    }
+
+    private func options(_ a: PackArea) -> [ViewPetal.Option]? {
+        switch a {
+        case .videos: return nil
+        case .references: return MaydanState.BookMode.allCases.map { .init(id: $0.rawValue, glyph: $0.glyph, title: $0.title.now) }
+        case .summary: return MaydanState.SummaryView.allCases.map { .init(id: $0.rawValue, glyph: $0.glyph, title: $0.title.now) }
+        case .bank: return [.init(id: "bank", glyph: "test", title: L("بنك الأسئلة", "Question bank")), .init(id: "log", glyph: "log", title: L("سجل الاختبارات", "Test log"))]
+        }
+    }
+
+    private func activeOption(_ a: PackArea) -> String {
+        switch a {
+        case .videos: return ""
+        case .references: return state.bookMode.rawValue
+        case .summary: return state.summaryView.rawValue
+        case .bank: return state.bankTab.rawValue
+        }
+    }
+
+    private func petalLayer(_ a: PackArea, _ p: BoardLayout.Pane, _ lay: BoardLayout) -> some View {
+        let b = p.band.isNull ? p.box : p.band
+        return ZStack(alignment: .topLeading) {
+            Color.black.opacity(0.001).frame(width: lay.width + 60, height: lay.height + 60).offset(x: -30, y: -30)
+                .onTapGesture { withAnimation(.easeOut(duration: 0.16)) { petal = nil } }
+            ViewPetal(area: a, options: options(a) ?? [], active: activeOption(a)) { id in
+                state.choose(a, id)
+                withAnimation(.easeOut(duration: 0.18)) { petal = nil }
+            }
+            .scaleEffect(x: rtl ? 1 : -1)
+            .offset(x: rtl ? b.maxX - 110 : b.minX, y: b.minY)
+        }
+        .transition(.opacity)
+    }
+
+    // MARK: الأيقونات
+
+    /// أيقونةُ المساحة واحدةٌ أينما كانت: في شقّها وهي مغلقة (ضغطُها يفتح)، وفي رأس لوحها وهي مفتوحة (ضغطُها يغلق) —
+    /// فتطير بينهما
+    private func icon(_ a: PackArea, _ lay: BoardLayout) -> some View {
+        let at = lay.icons[a] ?? .zero
+        let open = state.isOpen(a)
+        let dark = theme.isDark
+        return Button {
+            withAnimation(Motion.pane) { state.toggle(a) }
+        } label: {
+            ZStack {
+                if open { headGlyph(a).transition(.opacity) } else { SiteIcon(name: a.site, filled: true, size: 18).transition(.opacity) }
+            }
+            .foregroundStyle(a.tone(dark))
+            .frame(width: open ? 34 : 40, height: open ? 32 : 36)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScale())
+        .offset(x: at.x - (open ? 17 : 20), y: at.y - (open ? 16 : 18))
+        .accessibilityLabel(open ? L("إغلاق \(a.name)", "Close \(a.name)") : L("فتح \(a.name)", "Open \(a.name)"))
+        .sensoryFeedback(.impact(weight: .light), trigger: open)
+    }
+
+    @ViewBuilder private func headGlyph(_ a: PackArea) -> some View {
+        switch a {
+        case .videos: SiteIcon(name: "vid", filled: true, size: 19)
+        case .references: GlyphIcon(state.bookMode.glyph, size: 15)
+        case .summary: GlyphIcon(state.summaryView.glyph, size: 15)
+        case .bank: if state.bankTab == .log { GlyphIcon("log", size: 16) } else { SiteIcon(name: "bank", filled: true, size: 18) }
+        }
+    }
+
+    // MARK: المقابض
+
+    private func splitter(_ g: BoardLayout.Grip, _ lay: BoardLayout) -> some View {
+        let row: Bool = { if case .row = g.kind { return true }; return false }()
+        let dots = Group {
+            if row {
+                HStack(spacing: 3.5) { ForEach(0..<3, id: \.self) { _ in Circle().frame(width: 3, height: 3) } }
+            } else {
+                VStack(spacing: 3.5) { ForEach(0..<3, id: \.self) { _ in Circle().frame(width: 3, height: 3) } }
+            }
+        }
+        let w: CGFloat = row ? min(120, g.length) : 30
+        let h: CGFloat = row ? 30 : min(140, g.length)
+        return dots
+            .foregroundStyle(theme.isDark ? Color(hex: 0x8a989c) : Color(hex: 0x8d9aa0))
+            .frame(width: w, height: h)
+            .contentShape(Rectangle())
+            .offset(x: g.center.x - w / 2, y: g.center.y - h / 2)
+            .highPriorityGesture(DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                .onChanged { v in drag(g, row ? v.translation.height : (rtl ? -v.translation.width : v.translation.width), lay) }
+                .onEnded { _ in dragFrom = nil })
+            .accessibilityHidden(true)
+    }
+
+    /// ‎`d`‎ من البداية إلى النهاية (وإلى أسفل بين الصفوف)
+    private func drag(_ g: BoardLayout.Grip, _ d: CGFloat, _ lay: BoardLayout) {
+        switch g.kind {
+        case .row(let f):
+            guard let row = lay.rows.first(where: { $0.first == f }) else { return }
+            if dragFrom == nil { dragFrom = row.compactMap { a in lay.panes[a].map { ($0.band.isNull ? $0.box : $0.band.union($0.box)).height } }.max() ?? 300 }
+            state.rowHeights[f] = max(170, min(900, (dragFrom ?? 300) + d))
+        case .column(let a, let b):
+            guard let row = lay.rows.first(where: { $0.contains(a) }) else { return }
+            if a == .videos {
+                if dragFrom == nil { dragFrom = lay.panes[a]?.box.width ?? 240 }
+                state.videosTouched = true
+                state.videosWidth = max(200, min(lay.width * 0.6, (dragFrom ?? 240) + d))
+                return
+            }
+            let rest = row.filter { $0 != .videos }
+            let free = rest.reduce(CGFloat(0)) { $0 + (lay.panes[$1]?.box.width ?? 0) }
+            guard free > 0 else { return }
+            // المقبضُ بين المراجع والملخّص يغيّر المراجع، وبين الملخّص (أو المراجع) والبنك يغيّر البنك
+            let target: PackArea = b == .bank && rest.contains(.summary) ? .bank : .references
+            if dragFrom == nil { dragFrom = lay.panes[target]?.box.width ?? 240 }
+            let sign: CGFloat = target == .bank ? -1 : 1
+            state.shares[target] = max(0.12, min(0.76, ((dragFrom ?? 240) + sign * d) / free))
+        }
+    }
+}
+
+// MARK: - محتوى اللوح
+
+struct PaneBody: View {
+    let area: PackArea
+    let entry: MaydanEntry
+    let state: MaydanState
+    let store: CourseStore
+    let community: Community
+    let course: Course
+    let size: CGSize
+    let notchStart: CGFloat
+    let notchEnd: CGFloat
+    let compact: Bool
+    @Binding var showAccount: Bool
+
+    /// نافذةُ البطاقة المفتوحة
+    @State private var card: CardLaunch?
+
+    /// ما يُترك في القاع كي لا تختفي آخرُ الصفوف خلف الشقوق
+    private var foot: CGFloat { notchStart + notchEnd > 0 ? 44 : 14 }
+
+    var body: some View {
+        pane
+            .sheet(item: $card) { l in
+                CardWindow(launch: l, state: state, community: community, course: course).themed(.community(community))
+            }
+    }
+
+    @ViewBuilder private var pane: some View {
+        switch area {
+        case .videos:
+            VideoPane(entry: entry, state: state, community: community, size: size, foot: foot, touch: compact)
+        case .references:
+            BookPane(entry: entry, state: state, size: size, foot: foot, touch: compact)
+        case .summary:
+            SummaryPane(entry: entry, state: state, community: community, size: size, foot: foot, touch: compact) { c in card = state.launch(c.id, .summary) }
+        case .bank:
+            PackTree(area: .bank, nodes: entry.pack.bank, state: state, community: community, size: size, touch: compact, foot: foot, head: 14) { n in card = state.launch(n.id, .bank) }
+        }
+    }
+}

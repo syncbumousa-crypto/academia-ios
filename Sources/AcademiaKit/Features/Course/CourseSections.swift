@@ -532,7 +532,9 @@ struct CourseSections: View {
     // MARK: المحتوى
 
     @ViewBuilder private var content: some View {
-        if let tab = selected {
+        if selected == .maydan {
+            maydan
+        } else if let tab = selected {
             let posts = store.posts(for: tab, me: me, sort: sort)
             VStack(spacing: 12) {
                 sortBar(tab, count: posts.count)
@@ -560,6 +562,31 @@ struct CourseSections: View {
             }
         } else {
             idleState
+        }
+    }
+
+    // MARK: «الميدان» — مساهمةٌ لكلّ كاتب، تنفتح في مكانها ألواحًا كالكمبيوتر
+
+    private var maydan: some View {
+        let xs = store.maydan(me: me, sort: sort)
+        return VStack(spacing: 12) {
+            sortBar(.maydan, count: xs.count)
+            if !store.loaded && store.loading && xs.isEmpty {
+                SkeletonRows(count: 3).padding(.horizontal, 20)
+            } else if xs.isEmpty {
+                EmptyHint(symbol: "sparkles", title: L("لا مشاركات بعد — كن أول من يشارك علمه", "No contributions yet — be the first to share"),
+                          action: (L("ساهم", "Contribute"), { contribute(.maydan) }))
+            } else {
+                LazyVStack(spacing: hSize == .compact ? 14 : 8) {
+                    ForEach(xs) { e in
+                        MaydanEntryView(entry: e, store: store, course: course, community: community, showAccount: $showAccount, onEdit: { contribute(.maydan) })
+                    }
+                }
+                .padding(.horizontal, 14)
+            }
+            if let e = store.error, !store.loaded {
+                Text(e).font(.plex(.footnote)).foregroundStyle(Theme.danger)
+            }
         }
     }
 

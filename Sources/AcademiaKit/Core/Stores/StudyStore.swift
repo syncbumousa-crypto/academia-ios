@@ -8,7 +8,9 @@ import Observation
 @Observable
 final class StudyStore {
     let community: Community
-    private(set) var records: [String: SRSRecord] = [:]
+    private(set) var records: [String: SRSRecord] = [:] { didSet { rev += 1 } }
+    /// يزيد مع كلّ تغيّرٍ في السجلّ — تُبنى عليه أعدادُ المجلدات من جديد
+    private(set) var rev = 0
     private(set) var exams: [ExamRecord] = []
     private var srsRev = 0
     private var dirty = false

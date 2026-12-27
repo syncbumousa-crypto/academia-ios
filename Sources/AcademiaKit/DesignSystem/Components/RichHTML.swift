@@ -1,0 +1,386 @@
+import SwiftUI
+
+/// متنُ البطاقة (HTML الموقع: فقراتٌ وقوائمُ وغامقٌ وصورٌ وفراغات) مفكوكًا إلى قطعٍ تُرسم رسمًا أصيلًا —
+/// فجدولٌ من مئة مفهومٍ أو لوحةٌ منها لا تحمل مئةَ صفحة ويب
+struct RichDoc: Hashable, Sendable {
+    struct Run: Hashable, Sendable {
+        var text: String
+        var bold = false
+        var italic = false
+        var underline = false
+        var link: String? = nil
+        /// رقمُ الفراغ إن كان جوابًا مخفيًّا (`{{c1::…}}`)
+        var cloze: Int? = nil
+        /// لونٌ كُتب في المتن
+        var ink: UInt32? = nil
+        var mark: UInt32? = nil
+        var small = false
+    }
+    struct Box: Hashable, Sendable { var index: Int; var left: Double; var top: Double; var width: Double; var height: Double }
+    enum Block: Hashable, Sendable {
+        case text([Run], marker: String?, level: Int)
+        case image(String, [Box])
+        case rule
+    }
+    var blocks: [Block] = []
+
+    var isEmpty: Bool { blocks.isEmpty }
+    var hasImage: Bool { blocks.contains { if case .image = $0 { return true }; return false } }
+
+    // MARK: الفكّ
+
+    private nonisolated(unsafe) static let cache: NSCache<NSString, Holder> = { let c = NSCache<NSString, Holder>(); c.countLimit = 1200; return c }()
+    private final class Holder { let doc: RichDoc; init(_ d: RichDoc) { doc = d } }
+
+    static func of(_ html: String) -> RichDoc {
+        if let h = cache.object(forKey: html as NSString) { return h.doc }
+        var p = Parser(html)
+        let d = p.run()
+        cache.setObject(Holder(d), forKey: html as NSString)
+        return d
+    }
+
+    private struct Parser {
+        let s: [Character]
+        var i = 0
+        var out: [Block] = []
+        var runs: [Run] = []
+        var bold = 0, italic = 0, under = 0, small = 0
+        var cloze: Int? = nil
+        var links: [String] = []
+        var inks: [(String, UInt32?, UInt32?)] = []
+        var lists: [(ordered: Bool, n: Int)] = []
+        var marker: String? = nil
+        var buf = ""
+
+        init(_ html: String) { s = Array(html) }
+
+        mutating func run() -> RichDoc {
+            while i < s.count {
+                let c = s[i]
+                if c == "<" { tag() }
+                else if c == "&" { entity() }
+                else if c == "{", at("{{c") { openCloze() }
+                else if c == "}", cloze != nil, at("}}") { i += 2; flushRun(); cloze = nil }
+                else if cloze != nil, c == ":", at("::") { skipHint() }
+                else if c == "\n" || c == "\r" || c == "\t" { if !buf.hasSuffix(" ") { buf.append(" ") }; i += 1 }
+                else { buf.append(c); i += 1 }
+            }
+            flushBlock()
+            return RichDoc(blocks: out)
+        }
+
+        func at(_ t: String) -> Bool {
+            let k = Array(t)
+            guard i + k.count <= s.count else { return false }
+            for j in 0..<k.count where s[i + j] != k[j] { return false }
+            return true
+        }
+
+        mutating func flushRun() {
+            guard !buf.isEmpty else { return }
+            var r = Run(text: buf, bold: bold > 0, italic: italic > 0, underline: under > 0, link: links.last, cloze: cloze)
+            r.small = small > 0
+            r.ink = inks.last(where: { $0.1 != nil })?.1
+            r.mark = inks.last(where: { $0.2 != nil })?.2
+            runs.append(r)
+            buf = ""
+        }
+
+        mutating func flushBlock() {
+            flushRun()
+            // الفراغُ في الطرفين لا يُرسم
+            while let f = runs.first, f.text.allSatisfy(\.isWhitespace) { runs.removeFirst(); _ = f }
+            while let l = runs.last, l.text.allSatisfy(\.isWhitespace) { runs.removeLast(); _ = l }
+            if !runs.isEmpty {
+                runs[0].text = String(runs[0].text.drop(while: \.isWhitespace))
+                while let l = runs[runs.count - 1].text.last, l.isWhitespace { runs[runs.count - 1].text.removeLast() }
+                out.append(.text(runs, marker: marker, level: max(0, lists.count - 1)))
+                marker = nil
+            }
+            runs = []
+        }
+
+        mutating func openCloze() {
+            // {{c12::نصّ::تلميح}} — وصناديقُ «إخفاء الصورة» بالصيغة نفسها
+            var j = i + 3
+            var num = ""
+            while j < s.count, s[j].isNumber { num.append(s[j]); j += 1 }
+            guard !num.isEmpty, j + 1 < s.count, s[j] == ":", s[j + 1] == ":" else { buf.append(s[i]); i += 1; return }
+            let start = i
+            i = j + 2
+            if at("image-occlusion:") {
+                var body = ""
+                while i < s.count, !at("}}") { body.append(s[i]); i += 1 }
+                if i < s.count { i += 2 }
+                if let b = Parser.box(body, Int(num) ?? 1) { attach(b) }
+                return
+            }
+            _ = start
+            flushRun()
+            cloze = Int(num) ?? 1
+        }
+
+        mutating func skipHint() {
+            // تلميحُ الفراغ بعد ‎::‎ لا يُقرأ مع الجواب
+            var j = i + 2
+            while j < s.count { if s[j] == "}", j + 1 < s.count, s[j + 1] == "}" { break }; j += 1 }
+            if j < s.count { i = j } else { buf.append(s[i]); i += 1 }
+        }
+
+        static func box(_ t: String, _ n: Int) -> Box? {
+            var v: [String: Double] = [:]
+            for p in t.split(separator: ":") {
+                let kv = p.split(separator: "=")
+                if kv.count == 2, let d = Double(kv[1]) { v[String(kv[0])] = d }
+            }
+            guard let l = v["left"], let tp = v["top"], let w = v["width"], let h = v["height"] else { return nil }
+            return Box(index: n, left: l, top: tp, width: w, height: h)
+        }
+
+        mutating func attach(_ b: Box) {
+            for k in out.indices.reversed() {
+                if case .image(let src, var xs) = out[k] { xs.append(b); out[k] = .image(src, xs); return }
+            }
+        }
+
+        mutating func entity() {
+            var j = i + 1
+            var name = ""
+            while j < s.count, j - i < 12, s[j] != ";" , s[j] != "<", s[j] != "&", !s[j].isWhitespace { name.append(s[j]); j += 1 }
+            guard j < s.count, s[j] == ";" else { buf.append("&"); i += 1; return }
+            i = j + 1
+            switch name {
+            case "nbsp": buf.append("\u{00A0}")
+            case "amp": buf.append("&")
+            case "lt": buf.append("<")
+            case "gt": buf.append(">")
+            case "quot": buf.append("\"")
+            case "apos": buf.append("'")
+            case "ndash": buf.append("–")
+            case "mdash": buf.append("—")
+            case "hellip": buf.append("…")
+            case "laquo": buf.append("«")
+            case "raquo": buf.append("»")
+            case "rarr": buf.append("→")
+            case "larr": buf.append("←")
+            case "times": buf.append("×")
+            default:
+                if name.hasPrefix("#") {
+                    let d = name.dropFirst()
+                    let v = d.hasPrefix("x") || d.hasPrefix("X") ? UInt32(d.dropFirst(), radix: 16) : UInt32(d)
+                    if let v, let u = Unicode.Scalar(v) { buf.unicodeScalars.append(u) }
+                }
+            }
+        }
+
+        mutating func tag() {
+            var j = i + 1
+            var q: Character? = nil
+            while j < s.count { let c = s[j]; if let k = q { if c == k { q = nil } } else if c == "\"" || c == "'" { q = c } else if c == ">" { break }; j += 1 }
+            guard j < s.count else { buf.append(s[i]); i += 1; return }
+            let raw = String(s[(i + 1)..<j])
+            let first = raw.first
+            // ‎a < b‎ ليست وسمًا
+            guard first == "/" || first == "!" || (first?.isLetter ?? false) else { buf.append(s[i]); i += 1; return }
+            i = j + 1
+            let close = raw.hasPrefix("/")
+            let body = close ? String(raw.dropFirst()) : raw
+            let name = String(body.prefix { $0.isLetter || $0.isNumber }).lowercased()
+            switch name {
+            case "b", "strong", "h1", "h2", "h3", "h4", "th":
+                if name.hasPrefix("h") || name == "th" { flushBlock() } else { flushRun() }
+                bold = max(0, bold + (close ? -1 : 1))
+            case "i", "em": flushRun(); italic = max(0, italic + (close ? -1 : 1))
+            case "u", "ins": flushRun(); under = max(0, under + (close ? -1 : 1))
+            case "sub", "sup", "small": flushRun(); small = max(0, small + (close ? -1 : 1))
+            case "br": flushRun(); breakLine()
+            case "div", "p", "tr", "table", "section", "blockquote": flushBlock()
+            case "td": flushRun(); if close { buf.append("  ") }
+            case "hr": flushBlock(); out.append(.rule)
+            case "ul", "ol":
+                flushBlock()
+                if close { if !lists.isEmpty { lists.removeLast() } } else { lists.append((name == "ol", 0)) }
+            case "li":
+                flushBlock()
+                if !close {
+                    if lists.isEmpty { lists.append((false, 0)) }
+                    lists[lists.count - 1].n += 1
+                    marker = lists[lists.count - 1].ordered ? "\(lists[lists.count - 1].n)." : "•"
+                } else { marker = nil }
+            case "img":
+                flushBlock()
+                if let src = Parser.attr(body, "src") { out.append(.image(src, [])) }
+            case "a": flushRun(); if close { if !links.isEmpty { links.removeLast() } } else { links.append(Parser.attr(body, "href") ?? "") }
+            case "span", "font", "mark":
+                flushRun()
+                if close { if let k = inks.lastIndex(where: { $0.0 == name }) { inks.remove(at: k) } }
+                else {
+                    let st = Parser.attr(body, "style") ?? ""
+                    inks.append((name, Parser.color(st, "color") ?? Parser.hex(Parser.attr(body, "color")), Parser.color(st, "background") ?? Parser.color(st, "background-color") ?? (name == "mark" ? 0xf6d678 : nil)))
+                }
+            default: break
+            }
+        }
+
+        /// سطرٌ جديد داخل الفقرة نفسِها
+        mutating func breakLine() {
+            if runs.isEmpty { return }
+            runs[runs.count - 1].text += "\n"
+        }
+
+        static func attr(_ body: String, _ name: String) -> String? {
+            for q in ["\"", "'"] {
+                guard let a = body.range(of: name + "=" + q) else { continue }
+                guard let b = body[a.upperBound...].firstIndex(of: Character(q)) else { continue }
+                return String(body[a.upperBound..<b]).replacingOccurrences(of: "&amp;", with: "&")
+            }
+            return nil
+        }
+
+        static func color(_ style: String, _ key: String) -> UInt32? {
+            for part in style.split(separator: ";") {
+                let kv = part.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+                if kv.count == 2, kv[0].lowercased() == key { return hex(kv[1]) }
+            }
+            return nil
+        }
+
+        static func hex(_ v: String?) -> UInt32? {
+            guard let v = v?.trimmingCharacters(in: .whitespaces) else { return nil }
+            if v.hasPrefix("#") {
+                var h = String(v.dropFirst())
+                if h.count == 3 { h = h.map { "\($0)\($0)" }.joined() }
+                return h.count >= 6 ? UInt32(h.prefix(6), radix: 16) : nil
+            }
+            if v.hasPrefix("rgb") {
+                let ns = v.split(whereSeparator: { !($0.isNumber || $0 == ".") }).compactMap { Double($0) }
+                guard ns.count >= 3 else { return nil }
+                if ns.count >= 4, ns[3] == 0 { return nil }
+                return (UInt32(min(255, ns[0])) << 16) | (UInt32(min(255, ns[1])) << 8) | UInt32(min(255, ns[2]))
+            }
+            return nil
+        }
+    }
+
+    /// جهةُ الفقرة من أوّل حرفٍ ذي جهة
+    static func isRTL(_ t: String) -> Bool? {
+        for u in t.unicodeScalars {
+            switch u.value {
+            case 0x0590...0x08FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFF: return true
+            case 0x41...0x5A, 0x61...0x7A, 0xC0...0x24F, 0x370...0x3FF, 0x400...0x4FF: return false
+            default: continue
+            }
+        }
+        return nil
+    }
+}
+
+/// يرسم المتن: كلُّ فقرةٍ بجهتها، والقوائمُ بعلاماتها، والصورُ بنسختها للداكن أو الفاتح
+struct RichHTML: View {
+    @Environment(\.theme) private var theme
+    enum ClozeMode: Hashable { case shown, hidden(Set<Int>), plain }
+
+    let html: String
+    var size: CGFloat = 14
+    var weight: Font.Weight = .regular
+    var ink: Color? = nil
+    var cloze: ClozeMode = .shown
+    var spacing: CGFloat = 6
+    var center = false
+    var lineLimit: Int? = nil
+    var maxImage: CGFloat? = nil
+
+    var body: some View {
+        let doc = RichDoc.of(html)
+        VStack(alignment: center ? .center : .leading, spacing: spacing) {
+            ForEach(Array(doc.blocks.enumerated()), id: \.offset) { _, b in
+                switch b {
+                case .text(let runs, let marker, let level): paragraph(runs, marker, level)
+                case .image(let src, let boxes):
+                    CardImage(src: src, boxes: boxes, hidden: hiddenBoxes(boxes)).frame(maxHeight: maxImage)
+                case .rule: Rectangle().fill(theme.pack.line).frame(height: 1).padding(.vertical, 3)
+                }
+            }
+        }
+    }
+
+    private func hiddenBoxes(_ b: [RichDoc.Box]) -> Set<Int> {
+        if case .hidden(let s) = cloze { return s.isEmpty ? Set(b.map(\.index)) : s }
+        return []
+    }
+
+    private func paragraph(_ runs: [RichDoc.Run], _ marker: String?, _ level: Int) -> some View {
+        let plain = runs.map(\.text).joined()
+        let rtl = RichDoc.isRTL(plain) ?? (L10n.current == .ar)
+        return HStack(alignment: .firstTextBaseline, spacing: 7) {
+            if let marker { Text(verbatim: marker).font(.postText(size: size, weight: .semibold)).foregroundStyle((ink ?? theme.pack.name).opacity(0.6)) }
+            runs.reduce(Text(verbatim: "")) { $0 + piece($1) }
+                .multilineTextAlignment(center ? .center : .leading)
+                .lineSpacing(size * 0.28)
+                .lineLimit(lineLimit)
+                .fixedSize(horizontal: false, vertical: lineLimit == nil)
+        }
+        .padding(.leading, CGFloat(level) * 14)
+        .frame(maxWidth: center ? nil : .infinity, alignment: .leading)
+        .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
+    }
+
+    private func piece(_ r: RichDoc.Run) -> Text {
+        let base = ink ?? theme.pack.name
+        if let n = r.cloze {
+            let hide: Bool = {
+                if case .hidden(let s) = cloze { return s.isEmpty || s.contains(n) }
+                return false
+            }()
+            if hide { return Text(verbatim: " [ … ] ").font(.postText(size: size, weight: .bold)).foregroundStyle(theme.pack.gold) }
+            if cloze != .plain {
+                return Text(verbatim: r.text).font(.postText(size: size, weight: .bold)).foregroundStyle(ink == nil ? theme.pack.gold : base).underline(true, color: theme.pack.gold.opacity(0.7))
+            }
+        }
+        var t = Text(verbatim: r.text).font(.postText(size: r.small ? size * 0.78 : size, weight: r.bold ? .bold : weight))
+        if r.italic { t = t.italic() }
+        if r.underline || r.link != nil { t = t.underline() }
+        // لونٌ كُتب للخلفيّة البيضاء يُقرأ على الداكنة: يُترك الأسودُ والأبيض للجلد
+        if let c = r.ink, !(c < 0x303030 || c > 0xe8e8e8) { return t.foregroundStyle(Color(hex: c)) }
+        return t.foregroundStyle(base)
+    }
+}
+
+/// صورةُ بطاقة: نسختُها للجلد ثمّ أصلُها، ومعها صناديقُ «إخفاء الصورة»
+struct CardImage: View {
+    @Environment(\.theme) private var theme
+    let src: String
+    var boxes: [RichDoc.Box] = []
+    var hidden: Set<Int> = []
+    @State private var ratio: CGFloat?
+
+    static func url(_ src: String, variant: String?) -> URL? {
+        if src.hasPrefix("http") { return URL(string: src) }
+        guard let r = src.range(of: "assets/cards/original/") else { return APIClient.assetURL(src) }
+        let file = src[r.upperBound...]
+        return URL(string: "https://acdemia.com/assets/cards/\(variant ?? "original")/\(file)")
+    }
+
+    var body: some View {
+        RemoteImage(url: Self.url(src, variant: theme.isDark ? "dark" : "light"), fallback: Self.url(src, variant: nil), contentMode: .fit) {
+            RoundedRectangle(cornerRadius: 10, style: .continuous).fill(theme.pack.line.opacity(0.5))
+                .frame(height: 90)
+                .overlay(ProgressView().controlSize(.small))
+        }
+        .overlay {
+            GeometryReader { g in
+                ForEach(Array(boxes.enumerated()), id: \.offset) { _, b in
+                    let on = hidden.contains(b.index)
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(on ? theme.pack.gold : .clear)
+                        .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(theme.pack.gold, lineWidth: on ? 0 : 1.2))
+                        .frame(width: g.size.width * CGFloat(b.width), height: g.size.height * CGFloat(b.height))
+                        .offset(x: g.size.width * CGFloat(b.left), y: g.size.height * CGFloat(b.top))
+                }
+            }
+            .environment(\.layoutDirection, .leftToRight)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+}

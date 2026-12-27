@@ -18,7 +18,6 @@ struct PostCard: View {
     @State private var expanded = false
     @State private var absoluteDate = false
     @State private var reported = false
-    @State private var openPack = false
     @State private var error: String? = nil
     @State private var confirmDelete = false
     /// كبسولة «المصادر» مفتوحة: ترتفع هذه المساهمة فوق جاراتها فتنسدل القائمة فوقها
@@ -91,85 +90,22 @@ struct PostCard: View {
 
     /// الاسم ثمّ «• قبل …» (يُبدَّل بالتاريخ الكامل بالضغط)
     private var meta: some View {
-        HStack(alignment: .firstTextBaseline, spacing: compact ? 6 : 7) {
-            // شارة الوضع قبل الاسم لصاحب المساهمة وحده — أيقونة الموقع بلونها (‎pstPostBadge‎): غير مدرجة خضراء،
-            // عامّة زرقاء، خاصّة بلون النصّ الثانويّ — وبلا وضعٍ مسجَّل فهي خاصّة كالموقع
-            if isMine {
-                let v = Visibility(rawValue: post.st ?? "") ?? .priv
-                Image("pst-\(v.rawValue)", bundle: .app).renderingMode(.template).resizable().frame(width: 12, height: 12)
-                    .foregroundStyle(v == .unlist ? Color(hex: 0x48a05e) : v == .pub ? Color(hex: 0x3f8fb8) : theme.inkSoft)
-                    .padding(.horizontal, 2)
-                    .padding(.trailing, -4.5)
-                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
-                    .accessibilityLabel(v.title.now)
-            }
-            Text(post.authorName).font(.display(size: compact ? 15 : 16, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1)
-            if let date = post.date {
-                Button { absoluteDate.toggle() } label: {
-                    HStack(spacing: 4) {
-                        Circle().strokeBorder(theme.inkSoft, lineWidth: 1).frame(width: 5, height: 5)
-                        Text(verbatim: absoluteDate ? SiteDate.absolute(date) : SiteDate.ago(date))
-                            .font(.postText(size: compact ? 11 : 12.5, weight: .medium)).foregroundStyle(theme.inkSoft.opacity(compact ? 1 : 0.8))
-                    }
-                }
-                .buttonStyle(.plain)
-            }
-            // على الآيفون: النقاط الثلاث أفقيّةً صغيرةً بعد الوقت
-            if compact { menu(vertical: false, small: true) }
-        }
+        // على الآيفون: النقاط الثلاث أفقيّةً صغيرةً بعد الوقت
+        PostNameLine(post: post, compact: compact) { if compact { menu(vertical: false, small: true) } }
     }
 
     private var compact: Bool { hSize == .compact }
 
-    /// إبهاما مفيد/غير مفيد: أيقونةٌ مباشرة بلا مربّع وعددها جنبها (ودائرة الاكتمال بعدهما على الآيفون)
+    /// إبهاما مفيد/غير مفيد (ودائرة الاكتمال بعدهما على الآيفون)
     private func reactRow(completeness: Double?) -> some View {
-        HStack(spacing: 18) {
-            Button {
-                guard model.session.isSignedIn else { showAccount = true; return }
-                Task { do { try await store.toggleLike(post) } catch { self.error = error.localizedDescription } }
-            } label: {
-                HStack(spacing: 5) {
-                    // إبهام الموقع نفسه (خطّيّ ١٫٧)، والعدد بوزنٍ هادئ — باهتان حتى يُختارا
-                    Image("thumb-up", bundle: .app).renderingMode(.template).resizable().frame(width: 16, height: 16).opacity(0.8)
-                    Text(verbatim: "\(post.likes ?? 0)").font(.postText(size: 12, weight: .medium)).monospacedDigit()
-                }
-                .foregroundStyle(post.liked ? (theme.isDark ? Color(hex: 0x9fd0d8) : Color(hex: 0x2c5e65)).opacity(0.8) : theme.inkSoft.opacity(0.55))
-            }
-            .buttonStyle(.plain)
-            .disabled(isMine)
-            .accessibilityLabel(L("مفيد", "Helpful"))
-            .sensoryFeedback(.impact(weight: .light), trigger: post.liked)
-            let down = store.dislikes.contains(post.id)
-            Button { store.toggleDislike(post) } label: {
-                HStack(spacing: 5) {
-                    Image("thumb-down", bundle: .app).renderingMode(.template).resizable().frame(width: 16, height: 16).opacity(0.8)
-                    Text(verbatim: "\(down ? 1 : 0)").font(.postText(size: 12, weight: .medium)).monospacedDigit()
-                }
-                .foregroundStyle(down ? (theme.isDark ? Color(hex: 0xeaa3ae) : Color(hex: 0xc2596a)).opacity(0.8) : theme.inkSoft.opacity(0.55))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(L("غير مفيد", "Not helpful"))
+        PostThumbs(post: post, store: store, showAccount: $showAccount, error: $error) {
             if let completeness { CompletenessDot(value: completeness) }
         }
         .padding(.top, 3)
     }
 
     private func menu(vertical: Bool, small: Bool = false) -> some View {
-        Menu {
-            if isMine {
-                if let onEdit { Button(action: onEdit) { Label(L("تعديل", "Edit"), systemImage: "pencil") } }
-                Button(role: .destructive) { confirmDelete = true } label: { Label(L("حذف مشاركتي", "Delete my contribution"), systemImage: "trash") }
-            } else {
-                Button { reported = true } label: { Label(reported ? L("تم الإبلاغ ✓", "Reported ✓") : L("إبلاغ", "Report"), systemImage: "flag") }
-                    .disabled(reported)
-            }
-        } label: {
-            Image(systemName: "ellipsis").font(.system(size: small ? 12 : 16, weight: .bold))
-                .rotationEffect(.degrees(vertical ? 90 : 0))
-                .foregroundStyle(theme.inkSoft).frame(width: small ? 24 : 28, height: small ? 20 : 32)
-                .contentShape(Rectangle())
-        }
-        .accessibilityLabel(L("خيارات", "Options"))
+        PostOptionsMenu(isMine: isMine, vertical: vertical, small: small, reported: $reported, onEdit: onEdit) { confirmDelete = true }
     }
 
     private var card: some View {
@@ -185,10 +121,6 @@ struct PostCard: View {
             if post.isPinned {
                 Image(systemName: "pin.fill").font(.system(size: 11)).foregroundStyle(theme.gold).padding(8)
             }
-        }
-        .fullScreenCover(isPresented: $openPack) {
-            PackView(post: post, course: course, community: community, store: store)
-                .themed(.community(community))
         }
         .confirmationDialog(L("حذف مشاركتي؟", "Delete my contribution?"), isPresented: $confirmDelete, titleVisibility: .visible) {
             Button(L("حذف", "Delete"), role: .destructive) { Task { do { try await store.delete(post) } catch { self.error = error.localizedDescription } } }
@@ -242,7 +174,6 @@ struct PostCard: View {
         case .abs: AbsenceBody(policy: AbsencePolicy(post.data))
         case .grade: GradeBody(data: GradeData(post.data))
         case .srcU, .srcP: SourcesBody(data: SourcesData(post.data, channel: post.section!), expanded: $expanded)
-        case .cards, .videos: PackSummaryBody(pack: PackData(post.data, videosPost: post.section == .videos ? post.data : nil)) { openPack = true }
         case .lessons:
             ForEach(Array((post.data?["items"]?.array ?? []).enumerated()), id: \.offset) { _, it in
                 Text("\(it["num"]?.string ?? "") · \(it["name"]?.string ?? "")").font(.plex(.subheadline)).foregroundStyle(theme.ink)
@@ -278,6 +209,121 @@ struct PostCard: View {
                     .font(.plex(.caption, weight: .bold)).foregroundStyle(theme.tintText)
             }
         }
+    }
+}
+
+// MARK: - قطعٌ يشترك فيها كلُّ صفِّ مساهمة (المادة والدكاترة و… و«الميدان»)
+
+/// الاسم ثمّ «• قبل …» (يُبدَّل بالتاريخ الكامل بالضغط)
+struct PostNameLine<Trailing: View>: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    let post: Post
+    let compact: Bool
+    @ViewBuilder var trailing: Trailing
+    @State private var absoluteDate = false
+
+    private var isMine: Bool { post.uid != nil && post.uid == model.session.uid }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: compact ? 6 : 7) {
+            // شارة الوضع قبل الاسم لصاحب المساهمة وحده — أيقونة الموقع بلونها (‎pstPostBadge‎): غير مدرجة خضراء،
+            // عامّة زرقاء، خاصّة بلون النصّ الثانويّ — وبلا وضعٍ مسجَّل فهي خاصّة كالموقع
+            if isMine {
+                let v = Visibility(rawValue: post.st ?? "") ?? .priv
+                Image("pst-\(v.rawValue)", bundle: .app).renderingMode(.template).resizable().frame(width: 12, height: 12)
+                    .foregroundStyle(v == .unlist ? Color(hex: 0x48a05e) : v == .pub ? Color(hex: 0x3f8fb8) : theme.inkSoft)
+                    .padding(.horizontal, 2)
+                    .padding(.trailing, -4.5)
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+                    .accessibilityLabel(v.title.now)
+            }
+            Text(post.authorName).font(.display(size: compact ? 15 : 16, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1)
+            if let date = post.date {
+                Button { absoluteDate.toggle() } label: {
+                    HStack(spacing: 4) {
+                        Circle().strokeBorder(theme.inkSoft, lineWidth: 1).frame(width: 5, height: 5)
+                        Text(verbatim: absoluteDate ? SiteDate.absolute(date) : SiteDate.ago(date))
+                            .font(.postText(size: compact ? 11 : 12.5, weight: .medium)).foregroundStyle(theme.inkSoft.opacity(compact ? 1 : 0.8))
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+            trailing
+        }
+    }
+}
+
+/// إبهاما مفيد/غير مفيد: أيقونةٌ مباشرة بلا مربّع وعددها جنبها
+struct PostThumbs<Trailing: View>: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    let post: Post
+    let store: CourseStore
+    @Binding var showAccount: Bool
+    @Binding var error: String?
+    @ViewBuilder var trailing: Trailing
+
+    private var isMine: Bool { post.uid != nil && post.uid == model.session.uid }
+
+    var body: some View {
+        HStack(spacing: 18) {
+            Button {
+                guard model.session.isSignedIn else { showAccount = true; return }
+                Task { do { try await store.toggleLike(post) } catch { self.error = error.localizedDescription } }
+            } label: {
+                HStack(spacing: 5) {
+                    // إبهام الموقع نفسه (خطّيّ ١٫٧)، والعدد بوزنٍ هادئ — باهتان حتى يُختارا
+                    Image("thumb-up", bundle: .app).renderingMode(.template).resizable().frame(width: 16, height: 16).opacity(0.8)
+                    Text(verbatim: "\(post.likes ?? 0)").font(.postText(size: 12, weight: .medium)).monospacedDigit()
+                }
+                .foregroundStyle(post.liked ? (theme.isDark ? Color(hex: 0x9fd0d8) : Color(hex: 0x2c5e65)).opacity(0.8) : theme.inkSoft.opacity(0.55))
+            }
+            .buttonStyle(.plain)
+            .disabled(isMine)
+            .accessibilityLabel(L("مفيد", "Helpful"))
+            .sensoryFeedback(.impact(weight: .light), trigger: post.liked)
+            let down = store.dislikes.contains(post.id)
+            Button { store.toggleDislike(post) } label: {
+                HStack(spacing: 5) {
+                    Image("thumb-down", bundle: .app).renderingMode(.template).resizable().frame(width: 16, height: 16).opacity(0.8)
+                    Text(verbatim: "\(down ? 1 : 0)").font(.postText(size: 12, weight: .medium)).monospacedDigit()
+                }
+                .foregroundStyle(down ? (theme.isDark ? Color(hex: 0xeaa3ae) : Color(hex: 0xc2596a)).opacity(0.8) : theme.inkSoft.opacity(0.55))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L("غير مفيد", "Not helpful"))
+            trailing
+        }
+    }
+}
+
+/// النقاط الثلاث: تعديلٌ وحذفٌ لصاحبها، وإبلاغٌ لغيره
+struct PostOptionsMenu: View {
+    @Environment(\.theme) private var theme
+    let isMine: Bool
+    let vertical: Bool
+    var small = false
+    @Binding var reported: Bool
+    var onEdit: (() -> Void)?
+    var onDelete: () -> Void
+
+    var body: some View {
+        Menu {
+            if isMine {
+                if let onEdit { Button(action: onEdit) { Label(L("تعديل", "Edit"), systemImage: "pencil") } }
+                Button(role: .destructive, action: onDelete) { Label(L("حذف مشاركتي", "Delete my contribution"), systemImage: "trash") }
+            } else {
+                Button { reported = true } label: { Label(reported ? L("تم الإبلاغ ✓", "Reported ✓") : L("إبلاغ", "Report"), systemImage: "flag") }
+                    .disabled(reported)
+            }
+        } label: {
+            Image(systemName: "ellipsis").font(.system(size: small ? 12 : 16, weight: .bold))
+                .rotationEffect(.degrees(vertical ? 90 : 0))
+                .foregroundStyle(theme.inkSoft).frame(width: small ? 24 : 28, height: small ? 20 : 32)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(L("خيارات", "Options"))
     }
 }
 
@@ -411,49 +457,6 @@ struct SourcesBody: View {
                 .disabled(f.url == nil || (f.url ?? "").hasPrefix("data:"))
             }
         }
-    }
-}
-
-/// صفّ «الميدان» المطويّ: إطارٌ لكل مساحة بعددها البطل، ومنه تُفتح المساهمة
-struct PackSummaryBody: View {
-    @Environment(\.theme) private var theme
-    let pack: PackData
-    var open: () -> Void
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(pack.title ?? L("ملخصات وبنوك", "Summaries & banks")).font(.plex(.headline)).foregroundStyle(theme.ink)
-                Spacer()
-                Text(pack.price.map { $0 > 0 ? "\(Int($0)) ر.س" : L("مجانية", "Free") } ?? L("مجانية", "Free"))
-                    .font(.plex(.caption, weight: .bold)).padding(.horizontal, 8).frame(height: 22)
-                    .background(Capsule().fill(Theme.ok.opacity(0.18))).foregroundStyle(theme.ink)
-            }
-            HStack(spacing: 8) {
-                frame(.references, hero: pack.references.count, detail: pack.references.reduce(0) { $0 + ($1.pages ?? 0) }.description + " " + L("صفحة", "pages"))
-                frame(.summary, hero: pack.summaryCount, detail: "\(pack.summary.folders) " + L("مجلد", "folders"))
-                frame(.bank, hero: pack.bankCount, detail: "\(pack.bank.folders) " + L("مجلد", "folders"))
-                frame(.videos, hero: pack.videos.videos.count, detail: L("فيديو", "videos"))
-            }
-            Button(action: open) {
-                Text(L("افتح المساهمة", "Open contribution")).font(.plex(.subheadline, weight: .bold))
-                    .frame(maxWidth: .infinity).frame(height: 42)
-                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(theme.tint))
-                    .foregroundStyle(.white)
-            }
-            .pressable()
-        }
-    }
-
-    private func frame(_ a: PackArea, hero: Int, detail: String) -> some View {
-        VStack(spacing: 4) {
-            SiteIcon(name: a.siteIcon, size: 16).foregroundStyle(Theme.color(a))
-            Text("\(hero)").font(.plex(.headline)).monospacedDigit().foregroundStyle(theme.ink)
-            Text(a.title.now).font(.plex(size: 10, weight: .bold)).foregroundStyle(theme.inkSoft)
-            Text(detail).font(.plex(size: 9, weight: .medium)).foregroundStyle(theme.inkSoft).lineLimit(1)
-        }
-        .frame(maxWidth: .infinity).padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.color(a).opacity(0.10)))
-        .opacity(hero == 0 ? 0.5 : 1)
     }
 }
 

@@ -15,6 +15,25 @@ indirect enum PackNode: Identifiable, Hashable, Sendable {
         var emoji: String?
         var page: String?
         var children: [PackNode]
+        /// صفحةٌ مبرمَجة تملأ مساحة الملخّص مكان الجدول (`sp: "index.html"`)
+        var space: String? = nil
+        /// أسهمُ اللوحة بين مفاهيم المجلد: من · إلى · ما يُكتب عليها
+        var links: [Link] = []
+        /// أسماءُ أعمدة الجدول كما سمّاها صاحبُها
+        var headers: [String] = []
+        /// وقتُ مفاهيمه: `each` لكلٍّ مثلُه · `fill` لما لا وقتَ له · `own` كما حُدِّد
+        var timeMode: String? = nil
+        var timeValue: Double? = nil
+    }
+
+    /// نقطةٌ على اللوحة
+    struct Spot: Hashable, Sendable { var x: Double; var y: Double }
+
+    struct Link: Hashable, Sendable, Identifiable {
+        var id: String
+        var from: String
+        var to: String
+        var label: String
     }
 
     enum CardType: String, Sendable { case basic, cloze, io, q }
@@ -28,6 +47,12 @@ indirect enum PackNode: Identifiable, Hashable, Sendable {
         /// معرّف الأصل لنسخةٍ مستوردة — مفتاح سجلّ التكرار المتباعد (`recId = n.src || n.id`)
         var src: String?
         var recordID: String { src ?? id }
+        /// موضعُها على اللوحة إن رتّبها صاحبُها
+        var pos: Spot? = nil
+        /// وقتُها بالثواني (`tm`)
+        var seconds: Double? = nil
+        /// مفتاحُها في الصفحة المبرمَجة (`ak`)
+        var key: String? = nil
     }
 
     struct Question: Hashable, Sendable {
@@ -39,6 +64,9 @@ indirect enum PackNode: Identifiable, Hashable, Sendable {
         var type: CardType
         var key: String?
         var recordID: String { id }
+        /// المفاهيمُ التي يختبرها (`lk`)
+        var links: [String] = []
+        var seconds: Double? = nil
         var options: [String] { HTMLText.listItems(optionsHTML) }
     }
 
@@ -62,8 +90,8 @@ indirect enum PackNode: Identifiable, Hashable, Sendable {
     var title: String {
         switch self {
         case .folder(let f): f.name
-        case .card(let c): HTMLText.plain(c.front)?.prefix(80).description ?? L("بطاقة", "Card")
-        case .question(let q): HTMLText.plain(q.stem)?.prefix(80).description ?? L("سؤال", "Question")
+        case .card(let c): CardName.of(c)
+        case .question(let q): CardName.of(q)
         case .video(let v): v.name
         }
     }
@@ -82,22 +110,58 @@ indirect enum PackNode: Identifiable, Hashable, Sendable {
         let t = j["t"]?.string ?? (j["ch"] != nil ? "f" : (j["v"] != nil ? "v" : "c"))
         let ctype = CardType(rawValue: j["ctype"]?.string ?? "basic") ?? .basic
         switch t {
-        case "f":
-            return .folder(.init(id: id, name: j["name"]?.string ?? L("مجلد", "Folder"),
-                                 colorIndex: j["ci"]?.int, emoji: j["em"]?.string ?? j["face"]?.string,
-                                 page: j["page"]?.string, children: parse(j["ch"])))
+        case "f": return .folder(parseFolder(j, id: id))
         case "q":
-            return .question(.init(id: id, stem: j["f"]?.string ?? "", optionsHTML: j["b"]?.string ?? "",
-                                   correct: j["ok"]?.int, explanation: j["ex"]?.string, type: ctype == .basic ? .q : ctype,
-                                   key: j["ak"]?.string))
+            return .question(parseQuestion(j, id: id, type: ctype == .basic ? .q : ctype))
         case "v":
             return .video(.init(id: id, name: j["name"]?.string ?? L("فيديو", "Video"), url: j["v"]?.string ?? j["url"]?.string,
-                                duration: j["dur"]?.double, isLink: j["vt"]?.string == "link"))
+                                duration: Clock.seconds(j["dur"]), isLink: j["vt"]?.string == "link"))
         default:
             if j["lk"]?.int == 1 { return nil } // جزءٌ مقفل (`lk:1`) — يُعرض قفلًا في مستوى المجلد
-            return .card(.init(id: id, front: j["f"]?.string ?? "", back: j["b"]?.string ?? "", type: ctype,
-                               lang: j["lang"]?.string, src: j["src"]?.string))
+            return .card(parseCard(j, id: id, type: ctype))
         }
+    }
+
+    private static func parseFolder(_ j: JSONValue, id: String) -> Folder {
+        var f = Folder(id: id, name: j["name"]?.string ?? L("مجلد", "Folder"), colorIndex: j["ci"]?.int,
+                       emoji: j["em"]?.string ?? j["face"]?.string, page: j["page"]?.string, children: parse(j["ch"]))
+        f.space = j["sp"]?.string
+        f.headers = headers(j["kth"])
+        f.timeMode = j["tmm"]?.string
+        f.timeValue = j["tmv"]?.double
+        for (i, l) in (j["links"]?.array ?? []).enumerated() {
+            guard let a = l["a"]?.string, let b = l["b"]?.string else { continue }
+            f.links.append(Link(id: l["id"]?.string ?? "l\(i)", from: a, to: b, label: l["label"]?.string ?? ""))
+        }
+        return f
+    }
+
+    private static func parseQuestion(_ j: JSONValue, id: String, type: CardType) -> Question {
+        var q = Question(id: id, stem: j["f"]?.string ?? "", optionsHTML: j["b"]?.string ?? "",
+                         correct: j["ok"]?.int, explanation: j["ex"]?.string, type: type, key: j["ak"]?.string)
+        for l in j["lk"]?.array ?? [] { if let s = l.string { q.links.append(s) } }
+        q.seconds = j["tm"]?.double
+        return q
+    }
+
+    private static func parseCard(_ j: JSONValue, id: String, type: CardType) -> Card {
+        var c = Card(id: id, front: j["f"]?.string ?? "", back: j["b"]?.string ?? "", type: type,
+                     lang: j["lang"]?.string, src: j["src"]?.string)
+        c.pos = point(j["pos"])
+        c.seconds = j["tm"]?.double
+        c.key = j["ak"]?.string
+        return c
+    }
+
+    private static func point(_ j: JSONValue?) -> Spot? {
+        guard let x = j?["x"]?.double, let y = j?["y"]?.double else { return nil }
+        return Spot(x: x, y: y)
+    }
+
+    private static func headers(_ j: JSONValue?) -> [String] {
+        if let a = j?.array { return a.map { $0.string ?? "" } }
+        guard let o = j?.object else { return [] }
+        return ["0", "1", "2"].map { o[$0]?.string ?? "" }
     }
 
     // MARK: عدّ
@@ -112,6 +176,53 @@ indirect enum PackNode: Identifiable, Hashable, Sendable {
     var folderCount: Int {
         if case .folder(let f) = self { return 1 + f.children.reduce(0) { $0 + $1.folderCount } }
         return 0
+    }
+}
+
+/// المددُ في البيانات نصٌّ («1:57:31» أو «8:39») أو ثوانٍ — وتُكتب كما يكتبها الموقع
+enum Clock {
+    static func seconds(_ j: JSONValue?) -> Double? {
+        guard let j else { return nil }
+        if case .number(let n) = j { return n > 0 ? n : nil }
+        guard let s = j.string, !s.isEmpty else { return nil }
+        let parts = s.split(separator: ":").map { Double($0.trimmingCharacters(in: .whitespaces)) }
+        guard !parts.isEmpty, !parts.contains(where: { $0 == nil }) else { return nil }
+        let t = parts.reduce(0.0) { $0 * 60 + ($1 ?? 0) }
+        return t > 0 ? t : nil
+    }
+
+    /// 7:05 · 53:53:34
+    static func text(_ secs: Double) -> String {
+        let t = Int(secs.rounded())
+        let h = t / 3600, m = (t % 3600) / 60, s = t % 60
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
+    }
+}
+
+/// اسمُ البطاقة في الشجرة: السؤالُ لا الجواب — نصُّ الوجه، والفراغُ مكانَه شَرَطة، وما كان صورةً فاسمُ ملفّها
+enum CardName {
+    static func of(_ c: PackNode.Card) -> String {
+        if c.type == .io { return image(c.front) ?? image(c.back) ?? L("صورة", "Image") }
+        let s = c.type == .cloze ? c.front.replacingOccurrences(of: #"\{\{c\d+::.*?\}\}"#, with: "-", options: .regularExpression) : c.front
+        return line(s) ?? image(c.front) ?? L("بطاقة", "Card")
+    }
+    static func of(_ q: PackNode.Question) -> String { line(q.stem) ?? image(q.stem) ?? L("سؤال", "Question") }
+
+    private static func line(_ html: String) -> String? {
+        guard let t = HTMLText.plain(html) else { return nil }
+        let one = t.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
+        return one.isEmpty ? nil : String(one.prefix(140))
+    }
+
+    private static func image(_ html: String) -> String? {
+        guard html.contains("<img") else { return nil }
+        for key in ["data-fn=\"", "src=\""] {
+            guard let a = html.range(of: key), let b = html[a.upperBound...].firstIndex(of: "\"") else { continue }
+            let file = html[a.upperBound..<b].split(separator: "/").last.map(String.init) ?? ""
+            let base = file.split(separator: ".").first.map(String.init) ?? file
+            if !base.isEmpty, base.count < 48 { return "IM-" + base }
+        }
+        return L("صورة", "Image")
     }
 }
 
@@ -131,6 +242,10 @@ struct ReferenceFile: Identifiable, Hashable, Sendable {
     var size: Int?
     var kind: String
     var hash: String?
+    /// لاحقتُه في تظليلات المساهمة (`s`): الأوّلُ "" ثمّ s2 …
+    var suffix: String = ""
+    var coverHash: String? = nil
+    var color: String? = nil
 
     var kindLabel: String {
         switch kind {
@@ -143,8 +258,56 @@ struct ReferenceFile: Identifiable, Hashable, Sendable {
         }
     }
 
+    /// اسمُه بلا لاحقة الملفّ — للعرض
+    var title: String { name.lowercased().hasSuffix(".pdf") ? String(name.dropLast(4)) : name }
+    /// كتابُ المقرّر محفوظُ الحقوق: لا يُعرض لغير صاحبه
+    var isProtected: Bool { kind == "book" }
+
     var url: URL? { hash.flatMap { URL(string: APIClient.storagePublic + $0) } }
     var thumbURL: URL? { hash.flatMap { URL(string: APIClient.storagePublic + "pv/\($0).webp") } }
+}
+
+/// تظليلٌ على صفحةٍ من المرجع، قد يكون مربوطًا بمفهوم: الأشرطةُ كسورٌ من الصفحة (يسار · يمين · أعلى · أسفل)
+struct HighlightMark: Identifiable, Hashable, Sendable {
+    var id: String
+    var source: String
+    var page: Int
+    var concepts: [String]
+    var bars: [Bar]
+    var text: String
+    var color: String     // y · g · b · p
+    var isBox: Bool
+
+    /// كسورٌ من الصفحة
+    struct Bar: Hashable, Sendable {
+        var left: Double, right: Double, top: Double, bottom: Double
+        func rect(in s: CGSize) -> CGRect {
+            CGRect(x: left * s.width, y: top * s.height, width: max(0, right - left) * s.width, height: max(0, bottom - top) * s.height)
+        }
+    }
+
+    init?(_ j: JSONValue) {
+        guard let k = j["k"]?.int else { return nil }
+        id = j["id"]?.string ?? UUID().uuidString
+        source = j["s"]?.string ?? ""
+        page = k
+        concepts = (j["c"]?.array ?? []).compactMap(\.string)
+        bars = (j["bars"]?.array ?? []).compactMap { b in
+            let v = (b.array ?? []).compactMap(\.double)
+            guard v.count >= 4 else { return nil }
+            return Bar(left: v[0], right: v[1], top: v[2], bottom: v[3])
+        }
+        text = j["tx"]?.string ?? ""
+        color = j["col"]?.string ?? "y"
+        isBox = j["kind"]?.string == "box"
+    }
+}
+
+/// غلافُ المساهمة: رسمةٌ جاهزة برقمها ولونها، أو صورةٌ رُفعت، أو غلافُ كتاب المادة
+enum PackCover: Hashable, Sendable {
+    case scene(Int, String)
+    case image(String)
+    case book(Double?)
 }
 
 /// مساهمة «الميدان» كاملة: مراجع · ملخصات · بنوك · شروح
@@ -156,7 +319,11 @@ struct PackData: Hashable, Sendable {
     var videos: [PackNode]
     var references: [ReferenceFile]
     var price: Double?
+    /// ‎part‎ جزءٌ منها مجانيّ · ‎lock‎ مقفلة
+    var saleMode: String? = nil
     var mode: String?        // org | prog (مساحة مبرمجة)
+    var marks: [HighlightMark] = []
+    var art: PackCover? = nil
 
     init(_ j: JSONValue?, videosPost: JSONValue? = nil) {
         title = j?["title"]?.string
@@ -168,9 +335,19 @@ struct PackData: Hashable, Sendable {
         videos = v1 + v2
         references = (j?["src"]?["files"]?.array ?? []).enumerated().map { i, f in
             ReferenceFile(id: f["h"]?.string ?? "f\(i)", name: f["n"]?.string ?? L("ملف", "File"),
-                          pages: f["p"]?.int, size: f["z"]?.int, kind: f["t"]?.string ?? "other", hash: f["h"]?.string)
+                          pages: f["p"]?.int, size: f["z"]?.int, kind: f["t"]?.string ?? "other", hash: f["h"]?.string,
+                          suffix: f["s"]?.string ?? "", coverHash: f["ch"]?.string, color: f["cc"]?.string)
         }
+        marks = (j?["hl"]?["marks"]?.array ?? []).compactMap(HighlightMark.init)
+        if let cv = j?["cv"], let k = cv["k"]?.string {
+            switch k {
+            case "sc": art = .scene(cv["n"]?.int ?? 1, cv["c"]?.string ?? "teal")
+            case "book": art = .book(cv["y"]?.double)
+            default: art = cover.map { PackCover.image($0) }
+            }
+        } else if let cover, !cover.isEmpty { art = .image(cover) }
         price = j?["sale"]?["price"]?.double
+        saleMode = j?["sale"]?["m"]?.string
         mode = j?["mode"]?.string
     }
 

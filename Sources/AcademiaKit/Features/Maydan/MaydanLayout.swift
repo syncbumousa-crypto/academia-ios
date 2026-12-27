@@ -1,0 +1,283 @@
+import SwiftUI
+
+/// شكلُ اللوح أرقامًا تتحرّك معًا: شريطُه (لوحُ الملخّص وحدَه يمتدّ شريطُه فوق جارَيه) وساقُه وشقّاه.
+/// والإحداثيّاتُ إحداثيّاتُ اللوحة كلِّها، من اليسار
+struct PaneVec: VectorArithmetic, Sendable {
+    var v = SIMD16<Double>(repeating: 0)
+
+    enum I { static let bl = 0, br = 1, top = 2, bb = 3, sl = 4, sr = 5, bottom = 6, nl = 7, nr = 8 }
+    static let notchHeight = 36.0
+
+    static var zero: PaneVec { PaneVec() }
+    static func + (a: PaneVec, b: PaneVec) -> PaneVec { PaneVec(v: a.v + b.v) }
+    static func - (a: PaneVec, b: PaneVec) -> PaneVec { PaneVec(v: a.v - b.v) }
+    static func += (a: inout PaneVec, b: PaneVec) { a.v += b.v }
+    static func -= (a: inout PaneVec, b: PaneVec) { a.v -= b.v }
+    mutating func scale(by k: Double) { v *= k }
+    var magnitudeSquared: Double { (v * v).sum() }
+
+    /// لوحٌ عاديّ: مستطيلٌ بشقّيه
+    init(rect r: CGRect, left: CGFloat = 0, right: CGFloat = 0) {
+        self.init(band: r, bandBottom: r.minY + min(40, r.height / 2), stem: r.minX...max(r.minX, r.maxX), left: left, right: right)
+    }
+
+    /// لوحُ الملخّص: شريطٌ بعرض الأخوات وساقٌ تحته
+    init(band r: CGRect, bandBottom: CGFloat, stem: ClosedRange<CGFloat>, left: CGFloat = 0, right: CGFloat = 0) {
+        v[I.bl] = Double(r.minX); v[I.br] = Double(r.maxX); v[I.top] = Double(r.minY); v[I.bb] = Double(bandBottom)
+        v[I.sl] = Double(stem.lowerBound); v[I.sr] = Double(stem.upperBound); v[I.bottom] = Double(r.maxY)
+        v[I.nl] = Double(left); v[I.nr] = Double(right)
+    }
+    init(v: SIMD16<Double> = .init(repeating: 0)) { self.v = v }
+
+    var path: Path {
+        let bl = v[I.bl], br = v[I.br], top = v[I.top], bb = v[I.bb], sl = v[I.sl], sr = v[I.sr], bot = v[I.bottom]
+        let nl = max(0, v[I.nl]), nr = max(0, v[I.nr])
+        guard br - bl > 0.5, bot - top > 0.5 else { return Path() }
+        // قامةُ الشقّ تنمو مع عرضه حتى أيقونةٍ واحدة — فيخرج من الزاوية لا من الحافّة
+        let hl = min(Self.notchHeight * min(1, nl / 40), (bot - top) / 2), hr = min(Self.notchHeight * min(1, nr / 40), (bot - top) / 2)
+        let q: [(Double, Double, Double)] = [
+            (bl, top, 16), (br, top, 16), (br, bb, 16), (sr, bb, 14),
+            (sr, bot - hr, 16), (sr - nr, bot - hr, 12), (sr - nr, bot, 16),
+            (sl + nl, bot, 16), (sl + nl, bot - hl, 12), (sl, bot - hl, 16),
+            (sl, bb, 14), (bl, bb, 16)
+        ]
+        return Self.rounded(q)
+    }
+
+    /// مضلّعٌ بزوايا مدوّرة، محدّبةً كانت أو مقعّرة؛ ونصفُ القطر ينكمش بقدر ما يتّسع له ضلعاه
+    static func rounded(_ q: [(Double, Double, Double)]) -> Path {
+        // النقاطُ المتطابقة تُطوى: لا زاويةَ بين ضلعين أحدُهما بلا طول
+        var pts: [(Double, Double, Double)] = []
+        for p in q {
+            if let l = pts.last, abs(l.0 - p.0) + abs(l.1 - p.1) < 0.05 { continue }
+            pts.append(p)
+        }
+        if let a = pts.first, let b = pts.last, pts.count > 1, abs(a.0 - b.0) + abs(a.1 - b.1) < 0.05 { pts.removeLast() }
+        let n = pts.count
+        guard n >= 3 else { return Path() }
+        var len = [Double](repeating: 0, count: n)
+        for i in 0..<n { let j = (i + 1) % n; len[i] = abs(pts[j].0 - pts[i].0) + abs(pts[j].1 - pts[i].1) }
+        var rad = [Double](repeating: 0, count: n)
+        for i in 0..<n {
+            let h = (i + n - 1) % n, j = (i + 1) % n
+            // زاويةٌ على استقامة: بلا قوس
+            let cross = (pts[i].0 - pts[h].0) * (pts[j].1 - pts[i].1) - (pts[i].1 - pts[h].1) * (pts[j].0 - pts[i].0)
+            rad[i] = abs(cross) < 0.01 ? 0 : pts[i].2
+        }
+        let want = rad
+        for i in 0..<n {
+            let h = (i + n - 1) % n, j = (i + 1) % n
+            let fa = want[h] + want[i] > 0 ? min(1, len[h] / (want[h] + want[i])) : 1
+            let fb = want[i] + want[j] > 0 ? min(1, len[i] / (want[i] + want[j])) : 1
+            rad[i] = want[i] * min(fa, fb)
+        }
+        var p = Path()
+        let last = pts[n - 1], first = pts[0]
+        p.move(to: CGPoint(x: (last.0 + first.0) / 2, y: (last.1 + first.1) / 2))
+        for i in 0..<n {
+            let a = pts[i], b = pts[(i + 1) % n]
+            let c = CGPoint(x: a.0, y: a.1)
+            if rad[i] < 0.05 { p.addLine(to: c) } else {
+                p.addArc(tangent1End: c, tangent2End: CGPoint(x: b.0, y: b.1), radius: CGFloat(rad[i]))
+            }
+        }
+        p.closeSubpath()
+        return p
+    }
+}
+
+struct PaneShape: Shape {
+    var vec: PaneVec
+    var animatableData: PaneVec { get { vec } set { vec = newValue } }
+    func path(in r: CGRect) -> Path { vec.path }
+}
+
+/// قسمةُ اللوحة: من المفتوح والعرض تخرج مواضعُ الألواح والشقوق والأيقونات والمقابض — قاعدةٌ واحدة للكمبيوتر والآيباد والآيفون
+struct BoardLayout {
+    static let gap: CGFloat = 14
+    /// ما تحت الشريط يبدأ بعده باثني عشر
+    static let bandGap: CGFloat = 12
+    static let slot: CGFloat = 40
+
+    struct Pane {
+        var vec: PaneVec
+        /// ما يُرسم فيه محتوى اللوح (ساقُ الملخّص تحت شريطه)
+        var box: CGRect
+        /// شريطُ مجلدات الملخّص
+        var band: CGRect = .null
+        var notchStart: CGFloat = 0
+        var notchEnd: CGFloat = 0
+    }
+    struct Grip: Identifiable {
+        enum Kind: Hashable { case column(PackArea, PackArea), row(PackArea) }
+        let kind: Kind
+        let center: CGPoint
+        let length: CGFloat
+        var id: Kind { kind }
+    }
+
+    var panes: [PackArea: Pane] = [:]
+    var icons: [PackArea: CGPoint] = [:]
+    var grips: [Grip] = []
+    var rows: [[PackArea]] = []
+    var height: CGFloat = 0
+    var width: CGFloat = 0
+
+    static func minWidth(_ a: PackArea) -> CGFloat { a == .videos ? 240 : 220 }
+
+    /// تُرصّ الألواحُ من آخرها: وما لا يتّسع له الصفُّ بأقلّ عرضه يبدأ صفًّا فوقه
+    static func pack(_ open: [PackArea], width: CGFloat) -> [[PackArea]] {
+        var out: [[PackArea]] = [], cur: [PackArea] = []
+        var w: CGFloat = 0
+        for a in open.reversed() {
+            let m = minWidth(a)
+            if cur.isEmpty { cur = [a]; w = m }
+            else if w + gap + m <= width + 0.5 { cur.insert(a, at: 0); w += gap + m }
+            else { out.insert(cur, at: 0); cur = [a]; w = m }
+        }
+        if !cur.isEmpty { out.insert(cur, at: 0) }
+        return out
+    }
+
+    /// `natural`: طولُ المحتوى لوحِ شجرةٍ (بلا شقّ) · `limit`: أعلى ارتفاعٍ للصفّ · `fill`: ارتفاعٌ تملؤه الصفوف كلُّه (التكبير)
+    @MainActor init(areas: [PackArea], state: MaydanState, width: CGFloat, rtl: Bool, limit: CGFloat, fill: CGFloat? = nil, natural: (PackArea) -> CGFloat?) {
+        let open = state.open.filter { areas.contains($0) }
+        let gap = Self.gap
+        self.width = width
+        // يطول الشريطُ بما انفتح من صواني المجلدات، فينزل ما تحته معه
+        let bandHeight = state.stripHeight
+        rows = Self.pack(open, width: width)
+
+        // الشقوق: المغلقةُ في زاوية البداية من أوّل مفتوحةٍ بعدها، وما ليس بعده مفتوحٌ ففي زاوية النهاية من آخرها
+        var starts: [PackArea: [PackArea]] = [:], ends: [PackArea: [PackArea]] = [:]
+        for c in areas where !open.contains(c) {
+            if let o = open.first(where: { $0.order > c.order }) { starts[o, default: []].append(c) }
+            else if let l = open.last { ends[l, default: []].insert(c, at: 0) }
+        }
+
+        // ارتفاعُ كلّ صفّ
+        var hs: [CGFloat] = rows.map { r in
+            let notch = r.contains { starts[$0] != nil || ends[$0] != nil }
+            if let own = r.first.flatMap({ state.rowHeights[$0] }) { return min(max(own, 170), 900) }
+            let ns = r.map { natural($0) }
+            guard ns.allSatisfy({ $0 != nil }) else { return limit + (r.contains(.summary) ? bandHeight - 57 : 0) }
+            let n = ns.compactMap { $0 }.max() ?? limit
+            return min(limit, max(170, n + (notch ? 30 : 0)))
+        }
+        if let fill, !hs.isEmpty {
+            let free = fill - gap * CGFloat(hs.count - 1)
+            let sum = hs.reduce(0, +)
+            // الصفوفُ تتقاسم الشاشة، ولا يقلّ صفٌّ عن ٢٦٠ — فتُمرَّر اللوحةُ حينها
+            hs = hs.map { max(hs.count > 1 ? 260 : 0, $0 / sum * free) }
+        }
+
+        // من البداية إلى النهاية: ‎s‎ بُعدٌ عن حافّة البداية
+        func rect(_ s0: CGFloat, _ s1: CGFloat, _ y0: CGFloat, _ y1: CGFloat) -> CGRect {
+            CGRect(x: rtl ? width - s1 : s0, y: y0, width: max(0, s1 - s0), height: max(0, y1 - y0))
+        }
+        func notches(_ a: PackArea) -> (CGFloat, CGFloat) { (CGFloat(starts[a]?.count ?? 0) * Self.slot, CGFloat(ends[a]?.count ?? 0) * Self.slot) }
+
+        var y: CGFloat = 0
+        for (i, row) in rows.enumerated() {
+            let h = hs[i], bot = y + h
+            let xs = Self.columns(row, width: width, state: state)
+            var s: CGFloat = 0
+            let tee = row.contains(.summary) && row.contains { $0 == .references || $0 == .bank }
+            let sibs0: CGFloat = row.first == .videos ? xs[0] + gap : 0
+            for (j, a) in row.enumerated() {
+                let w = xs[j]
+                let n = notches(a)
+                let l = rtl ? n.1 : n.0, r = rtl ? n.0 : n.1
+                if a == .summary {
+                    let band = rect(tee ? sibs0 : s, tee ? width : s + w, y, bot)
+                    let stem = rect(s, s + w, y + bandHeight, bot)
+                    panes[a] = Pane(vec: PaneVec(band: band, bandBottom: y + bandHeight, stem: stem.minX...stem.maxX, left: l, right: r),
+                                    box: stem, band: CGRect(x: band.minX, y: y, width: band.width, height: bandHeight), notchStart: n.0, notchEnd: n.1)
+                } else {
+                    let top = tee && a != .videos ? y + bandHeight + Self.bandGap : y
+                    let b = rect(s, s + w, top, bot)
+                    panes[a] = Pane(vec: PaneVec(rect: b, left: l, right: r), box: b, notchStart: n.0, notchEnd: n.1)
+                }
+                // أيقوناتُ الشقّين
+                for (k, c) in (starts[a] ?? []).enumerated() {
+                    let d = s + 21 + CGFloat(k) * Self.slot
+                    icons[c] = CGPoint(x: rtl ? width - d : d, y: bot - 19.5)
+                }
+                for (k, c) in (ends[a] ?? []).enumerated() {
+                    let d = s + w - 19 - CGFloat(k) * Self.slot
+                    icons[c] = CGPoint(x: rtl ? width - d : d, y: bot - 19.5)
+                }
+                if j > 0 {
+                    let d = s - gap / 2
+                    let t = tee && row[j - 1] != .videos ? y + bandHeight + Self.bandGap : y
+                    grips.append(Grip(kind: .column(row[j - 1], a), center: CGPoint(x: rtl ? width - d : d, y: (t + bot) / 2), length: bot - t))
+                }
+                s += w + gap
+            }
+            if i < rows.count - 1, let f = row.first {
+                grips.append(Grip(kind: .row(f), center: CGPoint(x: width / 2, y: bot + gap / 2), length: width))
+            }
+            y = bot + gap
+        }
+        height = max(0, y - gap)
+
+        // المغلقةُ لوحٌ بلا عرضٍ حيث ستدخل: فتنزلق منه حين تُفتح وتنطوي إليه حين تُغلق
+        for c in areas where !open.contains(c) {
+            let next = open.first { $0.order > c.order }, prev = open.last { $0.order < c.order }
+            if let n = next ?? prev, let p = panes[n] {
+                let whole = p.band.isNull ? p.box : p.band.union(p.box)
+                let alone = rows.first { $0.contains(n) }?.count == 1 && Self.pack((open + [c]).sorted { $0.order < $1.order }, width: width).count > rows.count
+                if alone {
+                    let yy = next != nil ? whole.minY : whole.maxY
+                    panes[c] = Pane(vec: PaneVec(rect: CGRect(x: 0, y: yy, width: width, height: 0)), box: CGRect(x: 0, y: yy, width: width, height: 0))
+                } else {
+                    let atStart = next != nil
+                    let x = (atStart == rtl) ? whole.maxX : whole.minX
+                    panes[c] = Pane(vec: PaneVec(rect: CGRect(x: x, y: whole.minY, width: 0, height: whole.height)), box: CGRect(x: x, y: whole.minY, width: 0, height: whole.height))
+                }
+            } else {
+                panes[c] = Pane(vec: PaneVec(rect: CGRect(x: 0, y: 0, width: width, height: 0)), box: CGRect(x: 0, y: 0, width: width, height: 0))
+                icons[c] = CGPoint(x: width / 2, y: 0)
+            }
+        }
+        // وأيقونةُ المفتوحة في رأس لوحها
+        for a in open {
+            guard let p = panes[a] else { continue }
+            let b = p.band.isNull ? p.box : p.band
+            let d: CGFloat = a == .videos ? 18 : a == .references ? 21 : 18.5
+            icons[a] = CGPoint(x: rtl ? b.maxX - d : b.minX + d, y: b.minY + (a == .videos ? 15.5 : 18.5))
+        }
+    }
+
+    /// عروضُ ألواح الصفّ: الشروحُ بعرضها، والمراجعُ والبنكُ ثلثٌ ثلثٌ بجانب الملخّص ونصفٌ بدونه — إلّا ما سحبه القارئ
+    @MainActor static func columns(_ row: [PackArea], width: CGFloat, state: MaydanState) -> [CGFloat] {
+        guard row.count > 1 else { return [width] }
+        var out = [CGFloat](repeating: 0, count: row.count)
+        var free = width - gap * CGFloat(row.count - 1)
+        if let v = row.firstIndex(of: .videos) {
+            let others = row.filter { $0 != .videos }.reduce(CGFloat(0)) { $0 + minWidth($1) }
+            // والمشغّلُ مفتوح: يتّسع له لوحُه
+            let want = state.playing != nil && !state.videosTouched ? max(state.videosWidth, min(width * 0.42, 420)) : state.videosWidth
+            let w = min(max(200, want), max(200, free - others))
+            out[v] = w; free -= w
+        }
+        let rest = row.filter { $0 != .videos }
+        guard !rest.isEmpty else { return out }
+        if rest.contains(.summary) {
+            var used: CGFloat = 0
+            for (i, a) in row.enumerated() where a == .references || a == .bank {
+                let share = state.shares[a] ?? 1 / 3
+                let other = CGFloat(rest.count - 2) * 180
+                let w = min(max(180, free * share), max(180, free - 200 - other))
+                out[i] = w; used += w
+            }
+            if let m = row.firstIndex(of: .summary) { out[m] = free - used }
+        } else if rest.count == 1, let i = row.firstIndex(of: rest[0]) {
+            out[i] = free
+        } else if let r = row.firstIndex(of: .references), let b = row.firstIndex(of: .bank) {
+            let w = min(max(200, free * (state.shares[.references] ?? 0.5)), free - 200)
+            out[r] = w; out[b] = free - w
+        }
+        return out
+    }
+}
