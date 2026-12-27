@@ -509,8 +509,6 @@ struct DoctorEntryRow: View {
     @State private var absoluteDate = false
     /// كلّ كبسولةٍ تفتح منبثقة الدكتور الجامعة لمعلوماته كلّها (كالموقع: ‎data-dri‎) — لا فلترًا
     @State private var drPop = false
-    /// الفترة المكتبيّة المعروضة الآن في كبسولتها (كالموقع: ‎hourIdx‎)
-    @State private var hourIdx = 0
 
     @Environment(AppModel.self) private var model
     private var isMine: Bool { post.uid != nil && post.uid == model.session.uid }
@@ -558,7 +556,7 @@ struct DoctorEntryRow: View {
                     if let em = entry.email, !em.isEmpty {
                         pill(Image(systemName: "envelope"), em).contentShape(Capsule()).onTapGesture(perform: openDr)
                     }
-                    if !entry.hours.isEmpty { hoursChip }
+                    if !entry.hours.isEmpty { HoursChip(hours: entry.hours, open: openDr) }
                     Group {
                         let office = [entry.building, entry.room].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
                         if !office.isEmpty { field(L("المكتب", "Office"), office) }
@@ -620,39 +618,6 @@ struct DoctorEntryRow: View {
             Text(verbatim: v).font(.postText(size: 11, weight: .heavy)).foregroundStyle(cs.value).lineLimit(1)
         }
         .calmChip(dark: theme.isDark)
-    }
-
-    /// «الساعات المكتبيّة»: فترةٌ واحدة، وإن تعدّدت فسهمان وعدّاد (كالموقع ‎.hbadge‎)
-    private var hoursChip: some View {
-        let total = entry.hours.count
-        let i = hourIdx % total
-        return HStack(spacing: 4) {
-            Text(L("الساعات المكتبيّة", "Office hours")).font(.postText(size: 11, weight: .semibold)).foregroundStyle(cs.label)
-                .lineLimit(1).onTapGesture(perform: openDr)
-            if total > 1 {
-                HStack(spacing: 0) {
-                    arrow("arrowtriangle.up.fill") { hourIdx = (i + 1) % total }
-                    arrow("arrowtriangle.down.fill") { hourIdx = (i + total - 1) % total }
-                }
-                HStack(spacing: 1) {
-                    Text(verbatim: "\(i + 1)")
-                    Text(verbatim: "/")
-                    Text(verbatim: "\(total)")
-                }
-                .font(.postText(size: 10, weight: .semibold)).monospacedDigit().foregroundStyle(cs.label)
-            }
-            Text(verbatim: entry.hours[i].label).font(.postText(size: 11, weight: .heavy)).foregroundStyle(cs.value)
-                .lineLimit(1).onTapGesture(perform: openDr)
-        }
-        .calmChip(dark: theme.isDark)
-    }
-
-    private func arrow(_ symbol: String, _ step: @escaping () -> Void) -> some View {
-        Button(action: step) {
-            Image(systemName: symbol).font(.system(size: 7, weight: .bold)).foregroundStyle(cs.value)
-                .frame(width: 18, height: 24).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 
     private func pill(_ i: Image, _ t: String) -> some View {

@@ -20,22 +20,33 @@ enum TopicsTheme: String, CaseIterable, Identifiable {
 
 /// الشريط تحت الكتب
 struct TopicsThemeBar: View {
-    @Environment(\.theme) private var theme
     @AppStorage(TopicsTheme.key) private var raw = TopicsTheme.glass.rawValue
 
     var body: some View {
+        TryBar(title: L("ثيم نافذة المواضيع — اختر ثم افتح «مواضيع المادة»", "Topics window theme — pick, then open Course topics"),
+               options: TopicsTheme.allCases.map { ($0.rawValue, $0.title) }, selection: $raw)
+    }
+}
+
+/// شريطُ اقتراحاتٍ مؤقّت
+struct TryBar: View {
+    @Environment(\.theme) private var theme
+    let title: String
+    let options: [(String, String)]
+    @Binding var selection: String
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(L("ثيم نافذة المواضيع — اختر ثم افتح «مواضيع المادة»", "Topics window theme — pick, then open Course topics"))
-                .font(.postText(size: 11, weight: .semibold)).foregroundStyle(theme.inkSoft)
+            Text(title).font(.postText(size: 11, weight: .semibold)).foregroundStyle(theme.inkSoft)
                 .padding(.horizontal, 16)
             ScrollView(.horizontal) {
                 HStack(spacing: 6) {
-                    ForEach(TopicsTheme.allCases) { t in
-                        Button { raw = t.rawValue } label: {
-                            Text(t.title).font(.postText(size: 12, weight: .bold))
-                                .foregroundStyle(raw == t.rawValue ? Color(hex: 0x14233f) : theme.ink)
+                    ForEach(options, id: \.0) { id, name in
+                        Button { selection = id } label: {
+                            Text(name).font(.postText(size: 12, weight: .bold))
+                                .foregroundStyle(selection == id ? Color(hex: 0x14233f) : theme.ink)
                                 .padding(.horizontal, 12).frame(height: 32)
-                                .background(Capsule().fill(raw == t.rawValue ? Color(hex: 0xe1c172) : theme.ink.opacity(0.08)))
+                                .background(Capsule().fill(selection == id ? Color(hex: 0xe1c172) : theme.ink.opacity(0.08)))
                         }
                         .buttonStyle(.plain)
                     }
@@ -44,7 +55,7 @@ struct TopicsThemeBar: View {
             }
             .scrollIndicators(.hidden)
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, 6)
     }
 }
 
