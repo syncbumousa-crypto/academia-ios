@@ -20,11 +20,11 @@ on:
         description: Report anything slower to type-check than this (ms)
         default: "2500"
       launch:
-        description: Launch on an iPad simulator too
+        description: Launch on the simulators too
         type: boolean
         default: true
       scenes:
-        description: Screens to open, separated by |
+        description: Screens to open, separated by | (phone:… opens on an iPhone, en:… in English)
         default: ""
 
 permissions: {}
@@ -42,7 +42,7 @@ jobs:
     name: Xcode ${{ matrix.xcode }}
     # أجهزةُ M مزدحمةٌ وقد ينتظر الفحصُ حتى يُلغى — وإنتل يكفي ولا ينتظر
     runs-on: ${{ inputs.runner || 'macos-26-intel' }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -55,7 +55,7 @@ jobs:
           cd "$RUNNER_TEMP"
           curl -fsSL --retry 5 --retry-delay 5 -o app.zip "https://github.com/$GITHUB_REPOSITORY/raw/$REF/Academia.swiftpm.zip"
           unzip -q app.zip
-          grep stamp Academia.swiftpm/App/BuildInfo.swift
+          grep -rh "static let stamp" --include=BuildInfo.swift Academia.swiftpm
 
       - name: Build
         run: |
@@ -80,7 +80,7 @@ jobs:
           PY
           echo none > "$RUNNER_TEMP/mem"; python3 "$RUNNER_TEMP/mem.py" "$RUNNER_TEMP/mem" & sampler=$!
           set +e
-          xcodebuild -scheme Academia -configuration Debug -destination 'generic/platform=iOS' \
+          xcodebuild -scheme Academia -configuration Debug -destination 'generic/platform=iOS' -showBuildTimingSummary \
             -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO \
             SWIFT_COMPILATION_MODE=wholemodule SWIFT_OPTIMIZATION_LEVEL=-Onone \
             OTHER_SWIFT_FLAGS="\$(inherited) -Xfrontend -warn-long-expression-type-checking=$SLOW -Xfrontend -warn-long-function-bodies=$SLOW" \
@@ -92,6 +92,7 @@ jobs:
           python3 - "$log" "$code" "$((t1 - t0))" "$(cat "$RUNNER_TEMP/mem")" <<'PY'
           import re, sys
           log, code, secs = open(sys.argv[1], errors='replace').read(), int(sys.argv[2]), int(sys.argv[3])
+          big = [x for x in sys.argv[4].split() if re.match(r'(Ac\w+|Academia|AppModule)=', x) and int(x.split('=')[1]) > 800]
           def esc(s): return s.replace('%', '%25').replace('\r', '').replace('\n', '%0A')
           short = lambda l: re.sub(r'^/.*?/Academia\.swiftpm/', '', l)
           def pick(kind):
@@ -106,45 +107,49 @@ jobs:
           if code:
               body = '\n'.join(errors[:60]) or '\n'.join(log.splitlines()[-40:])
               print('::error title=Build failed (%d s, %d errors)::%s' % (secs, len(errors), esc(body)))
+          elif big:
+              print('::error title=Too big for the iPad compiler (limit 1024 MB)::' + ' '.join(big)); code = 1
           else:
               print('::notice title=Build OK (%d s)::%s' % (secs, esc('memory (MB): %s\nslow: %d\n' % (sys.argv[4], len(slow)) + '\n'.join(slow[:40]))))
           print('\n'.join(['ERRORS'] + errors + ['SLOW'] + slow))
-          print(log[-3000:])
+          print(log[-3500:])
+          sys.exit(code)
           PY
-          exit $code
 
   launch:
-    name: Launch on iPad
+    name: Launch on iPad and iPhone
     if: ${{ github.event_name == 'push' || inputs.launch }}
     # أجهزةُ M مزدحمةٌ وقد ينتظر الفحصُ حتى يُلغى — وإنتل يكفي ولا ينتظر
     runs-on: ${{ inputs.runner || 'macos-26-intel' }}
     timeout-minutes: 45
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
-      SCENES: ${{ inputs.scenes || 'hub|maslakh|maslakh/IAS 111/info|maslakh/IAS 111/doc|maslakh/IAS 111/abs|maslakh/IAS 111/grade|maslakh/IAS 111/src|maslakh/IAS 111/maydan|maslakh/IAS 111/maydan/videos+references+summary+bank' }}
+      SCENES: ${{ inputs.scenes || 'hub|maslakh|maslakh/IAS 111/info|maslakh/IAS 111/doc|maslakh/IAS 111/abs|maslakh/IAS 111/grade|maslakh/IAS 111/src|maslakh/IAS 111/maydan|maslakh/IAS 111/maydan/videos+references+summary+bank|phone:hub|phone:maslakh/IAS 111/doc|phone:maslakh@find|phone:maslakh@down/IAS 111/doc|phone:maslakh@account' }}
     steps:
       - name: Download
         run: |
           cd "$RUNNER_TEMP"
           curl -fsSL --retry 5 --retry-delay 5 -o app.zip "https://github.com/$GITHUB_REPOSITORY/raw/$REF/Academia.swiftpm.zip"
           unzip -q app.zip
-          grep stamp Academia.swiftpm/App/BuildInfo.swift
+          grep -rh "static let stamp" --include=BuildInfo.swift Academia.swiftpm
 
       - name: Launch
         run: |
           mkdir -p "$RUNNER_TEMP/shots"
           cd "$RUNNER_TEMP/Academia.swiftpm"
-          udid=$(xcrun simctl list devices available -j | python3 -c '
+          pick() { xcrun simctl list devices available -j | python3 -c '
           import json, re, sys
-          best = None
+          best, kind = None, sys.argv[1]
           for rt, ds in json.load(sys.stdin)["devices"].items():
               m = re.search(r"iOS-(\d+)-(\d+)", rt)
               if not m or (int(m[1]), int(m[2])) > (26, 2): continue
               for x in ds:
-                  if "iPad" not in x["name"]: continue
-                  k = (int(m[1]), int(m[2]), "11" in x["name"], "Pro" in x["name"], x["name"])
+                  n = x["name"]
+                  if not n.startswith(kind): continue
+                  k = (int(m[1]), int(m[2]), "11" in n, "Pro" in n and "Max" not in n, n)
                   if best is None or k > best[0]: best = (k, x["udid"])
-          print(best[0], file=sys.stderr); print(best[1])')
+          print(best[0], file=sys.stderr); print(best[1])' "$1"; }
+          udid=$(pick iPad); phone=$(pick iPhone)
           xcrun simctl boot "$udid" || true
           set +e
           xcodebuild -scheme Academia -configuration Debug -destination "id=$udid" \
@@ -154,16 +159,22 @@ jobs:
           app=$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 2 -name "*.app" | head -1)
           id=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
           echo "$app $id"
+          case "$SCENES" in *phone:*) xcrun simctl boot "$phone" || true; xcrun simctl bootstatus "$phone" -b | tail -1; xcrun simctl install "$phone" "$app";; esac
           xcrun simctl bootstatus "$udid" -b | tail -1
           xcrun simctl install "$udid" "$app"
           dead=0
           n=0
           while IFS= read -r open; do
-            n=$((n + 1)); name=$(printf '%02d %s' $n "$open" | tr '/+' '--')
-            SIMCTL_CHILD_AC_OPEN="$open" xcrun simctl launch --terminate-running-process "$udid" "$id"
+            n=$((n + 1)); name=$(printf '%02d %s' $n "$open" | tr '/+:' '---')
+            on=$udid; case "$open" in phone:*) on=$phone; open=${open#phone:};; esac
+            lang=ar; case "$open" in en:*) lang=en; open=${open#en:};; esac
+            SIMCTL_CHILD_AC_OPEN="$open" xcrun simctl launch --terminate-running-process "$on" "$id" -AppleLanguages "($lang)"
             sleep 14
-            xcrun simctl io "$udid" screenshot --type=jpeg "$RUNNER_TEMP/shots/$name.jpg" 2>/dev/null
-            if xcrun simctl spawn "$udid" launchctl list | grep -q "$id"; then echo "alive: $open"; else echo "DEAD: $open"; dead=1; fi
+            xcrun simctl io "$on" screenshot --type=png "$RUNNER_TEMP/shots/$name.png" 2>/dev/null
+            sips -Z 1100 -s format jpeg -s formatOptions 45 "$RUNNER_TEMP/shots/$name.png" --out "$RUNNER_TEMP/shots/s.jpg" > /dev/null
+            echo "PICTURE $name"; base64 -i "$RUNNER_TEMP/shots/s.jpg"; echo "END"
+            if xcrun simctl spawn "$on" launchctl list | grep -q "$id"; then echo "alive: $open"; else echo "DEAD: $open"; dead=1; fi
+            xcrun simctl terminate "$on" "$id" || true
           done < <(printf '%s' "$SCENES" | tr '|' '\n'; echo)
           sleep 5
           python3 - "$dead" <<'PY'
@@ -182,12 +193,3 @@ jobs:
           if out or sys.argv[1] == '1': print('::error title=Crashed::' + esc('\n'.join(out)[:6000] or 'process ended without a report')); sys.exit(1)
           print('::notice title=Launch OK::')
           PY
-
-      - name: Pictures
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: shots
-          path: ${{ runner.temp }}/shots
-          retention-days: 3
-          if-no-files-found: ignore
