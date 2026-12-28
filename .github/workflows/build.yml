@@ -80,7 +80,7 @@ jobs:
           PY
           echo none > "$RUNNER_TEMP/mem"; python3 "$RUNNER_TEMP/mem.py" "$RUNNER_TEMP/mem" & sampler=$!
           set +e
-          xcodebuild -scheme Academia -configuration Debug -destination 'generic/platform=iOS' \
+          xcodebuild -scheme Academia -configuration Debug -destination 'generic/platform=iOS' -showBuildTimingSummary \
             -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO \
             SWIFT_COMPILATION_MODE=wholemodule SWIFT_OPTIMIZATION_LEVEL=-Onone \
             OTHER_SWIFT_FLAGS="\$(inherited) -Xfrontend -warn-long-expression-type-checking=$SLOW -Xfrontend -warn-long-function-bodies=$SLOW" \
@@ -92,6 +92,7 @@ jobs:
           python3 - "$log" "$code" "$((t1 - t0))" "$(cat "$RUNNER_TEMP/mem")" <<'PY'
           import re, sys
           log, code, secs = open(sys.argv[1], errors='replace').read(), int(sys.argv[2]), int(sys.argv[3])
+          big = [x for x in sys.argv[4].split() if re.match(r'(Ac\w+|Academia|AppModule)=', x) and int(x.split('=')[1]) > 800]
           def esc(s): return s.replace('%', '%25').replace('\r', '').replace('\n', '%0A')
           short = lambda l: re.sub(r'^/.*?/Academia\.swiftpm/', '', l)
           def pick(kind):
@@ -106,12 +107,14 @@ jobs:
           if code:
               body = '\n'.join(errors[:60]) or '\n'.join(log.splitlines()[-40:])
               print('::error title=Build failed (%d s, %d errors)::%s' % (secs, len(errors), esc(body)))
+          elif big:
+              print('::error title=Too big for the iPad compiler (limit 1024 MB)::' + ' '.join(big)); code = 1
           else:
               print('::notice title=Build OK (%d s)::%s' % (secs, esc('memory (MB): %s\nslow: %d\n' % (sys.argv[4], len(slow)) + '\n'.join(slow[:40]))))
           print('\n'.join(['ERRORS'] + errors + ['SLOW'] + slow))
-          print(log[-3000:])
+          print(log[-3500:])
+          sys.exit(code)
           PY
-          exit $code
 
   launch:
     name: Launch on iPad
@@ -162,7 +165,9 @@ jobs:
             n=$((n + 1)); name=$(printf '%02d %s' $n "$open" | tr '/+' '--')
             SIMCTL_CHILD_AC_OPEN="$open" xcrun simctl launch --terminate-running-process "$udid" "$id"
             sleep 14
-            xcrun simctl io "$udid" screenshot --type=jpeg "$RUNNER_TEMP/shots/$name.jpg" 2>/dev/null
+            xcrun simctl io "$udid" screenshot --type=png "$RUNNER_TEMP/shots/$name.png" 2>/dev/null
+            sips -Z 1100 -s format jpeg -s formatOptions 45 "$RUNNER_TEMP/shots/$name.png" --out "$RUNNER_TEMP/shots/s.jpg" > /dev/null
+            echo "PICTURE $name"; base64 -i "$RUNNER_TEMP/shots/s.jpg"; echo "END"
             if xcrun simctl spawn "$udid" launchctl list | grep -q "$id"; then echo "alive: $open"; else echo "DEAD: $open"; dead=1; fi
           done < <(printf '%s' "$SCENES" | tr '|' '\n'; echo)
           sleep 5
@@ -182,12 +187,3 @@ jobs:
           if out or sys.argv[1] == '1': print('::error title=Crashed::' + esc('\n'.join(out)[:6000] or 'process ended without a report')); sys.exit(1)
           print('::notice title=Launch OK::')
           PY
-
-      - name: Pictures
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: shots
-          path: ${{ runner.temp }}/shots
-          retention-days: 3
-          if-no-files-found: ignore
