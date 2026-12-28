@@ -7,6 +7,9 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      runner:
+        description: Machine
+        default: macos-26-intel
       ref:
         description: Commit to test (empty = latest)
         default: ""
@@ -37,7 +40,8 @@ env:
 jobs:
   build:
     name: Xcode ${{ matrix.xcode }}
-    runs-on: macos-26
+    # أجهزةُ M مزدحمةٌ وقد ينتظر الفحصُ حتى يُلغى — وإنتل يكفي ولا ينتظر
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -59,6 +63,12 @@ jobs:
           log="$RUNNER_TEMP/build.log"
           swift --version 2>&1 | head -2
           t0=$(date +%s)
+          # أعلى ما أخذه المترجم من الذاكرة: للواحد من عمليّاته، ولها مجتمعة
+          (one=0; all=0; while :; do
+            read -r a b < <(ps -axo rss=,comm= | awk '/swift-frontend/{s+=$1; if($1>m) m=$1} END{print m+0, s+0}')
+            [ "$a" -gt "$one" ] && one=$a; [ "$b" -gt "$all" ] && all=$b
+            echo "$((one / 1024)) $((all / 1024))" > "$RUNNER_TEMP/mem"; sleep 0.3
+          done) & sampler=$!
           set +e
           xcodebuild -scheme Academia -configuration Debug -destination 'generic/platform=iOS' \
             -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO \
@@ -66,8 +76,9 @@ jobs:
             build > "$log" 2>&1
           code=$?
           set -e
-          t1=$(date +%s)
-          python3 - "$log" "$code" "$((t1 - t0))" <<'PY'
+          kill $sampler; t1=$(date +%s)
+          echo "memory (MB): $(cat "$RUNNER_TEMP/mem")"
+          python3 - "$log" "$code" "$((t1 - t0))" "$(cat "$RUNNER_TEMP/mem")" <<'PY'
           import re, sys
           log, code, secs = open(sys.argv[1], errors='replace').read(), int(sys.argv[2]), int(sys.argv[3])
           def esc(s): return s.replace('%', '%25').replace('\r', '').replace('\n', '%0A')
@@ -85,7 +96,7 @@ jobs:
               body = '\n'.join(errors[:60]) or '\n'.join(log.splitlines()[-40:])
               print('::error title=Build failed (%d s, %d errors)::%s' % (secs, len(errors), esc(body)))
           else:
-              print('::notice title=Build OK (%d s)::%s' % (secs, esc('slow: %d\n' % len(slow) + '\n'.join(slow[:40]))))
+              print('::notice title=Build OK (%d s)::%s' % (secs, esc('memory (MB, largest / all): %s\nslow: %d\n' % (sys.argv[4], len(slow)) + '\n'.join(slow[:40]))))
           print('\n'.join(['ERRORS'] + errors + ['SLOW'] + slow))
           print(log[-3000:])
           PY
@@ -94,7 +105,8 @@ jobs:
   launch:
     name: Launch on iPad
     if: ${{ github.event_name == 'push' || inputs.launch }}
-    runs-on: macos-26
+    # أجهزةُ M مزدحمةٌ وقد ينتظر الفحصُ حتى يُلغى — وإنتل يكفي ولا ينتظر
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
     timeout-minutes: 45
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
