@@ -20,12 +20,15 @@ on:
         description: Launch on an iPad simulator too
         type: boolean
         default: true
+      scenes:
+        description: Screens to open, separated by |
+        default: ""
 
 permissions: {}
 
 concurrency:
-  group: build-${{ github.event_name }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
+  group: build-${{ github.event_name == 'push' && 'push' || github.run_id }}
+  cancel-in-progress: true
 
 env:
   REF: ${{ inputs.ref || github.sha }}
@@ -95,6 +98,7 @@ jobs:
     timeout-minutes: 45
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+      SCENES: ${{ inputs.scenes || 'hub|maslakh|maslakh/IAS 111/info|maslakh/IAS 111/doc|maslakh/IAS 111/abs|maslakh/IAS 111/grade|maslakh/IAS 111/src|maslakh/IAS 111/maydan|maslakh/IAS 111/maydan/videos+references+summary+bank' }}
     steps:
       - name: Download
         run: |
@@ -130,12 +134,14 @@ jobs:
           xcrun simctl bootstatus "$udid" -b | tail -1
           xcrun simctl install "$udid" "$app"
           dead=0
-          for open in ${SCENES:-hub}; do
+          n=0
+          while IFS= read -r open; do
+            n=$((n + 1)); name=$(printf '%02d %s' $n "$open" | tr '/+' '--')
             SIMCTL_CHILD_AC_OPEN="$open" xcrun simctl launch --terminate-running-process "$udid" "$id"
-            sleep "${WAIT:-20}"
-            xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/shots/$open.png" 2>/dev/null
+            sleep 14
+            xcrun simctl io "$udid" screenshot --type=jpeg "$RUNNER_TEMP/shots/$name.jpg" 2>/dev/null
             if xcrun simctl spawn "$udid" launchctl list | grep -q "$id"; then echo "alive: $open"; else echo "DEAD: $open"; dead=1; fi
-          done
+          done < <(printf '%s' "$SCENES" | tr '|' '\n'; echo)
           sleep 5
           python3 - "$dead" <<'PY'
           import glob, json, os, sys
