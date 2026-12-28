@@ -63,15 +63,26 @@ jobs:
           log="$RUNNER_TEMP/build.log"
           swift --version 2>&1 | head -2
           t0=$(date +%s)
-          # أعلى ما أخذه المترجم من الذاكرة: للواحد من عمليّاته، ولها مجتمعة
-          (one=0; all=0; while :; do
-            read -r a b < <(ps -axo rss=,comm= | awk '/swift-frontend/{s+=$1; if($1>m) m=$1} END{print m+0, s+0}')
-            [ "$a" -gt "$one" ] && one=$a; [ "$b" -gt "$all" ] && all=$b
-            echo "$((one / 1024)) $((all / 1024))" > "$RUNNER_TEMP/mem"; sleep 0.3
-          done) & sampler=$!
+          # أعلى ما أخذه المترجم من الذاكرة لكلّ جزء: آيباد يوقفه عند ١٠٢٤
+          cat > "$RUNNER_TEMP/mem.py" <<'PY'
+          import ctypes, re, subprocess, sys, time
+          names = '''user system idle interrupt pageins wired resident footprint start exit cuser csystem cidle cinterrupt cpageins celapsed read written
+          q0 q1 q2 q3 q4 q5 q6 billed serviced writes peak instructions cycles benergy senergy ipeak runnable'''.split()
+          class Usage(ctypes.Structure): _fields_ = [('uuid', ctypes.c_uint8 * 16)] + [(n, ctypes.c_uint64) for n in names]
+          lib, peak = ctypes.CDLL('/usr/lib/libproc.dylib'), {}
+          while True:
+              for l in subprocess.run(['ps', '-axo', 'pid=,args='], capture_output=True, text=True, errors='replace').stdout.splitlines():
+                  if 'swift-frontend' not in l or '-module-name' not in l: continue
+                  m, u = re.search(r'-module-name (\S+)', l), Usage()
+                  if lib.proc_pid_rusage(int(l.split()[0]), 4, ctypes.byref(u)) == 0: peak[m.group(1)] = max(peak.get(m.group(1), 0), u.peak >> 20)
+              open(sys.argv[1], 'w').write(' '.join('%s=%d' % x for x in sorted(peak.items(), key=lambda x: -x[1])))
+              time.sleep(0.2)
+          PY
+          echo none > "$RUNNER_TEMP/mem"; python3 "$RUNNER_TEMP/mem.py" "$RUNNER_TEMP/mem" & sampler=$!
           set +e
           xcodebuild -scheme Academia -configuration Debug -destination 'generic/platform=iOS' \
             -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO \
+            SWIFT_COMPILATION_MODE=wholemodule SWIFT_OPTIMIZATION_LEVEL=-Onone \
             OTHER_SWIFT_FLAGS="\$(inherited) -Xfrontend -warn-long-expression-type-checking=$SLOW -Xfrontend -warn-long-function-bodies=$SLOW" \
             build > "$log" 2>&1
           code=$?
@@ -96,7 +107,7 @@ jobs:
               body = '\n'.join(errors[:60]) or '\n'.join(log.splitlines()[-40:])
               print('::error title=Build failed (%d s, %d errors)::%s' % (secs, len(errors), esc(body)))
           else:
-              print('::notice title=Build OK (%d s)::%s' % (secs, esc('memory (MB, largest / all): %s\nslow: %d\n' % (sys.argv[4], len(slow)) + '\n'.join(slow[:40]))))
+              print('::notice title=Build OK (%d s)::%s' % (secs, esc('memory (MB): %s\nslow: %d\n' % (sys.argv[4], len(slow)) + '\n'.join(slow[:40]))))
           print('\n'.join(['ERRORS'] + errors + ['SLOW'] + slow))
           print(log[-3000:])
           PY
