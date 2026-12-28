@@ -175,166 +175,183 @@ struct NewGroupSheet: View {
     }
 }
 
-/// نافذة المحادثة: فواصل الأيام («اليوم» · «أمس»)، والردّ، والسحب كل ٤ ثوانٍ في الواجهة
-struct ChatView: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.theme) private var theme
-    let community: Community
-    let group: ChatGroup
-    @State private var messages: [ChatMessage] = []
-    @State private var text = ""
-    @State private var replyTo: ChatMessage? = nil
-    @State private var error: String? = nil
+// MARK: - الرسائل
 
-    var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(spacing: 6) {
-                    if messages.isEmpty { Text(L("ابدأ المحادثة 👋", "Start the conversation 👋")).font(.plex(.subheadline)).foregroundStyle(theme.inkSoft).padding(40) }
-                    ForEach(Array(messages.enumerated()), id: \.element.id) { i, m in
-                        if i == 0 || !Calendar.current.isDate(m.date ?? .now, inSameDayAs: messages[i - 1].date ?? .now) {
-                            Text(dayLabel(m.date)).font(.plex(.caption2, weight: .bold)).foregroundStyle(theme.inkSoft)
-                                .padding(.horizontal, 10).frame(height: 22).background(Capsule().fill(theme.ink.opacity(0.06))).padding(.vertical, 6)
-                        }
-                        bubble(m).id(m.id)
-                            .contextMenu { Button { replyTo = m } label: { Label(L("رد", "Reply"), systemImage: "arrowshape.turn.up.left") } }
-                    }
-                }
-                .padding(12)
-            }
-            .defaultScrollAnchor(.bottom)
-            .onChange(of: messages.count) { _, _ in if let l = messages.last { withAnimation { proxy.scrollTo(l.id, anchor: .bottom) } } }
-        }
-        .safeAreaInset(edge: .bottom) { composer }
-        .background(ScreenBackground())
-        .navigationTitle(group.name)
-        .navigationBarTitleDisplayMode(.inline)
-        .task {
-            while !Task.isCancelled {
-                await poll()
-                try? await Task.sleep(for: .seconds(4))
-            }
-        }
-    }
+extension [ChatGroup] {
+    /// كم لم يُقرأ في مجموعاته — والمكتومةُ لا تُنادي
+    var waiting: Int { filter { $0.isMember && $0.muted?.bool != true }.reduce(0) { $0 + Int($1.unread?.value ?? 0) } }
+}
 
-    private func bubble(_ m: ChatMessage) -> some View {
-        let mine = m.uid == model.session.uid
-        return HStack {
-            if mine { Spacer(minLength: 50) }
-            VStack(alignment: .leading, spacing: 3) {
-                if !mine { Text(m.name ?? "").font(.plex(.caption2, weight: .bold)).foregroundStyle(theme.gold) }
-                if let rid = m.reply, let r = messages.first(where: { $0.id == rid }) {
-                    Text(r.txt ?? "").font(.plex(.caption2)).lineLimit(1).padding(6)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(theme.ink.opacity(0.08))).foregroundStyle(theme.inkSoft)
-                }
-                if let url = m.imageURL { RemoteImage(url: url) { Color.gray.opacity(0.2) }.frame(maxWidth: 220, maxHeight: 220).clipShape(RoundedRectangle(cornerRadius: 10)) }
-                if m.deleted?.bool == true {
-                    Text(L("حُذفت الرسالة", "Message deleted")).italic().font(.plex(.footnote)).foregroundStyle(theme.inkSoft)
-                } else if let t = m.txt, !t.isEmpty {
-                    Text(t).font(.plex(.callout, weight: .regular)).foregroundStyle(mine ? theme.onAccent : theme.ink)
-                }
-                Text(m.date?.formatted(date: .omitted, time: .shortened) ?? "").font(.plex(size: 10)).foregroundStyle(mine ? theme.onAccent.opacity(0.6) : theme.inkSoft)
-            }
-            .padding(10)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(mine ? AnyShapeStyle(theme.pill) : AnyShapeStyle(theme.surface)))
-            if !mine { Spacer(minLength: 50) }
-        }
-    }
-
-    private var composer: some View {
-        VStack(spacing: 6) {
-            if let r = replyTo {
-                HStack {
-                    Text(L("رد على ", "Replying to ") + (r.name ?? "")).font(.plex(.caption, weight: .bold))
-                    Spacer()
-                    Button { replyTo = nil } label: { Image(systemName: "xmark") }
-                }
-                .foregroundStyle(theme.inkSoft).padding(.horizontal, 16)
-            }
-            HStack(spacing: 8) {
-                TextField(L("اكتب رسالة…", "Write a message…"), text: $text, axis: .vertical).fieldAlignment().font(.plex(.body)).lineLimit(1...5)
-                    .padding(.horizontal, 14).padding(.vertical, 10).glassRounded(20)
-                Button { Task { await send() } } label: {
-                    Image(systemName: "arrow.up").font(.system(size: 16, weight: .bold)).foregroundStyle(theme.onAccent)
-                        .frame(width: 42, height: 42).background(Circle().fill(theme.pill))
-                }
-                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
-            .padding(.horizontal, 12)
-            if let error { Text(error).font(.plex(.caption)).foregroundStyle(Theme.danger) }
-        }
-        .padding(.vertical, 8)
-    }
-
-    private func dayLabel(_ d: Date?) -> String {
-        guard let d else { return "" }
-        if Calendar.current.isDateInToday(d) { return L("اليوم", "Today") }
-        if Calendar.current.isDateInYesterday(d) { return L("أمس", "Yesterday") }
-        return d.formatted(date: .abbreviated, time: .omitted)
-    }
-
-    private func poll() async {
-        do {
-            let after = messages.last?.ts?.value
-            let r = try await GroupsAPI.messages(community, gid: group.id, after: after)
-            let known = Set(messages.map(\.id))
-            messages += r.msgs.filter { !known.contains($0.id) }
-            if let last = messages.last?.ts?.value { await GroupsAPI.read(community, gid: group.id, ts: last) }
-            error = nil
-        } catch { self.error = (error as? LocalizedError)?.errorDescription }
-    }
-
-    private func send() async {
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { return }
-        text = ""
-        do { try await GroupsAPI.send(community, gid: group.id, text: String(t.prefix(4000)), reply: replyTo?.id); replyTo = nil; await poll() }
-        catch { self.error = (error as? LocalizedError)?.errorDescription; text = t }
+extension AppModel {
+    /// للشارة قبل أن يفتح الباب
+    func countUnread(_ cs: [Community]) async {
+        guard session.isSignedIn else { unread = [:]; return }
+        if let xs = Rehearsal.chats { unread = [.maslakh: xs.waiting]; return }
+        for c in cs { if let got = try? await GroupsAPI.mine(c).groups { unread[c] = got.waiting } }
     }
 }
 
-/// «المحادثات» (المسلخ): مجموعات موادّك كلّها هنا
+/// بابُ «الرسائل»: مجموعاتُ موادّك في قائمةٍ واحدة — غلافُ المادة، واسمُ المجموعة، وآخرُ ما قيل، ومتى، وكم لم تقرأ
 struct ChatsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
-    let community: Community
+    @Environment(\.space) private var space
+    @Environment(\.horizontalSizeClass) private var hSize
+    let communities: [Community]
+    let home: String
     @Binding var showAccount: Bool
-    @State private var groups: [ChatGroup] = []
-    @State private var open: ChatGroup? = nil
+    let explore: () -> Void
+    @State private var rows: [Row] = []
+    @State private var loaded = false
+    @State private var open: Row? = nil
+
+    struct Row: Identifiable, Hashable {
+        let community: Community
+        let group: ChatGroup
+        var id: String { community.rawValue + group.id }
+    }
 
     var body: some View {
         NavigationStack {
             ZStack {
                 ScreenBackground()
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        SpaceHeader(title: community.brand.now, showAccount: $showAccount)
-                        Text(L("المحادثات", "Chats")).font(.plex(.largeTitle)).foregroundStyle(theme.ink).padding(.horizontal, 20)
+                    VStack(spacing: 0) {
+                        if hSize != .compact {
+                            // جنب زرّ القائمة على سطره
+                            Text(L("الرسائل", "Messages")).font(.display(size: 28, weight: .bold)).foregroundStyle(theme.ink)
+                                .frame(maxWidth: .infinity, alignment: .leading).frame(height: 54)
+                                .padding(.leading, space == .hub ? 18 : 84).padding(.top, Live.num("mast.top", 18) - 8).padding(.bottom, 12)
+                        }
                         if !model.session.isSignedIn {
-                            EmptyHint(symbol: "bubble.left", title: L("سجّل دخولك عشان تشوف محادثاتك", "Sign in to see your chats"),
-                                      action: (L("تسجيل الدخول", "Sign in"), { showAccount = true }))
-                        } else if groups.isEmpty {
-                            EmptyHint(symbol: "bubble.left", title: L("اختر محادثة لتبدأ", "Pick a chat to start"),
-                                      subtitle: L("مجموعات موادّك كلّها هنا — انضم لمجموعة من «المجموعات» في أي مادة", "All your course groups live here — join one from «Groups» in any course"))
+                            EmptyHint(symbol: "bubble.left", title: L("رسائلك تطلع هنا", "Your messages show here"),
+                                      subtitle: L("سجّل دخولك عشان تشوف مجموعات موادك.", "Sign in to see your course groups."),
+                                      action: (L("تسجيل الدخول", "Sign in"), { showAccount = true })).padding(.top, 70)
+                        } else if rows.isEmpty && loaded {
+                            EmptyHint(symbol: "bubble.left", title: L("ما عندك رسائل للحين", "No messages yet"),
+                                      subtitle: L("افتح أي مادة واضغط دائرة المحادثة، وانضم لمجموعتها.", "Open any course, tap the chat circle and join its group."),
+                                      action: (L("تصفّح المواد", "Browse courses"), explore)).padding(.top, 70)
                         }
-                        ForEach(groups) { g in
-                            GroupRow(group: g) {}
-                                .padding(.horizontal, 14).padding(.vertical, 4)
-                                .surfaceCard(16).padding(.horizontal, 14)
-                                .onTapGesture { open = g }
+                        VStack(spacing: 0) {
+                            ForEach(rows) { x in
+                                Button { open = x } label: { line(x) }.buttonStyle(.plain)
+                            }
                         }
+                        .frame(maxWidth: 760)
                     }
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 8).padding(.bottom, PhoneBar.tail)
+                    .returnsToTop()
                 }
                 .refreshable { await load() }
+                .barsFollowScroll()
             }
+            .phoneTop(home)
+            .overlay(alignment: .top) { if hSize != .compact { PadTop { EmptyView() } } }
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(item: $open) { g in ChatView(community: community, group: g).toolbar(.visible, for: .navigationBar) }
+            .navigationDestination(item: $open) { x in
+                // في أكاديميا: المحادثةُ بجلد مجتمعها
+                ChatView(community: x.community, group: x.group).toolbar(.visible, for: .navigationBar).themed(.community(x.community))
+            }
         }
-        .task { await load() }
+        .modifier(ClearsSidebar())
+        .task(id: model.session.uid) {
+            await load()
+            if Rehearsal.part == "open" { open = rows.first }
+        }
+        // رجع من محادثة: قُرئ ما فيها
+        .onChange(of: open) { _, x in if x == nil { Task { await load() } } }
     }
 
     private func load() async {
-        guard model.session.isSignedIn else { return }
-        groups = (try? await GroupsAPI.mine(community).groups) ?? groups
+        guard model.session.isSignedIn else { rows = []; loaded = false; return }
+        var out: [Row] = []
+        for c in communities {
+            let got = (try? await GroupsAPI.mine(c).groups)
+            if let got { model.unread[c] = got.waiting }
+            out += got.map { $0.filter(\.isMember).map { Row(community: c, group: $0) } } ?? rows.filter { $0.community == c }
+            if out.contains(where: { $0.community == c }) { await model.catalog(c).refresh() }
+        }
+        rows = Rehearsal.chats.map { $0.map { Row(community: .maslakh, group: $0) } } ?? out.sorted { ($0.group.last_ts?.value ?? 0) > ($1.group.last_ts?.value ?? 0) }
+        loaded = true
     }
+
+    private func line(_ x: Row) -> some View {
+        let g = x.group, u = g.unread?.value ?? 0
+        return HStack(spacing: 13) {
+            ChatCover(community: x.community, group: g)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 5) {
+                    Text(g.name).font(.postText(size: 15, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1)
+                    if g.isPrivate { GlyphIcon("nav-lock", size: 12).foregroundStyle(theme.inkSoft) }
+                }
+                Text(last(g)).font(.postText(size: 13, weight: .medium)).foregroundStyle(theme.inkSoft).lineLimit(1)
+            }
+            Spacer(minLength: 6)
+            VStack(spacing: 5) {
+                Text(ChatTime.brief(g.last_ts?.value ?? g.ts?.value)).font(.postText(size: 11.5, weight: .medium)).foregroundStyle(theme.inkSoft)
+                if u > 0 {
+                    Text(verbatim: u > 99 ? "+99" : "\(u)").font(.postText(size: 11.5, weight: .bold)).monospacedDigit().foregroundStyle(theme.onAccent)
+                        .padding(.horizontal, 6).frame(minWidth: 20, minHeight: 20).background(Capsule().fill(theme.pill))
+                }
+            }
+            .fixedSize()
+        }
+        .padding(.vertical, 10).padding(.horizontal, 16)
+        .overlay(alignment: .bottom) { Rectangle().fill(theme.ink.opacity(0.08)).frame(height: 1).padding(.leading, 81).padding(.trailing, 16) }
+        .contentShape(Rectangle())
+    }
+
+    private func last(_ g: ChatGroup) -> String {
+        guard let m = g.last, let t = m.txt, !t.isEmpty else { return L("\(g.n?.value ?? 0) عضو", "\(g.n?.value ?? 0) members") }
+        return m.name.map { "\($0): \(t)" } ?? t
+    }
+}
+
+/// غلافُ مادة المجموعة، وإلّا فحروفُها
+private struct ChatCover: View {
+    @Environment(AppModel.self) private var model
+    let community: Community
+    let group: ChatGroup
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        let code = (group.code ?? "").components(separatedBy: "::")[0]
+        let color = Theme.folderColors[group.id.unicodeScalars.reduce(0) { $0 &+ Int($1.value) } % Theme.folderColors.count]
+        ZStack {
+            shape.fill(color)
+            Text(group.initials).font(.postText(size: 16, weight: .bold)).foregroundStyle(.white)
+            if let url = model.catalog(community).coverURL(code) {
+                RemoteImage(url: url) { Color.clear }.frame(width: 52, height: 70).frame(width: 52, height: 52, alignment: .top)
+            }
+        }
+        .frame(width: 52, height: 52)
+        .clipShape(shape)
+        .accessibilityHidden(true)
+    }
+}
+
+/// متى قيل: الساعةُ اليوم، ثمّ «أمس»، ثمّ اسمُ اليوم في الأسبوع، ثمّ التاريخ
+enum ChatTime {
+    static func brief(_ ts: Int64?, now: Date = .now) -> String {
+        guard let d = Stamp.date(ts) else { return "" }
+        let days = cal.dateComponents([.day], from: cal.startOfDay(for: d), to: cal.startOfDay(for: now)).day ?? 0
+        if days <= 0 { return clock(d) }
+        if days == 1 { return L("أمس", "Yesterday") }
+        if days < 7 {
+            let i = cal.component(.weekday, from: d) - 1
+            return L(["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"][i], ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][i])
+        }
+        return day(d)
+    }
+    static func clock(_ d: Date?) -> String {
+        guard let d else { return "" }
+        let p = cal.dateComponents([.hour, .minute], from: d), h = p.hour ?? 0
+        return String(format: "%d:%02d", h % 12 == 0 ? 12 : h % 12, p.minute ?? 0)
+    }
+    static func day(_ d: Date) -> String {
+        let p = cal.dateComponents([.month, .day], from: d)
+        return "\(p.day ?? 0)/\(p.month ?? 0)"
+    }
+    /// ميلاديٌّ بتوقيت الجهاز
+    private static var cal: Calendar { var c = Calendar(identifier: .gregorian); c.timeZone = .current; return c }
 }

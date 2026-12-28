@@ -1,14 +1,15 @@
 import SwiftUI
 
-/// داخل المجتمع: «المكتبة · الركن · الاختبارات» (+ «المحادثات» في المسلخ وحده) و«البستان».
+/// داخل المجتمع أربعةُ أبواب: حسابي (وفيه الركن والمساهمات والبستان) · استكشف · الرسائل · الأصدقاء.
 /// الجلد كلّه من المجتمع، والرأس نفسه مبدّل المجتمعات والمخرج إلى «أكاديميا».
 struct CommunityShell: View {
     @Environment(AppModel.self) private var model
     let community: Community
-    @State private var tab: Tab_ = .library
+    @State private var tab: Tab_ = Rehearsal.page.flatMap { Tab_(rawValue: $0) } ?? .library
     @State private var showAccount = false
+    @State private var find = FindState()
 
-    enum Tab_: Hashable { case library, nook, exams, chats, stats, account }
+    enum Tab_: String, Hashable { case account, library, chats, friends }
 
     @Environment(\.horizontalSizeClass) private var hSize
 
@@ -16,91 +17,38 @@ struct CommunityShell: View {
         Group {
             if hSize == .regular {
                 // الآيباد: قائمةٌ جانبيّة تنطوي عمودًا ضيّقًا
-                CustomRailShell(community: community, tab: $tab, items: railItems) { t in page(t) }
+                CustomRailShell(community: community, tab: $tab, items: barItems) { t in page(t) }
             } else {
-                appleTabs
+                BarShell(items: barItems, tab: $tab, find: find, prompt: L("ابحث عن مادة", "Find a course")) { t in page(t) }
             }
         }
         .sheet(isPresented: $showAccount) {
             AccountSheet().themed(.community(community))
         }
         .task { await model.catalog(community).refresh() }
+        .task(id: model.session.uid) { await model.countUnread([community]) }
     }
 
-    private var railItems: [RailItem<Tab_>] {
-        var xs: [RailItem<Tab_>] = [
-            .init(value: .library, title: L("اكتشف", "Discover"), symbol: "safari"),
-            .init(value: .nook, title: L("الركن", "Nook"), symbol: "bookmark"),
-            .init(value: .stats, title: L("البستان", "The Garden"), symbol: "tree"),
-        ]
-        if community.hasChatsTab { xs.append(.init(value: .chats, title: L("المحادثات", "Chats"), symbol: "bubble.left")) }
-        xs.append(.init(value: .account, title: L("حسابي", "Account"), symbol: "person.crop.circle", isAccount: true))
-        return xs
+    /// الأبوابُ واحدةٌ في الجوال (من اليمين) والآيباد (من فوق)
+    private var barItems: [BarItem<Tab_>] { Self.doors(unread: model.unread[community] ?? 0) }
+    static func doors(unread: Int) -> [BarItem<Tab_>] {
+        [.init(value: .account, title: L("حسابي", "Me"), icon: "nav-me", isAccount: true),
+         .init(value: .library, title: L("استكشف", "Explore"), icon: "nav-ex", finds: true),
+         .init(value: .chats, title: L("الرسائل", "Messages"), icon: "nav-ms", badge: unread),
+         .init(value: .friends, title: L("الأصدقاء", "Friends"), icon: "nav-hd")]
     }
 
     @ViewBuilder private func page(_ t: Tab_) -> some View {
         switch t {
-        case .library: LibraryView(community: community, showAccount: $showAccount).modifier(ContentTint())
-        case .nook: NookView(community: community, showAccount: $showAccount).modifier(ContentTint())
-        case .stats: StatsView(community: community, showAccount: $showAccount).modifier(ContentTint())
-        case .chats: ChatsView(community: community, showAccount: $showAccount).modifier(ContentTint())
-        case .account: AccountSheet().modifier(ContentTint())
-        case .exams: EmptyView()
+        case .account: AccountTab(community: community, showAccount: $showAccount).modifier(ContentTint())
+        case .library: LibraryView(community: community, find: find, showAccount: $showAccount).modifier(ContentTint())
+        case .chats: ChatsView(communities: [community], home: community.brand.now, showAccount: $showAccount) { tab = .library }.modifier(ContentTint())
+        case .friends: FriendsView(home: community.brand.now).modifier(ContentTint())
         }
-    }
-
-    private var appleTabs: some View {
-        TabView(selection: $tab) {
-            // الحساب تبويبٌ مع أخواته، أيقونةً مجرّدةً بلا إطار — أوّلها فيقع يمينًا بالعربي
-            Tab(value: Tab_.account) {
-                AccountSheet()
-                    .modifier(ContentTint())
-                    .modifier(PageDirection())
-            } label: {
-                AccountTabLabel()
-            }
-            Tab(L("اكتشف", "Discover"), systemImage: "safari", value: Tab_.library) {
-                LibraryView(community: community, showAccount: $showAccount)
-                    .modifier(ContentTint())
-                    .modifier(PageDirection())
-            }
-            Tab(L("الركن", "Nook"), systemImage: "bookmark", value: Tab_.nook) {
-                NookView(community: community, showAccount: $showAccount)
-                    .modifier(ContentTint())
-                    .modifier(PageDirection())
-            }
-            Tab(L("البستان", "The Garden"), systemImage: "tree", value: Tab_.stats) {
-                StatsView(community: community, showAccount: $showAccount)
-                    .modifier(ContentTint())
-                    .modifier(PageDirection())
-            }
-            if community.hasChatsTab {
-                Tab(L("المحادثات", "Chats"), systemImage: "bubble.left", value: Tab_.chats) {
-                    ChatsView(community: community, showAccount: $showAccount)
-                        .modifier(ContentTint())
-                        .modifier(PageDirection())
-                }
-            }
-        }
-        .tabViewStyle(.sidebarAdaptable)
-        .modifier(NeutralTabs())
-        .modifier(MinimizingTabBar())
-        // الشريطُ المصغَّر (أيقونةُ القسم وحدها) يقع في جهة البداية: يمينًا بالعربي. وبلا زرّ «+» يُراد يسارًا —
-        // فإذا صغُر (والشريطُ الكاملُ غائب، فلا يُرى ترتيبُ الأقسام ينقلب) قُلب اتّجاهُ الشريط وحده، والصفحاتُ
-        // داخله باتّجاهها هي (‎PageDirection‎)
-        .environment(\.layoutDirection, model.railHidden && !model.fabShown && L10n.current == .ar ? .leftToRight : .rightToLeft.matching())
     }
 }
 
 // MARK: - الشريط الجانبيّ للآيباد
-
-struct RailItem<V: Hashable>: Identifiable {
-    var value: V
-    var title: String
-    var symbol: String
-    var isAccount = false
-    var id: V { value }
-}
 
 /// الصفحات كلّها حيّةٌ في مكانها (فلا تضيع حالها بالتنقّل)، والشريط لوحٌ فوقها
 struct CustomRailShell<V: Hashable, Page: View>: View {
@@ -115,7 +63,7 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
     /// انسحاب الشريط: الصفحة تُرصّ مرّةً بعرضها الجديد، وإزاحتها تنساب من القديم إلى صفر
     let community: Community
     @Binding var tab: V
-    let items: [RailItem<V>]
+    let items: [BarItem<V>]
     @ViewBuilder let page: (V) -> Page
 
     var body: some View {
@@ -159,6 +107,7 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
     /// شريطٌ واحدٌ يتمدّد ويضيق — لا شريطان يتلاشى أحدهما في الآخر
     private var rail: some View {
         morphSidebar
+            .modifier(KeepsAccountAvatar())
             .background(alignment: .topLeading) { lens }
             .coordinateSpace(name: "rail")
             .liquidGlass(RoundedRectangle(cornerRadius: 26, style: .continuous), interactive: false, tint: theme.floatTint) { $0.background { glassPanel } }
@@ -232,12 +181,26 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
         Color.clear.onGeometryChange(for: CGRect.self) { $0.frame(in: .named("rail")) } action: { frames[v] = $0 }
     }
 
-    @ViewBuilder private func glyph(_ it: RailItem<V>, size: CGFloat, on: Bool) -> some View {
-        if it.isAccount, model.session.isSignedIn, let img = AccountAvatar.shared.image {
-            Image(uiImage: img).resizable().scaledToFill().frame(width: size + 4, height: size + 4).clipShape(Circle())
-                .overlay(Circle().strokeBorder(on ? theme.ink : .clear, lineWidth: 1.5))
+    private func glyph(_ it: BarItem<V>, size: CGFloat, on: Bool) -> some View {
+        face(it, size: size, on: on).modifier(CountBadge(n: on ? 0 : it.badge))
+    }
+
+    @ViewBuilder private func face(_ it: BarItem<V>, size: CGFloat, on: Bool) -> some View {
+        if it.isAccount {
+            // الحسابُ وجهٌ لا أيقونة: صورتُه أو شخصٌ في قرص، وحولَه طوقٌ إذا فُتح
+            ZStack {
+                if model.session.isSignedIn, let img = AccountAvatar.shared.image {
+                    Image(uiImage: img).resizable().scaledToFill().frame(width: 27, height: 27)
+                } else {
+                    Circle().fill(theme.ink.opacity(on ? 0.3 : 0.2))
+                    Image(systemName: "person.fill").font(.system(size: 13)).foregroundStyle(on ? theme.ink : theme.ink.opacity(0.8))
+                }
+            }
+            .frame(width: 27, height: 27).clipShape(Circle())
+            .overlay(Circle().inset(by: -2.5).stroke(theme.ink, lineWidth: 1.6).opacity(on ? 1 : 0))
+            .frame(width: size + 4, height: size + 4)
         } else {
-            Image(systemName: on ? it.symbol + ".fill" : it.symbol).font(.system(size: size * 0.8, weight: .semibold))
+            GlyphIcon(on ? it.icon + "-on" : it.icon, size: size + 3)
                 .frame(width: size + 4, height: size + 4)
         }
     }
@@ -250,16 +213,15 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
             SpaceSwitcher(title: community.brand.now, markSize: 26, titleSize: 18, titleShown: open)
                 .frame(maxWidth: .infinity, alignment: open ? .leading : .center)
                 .padding(.horizontal, open ? 14 : 0).padding(.top, 18).padding(.bottom, 14)
-            ForEach(items.filter { !$0.isAccount }) { it in morphRow(it, open: open) }
+            ForEach(items) { it in morphRow(it, open: open) }
             Spacer()
-            ForEach(items.filter(\.isAccount)) { it in morphRow(it, open: open) }.padding(.bottom, 12)
         }
         .padding(.horizontal, 8)
         .frame(width: open ? 230 : 70, alignment: .leading)
         .sensoryFeedback(.selection, trigger: hover)
     }
 
-    private func morphRow(_ it: RailItem<V>, open: Bool) -> some View {
+    private func morphRow(_ it: BarItem<V>, open: Bool) -> some View {
         let on = tab == it.value
         let lit = on || hover == it.value
         return Button { pick(it.value) } label: {
@@ -284,6 +246,49 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
     }
 }
 
+/// الآيباد: القائمةُ العريضة تطفو فوق المكتبة ولا تقتطع منها — أمّا الحسابُ والرسائلُ فأوّلُ سطرهما من جهتها (الصورةُ والأسماءُ وزرُّ الرجوع)
+/// فيتنحّيان عنها ولا يختفي منهما شيءٌ تحتها
+struct ClearsSidebar: ViewModifier {
+    /// في ورقةٍ لا قائمةَ تحتها
+    var on = true
+    @AppStorage("sidebarOpen") private var open = true
+    @Environment(\.horizontalSizeClass) private var hSize
+    @Environment(\.space) private var space
+    func body(content: Content) -> some View {
+        content.padding(.leading, on && open && hSize == .regular && space != .hub ? 160 : 0)
+            .animation(.spring(response: 0.4, dampingFraction: 0.86), value: open)
+    }
+}
+
+/// أعلى الأبواب في الآيباد: زرُّ القائمة الجانبيّة حيث هو في المكتبة، وأزرارُ الباب في الطرف
+struct PadTop<Trail: View>: View {
+    @Environment(\.space) private var space
+    @ViewBuilder let trail: () -> Trail
+    var body: some View {
+        HStack(spacing: 10) {
+            if space != .hub { SidebarToggle() }
+            Spacer(minLength: 0)
+            trail()
+        }
+        .frame(height: 54)
+        .padding(.horizontal, 14).padding(.top, Live.num("mast.top", 18)).padding(.bottom, 8)
+        .clearsWindowControls()
+    }
+}
+
+/// زرُّ الإعدادات في الآيباد: دائرةٌ زجاجيّةٌ كأختيها
+struct GearDisc: View {
+    @Environment(\.theme) private var theme
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            GlyphIcon("nav-gear", size: 22).foregroundStyle(theme.ink).frame(width: 54, height: 54).modifier(FloatingGlassCircle()).contentShape(Circle())
+        }
+        .pressable()
+        .accessibilityLabel(L("الإعدادات", "Settings"))
+    }
+}
+
 /// زرّ فتح القائمة الجانبيّة وطيّها (الآيباد): دائرةٌ زجاجيّة يمين كبسولة البحث
 struct SidebarToggle: View {
     @Environment(\.theme) private var theme
@@ -301,18 +306,5 @@ struct SidebarToggle: View {
         }
         .pressable()
         .accessibilityLabel(open ? L("اطوِ القائمة الجانبية", "Collapse sidebar") : L("افتح القائمة الجانبية", "Expand sidebar"))
-    }
-}
-
-
-extension LayoutDirection {
-    /// اتّجاه لغة التطبيق
-    func matching() -> LayoutDirection { L10n.current == .ar ? .rightToLeft : .leftToRight }
-}
-
-/// الصفحة باتّجاه لغة التطبيق أيًّا كان اتّجاهُ الشريط الذي يحملها
-struct PageDirection: ViewModifier {
-    func body(content: Content) -> some View {
-        content.environment(\.layoutDirection, L10n.current == .ar ? .rightToLeft : .leftToRight)
     }
 }

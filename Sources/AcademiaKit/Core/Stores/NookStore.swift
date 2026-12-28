@@ -49,6 +49,9 @@ final class NookStore {
         rev = LocalPrefs.get("nookrev.\(community.rawValue)", as: Int.self) ?? 0
     }
 
+    /// للفحص التلقائيّ (‎Rehearsal‎)
+    func pretend(_ json: String) { raw = (try? JSONDecoder().decode([String: JSONValue].self, from: Data(json.utf8))) ?? raw }
+
     var terms: [Term] {
         let names = raw["terms"]?.array?.compactMap(\.string) ?? []
         return names.map { n in

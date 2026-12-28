@@ -1,48 +1,30 @@
 import SwiftUI
 
-/// «ركني» في الأساس: أترامك في كل المجتمعات. تضغط المادة فتنفتح في موقعها (داخل مجتمعها).
+/// «الركن» في حساب أكاديميا: أترامك في كل المجتمعات. تضغط المادة فتنفتح في موقعها (داخل مجتمعها).
 /// قراءةٌ فقط — التحرير داخل ركن المجتمع.
-struct GlobalNookView: View {
+struct GlobalNookBoard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
-    @Binding var showAccount: Bool
     @State private var filter: Community? = nil
 
     var body: some View {
-        ZStack {
-            ScreenBackground()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    SpaceHeader(title: L("أكاديميا", "Academia"), showAccount: $showAccount)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(L("ركني", "My Nook")).font(.plex(.largeTitle)).foregroundStyle(theme.ink)
-                        Text(L("ترماتك في كل المجتمعات. تضغط المادة فتنفتح في موقعها.", "Your terms across communities. Tap a course to open it where it lives."))
-                            .font(.plex(.subheadline, weight: .medium)).foregroundStyle(theme.inkSoft)
-                    }
-                    .padding(.horizontal, 20)
-
-                    if !model.session.isSignedIn {
-                        EmptyHint(symbol: "bookmark", title: L("ركنك للأعضاء", "Your nook is for members"),
-                                  subtitle: L("سجل دخولك ويطلع لك ركنك من كل المجتمعات.", "Sign in and your nook appears from every community."),
-                                  action: (L("تسجيل الدخول", "Sign in"), { showAccount = true }))
-                    } else {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                Chip(title: L("الكل", "All"), selected: filter == nil) { filter = nil }
-                                ForEach(Community.allCases) { c in Chip(title: c.name.now, selected: filter == c) { filter = c } }
-                            }
-                            .padding(.horizontal, 16)
-                        }
-                        ForEach(Community.allCases.filter { filter == nil || filter == $0 }) { c in
-                            communityBlock(c)
-                        }
-                    }
+        let empty = Community.allCases.allSatisfy { (model.nook($0).currentTerm?.codes ?? []).isEmpty && model.nook($0).error == nil }
+        VStack(alignment: .leading, spacing: 16) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    Chip(title: L("الكل", "All"), selected: filter == nil) { filter = nil }
+                    ForEach(Community.allCases) { c in Chip(title: c.name.now, selected: filter == c) { filter = c } }
                 }
-                .padding(.bottom, 30)
+                .padding(.horizontal, 16)
             }
-            .refreshable { for c in Community.allCases { await model.nook(c).pull() } }
+            .scrollClipDisabled()
+            if empty {
+                EmptyHint(symbol: "bookmark", title: L("ما عندك ترم للحين", "No terms yet"),
+                          subtitle: L("ادخل مجتمعك وأضف موادك من ركنه، وتطلع لك هنا.", "Enter your community and add your courses in its nook. They'll show here."))
+            }
+            ForEach(Community.allCases.filter { filter == nil || filter == $0 }) { c in communityBlock(c) }
         }
-        .task { if model.session.isSignedIn { for c in Community.allCases { await model.nook(c).pull(); await model.catalog(c).refresh() } } }
+        .padding(.top, 16)
     }
 
     @ViewBuilder private func communityBlock(_ c: Community) -> some View {
@@ -72,6 +54,7 @@ struct GlobalNookView: View {
                     }
                     .padding(.horizontal, 20)
                 }
+                .scrollClipDisabled()
                 let past = nook.terms.filter { $0 != term && !$0.codes.isEmpty }
                 if !past.isEmpty {
                     Text(L("الترمات السابقة", "Past terms")).font(.plex(.subheadline, weight: .bold)).foregroundStyle(theme.inkSoft).padding(.horizontal, 20)

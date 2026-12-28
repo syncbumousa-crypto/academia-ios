@@ -4,8 +4,10 @@ import SwiftUI
 struct ExploreView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
+    @Environment(\.horizontalSizeClass) private var hSize
+    /// في الجوال يكتب البحثَ الشريطُ السفليّ، وفي الآيباد كبسولةُ البحث فوق
+    @Bindable var find: FindState
     @Binding var showAccount: Bool
-    @State private var query = ""
     @State private var kind: SoonCommunity.Kind? = nil
     @State private var mineOnly = false
     @State private var focused: String? = Community.maslakh.id
@@ -15,13 +17,15 @@ struct ExploreView: View {
     @State private var lastToggle = Date.distantPast
     @FocusState private var searching: Bool
     @Environment(\.layoutDirection) private var dir
+    private var phone: Bool { hSize == .compact }
+    private var query: String { find.filter.query }
 
     var body: some View {
         ZStack {
             ScreenBackground()
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    Color.clear.frame(height: mastH + Live.num("page.top", 14) - 18)   // مكان الكبسولة الطافية
+                    Color.clear.frame(height: phone ? 0 : mastH + Live.num("page.top", 14) - 18)   // مكان الكبسولة الطافية
                     UpdateBanner().choreo(.block, 0)
                     if let n = Live.t.notice, !n.isEmpty {
                         Text(n).font(.plex(.subheadline, weight: .semibold)).foregroundStyle(theme.ink)
@@ -78,14 +82,17 @@ struct ExploreView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.top, 10)
                     .choreo(.block, 12)
-                    Color.clear.frame(height: 30)
+                    Color.clear.frame(height: phone ? PhoneBar.tail : 30)
                 }
                 .stopsAtBottom()
+                .returnsToTop()
             }
             .scrollIndicators(.hidden)
+            .barsFollowScroll(held: find.on)
             .onScrollGeometryChange(for: ScrollProbe.self) { g in
                 ScrollProbe(y: g.contentOffset.y + g.contentInsets.top, room: g.contentSize.height - g.containerSize.height)
             } action: { old, new in
+                guard !phone else { return }      // الجوال: ‎barsFollowScroll‎
                 guard new.room > 160 else { if chromeHidden { withAnimation(.smooth(duration: 0.3)) { chromeHidden = false } }; return }
                 guard !searching, Date.now.timeIntervalSince(lastToggle) > 0.45 else { return }
                 let d = new.y - old.y
@@ -96,11 +103,13 @@ struct ExploreView: View {
                 }
             }
         }
+        .phoneTop(L("أكاديميا", "Academia"))
         .overlay(alignment: .top) {
-            HStack(spacing: 10) {
-                searchCapsule
-                NotificationsButton()
-            }
+            if !phone {
+                HStack(spacing: 10) {
+                    searchCapsule
+                    NotificationsButton()
+                }
                 .padding(.horizontal, 14)
                 .padding(.top, Live.num("mast.top", 18))
                 .padding(.bottom, 8)
@@ -108,8 +117,14 @@ struct ExploreView: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { mastH = $0 }
                 .offset(y: chromeHidden ? -(mastH + 80) : 0)
                 .opacity(chromeHidden ? 0 : 1)
+            }
         }
+        .onChange(of: openCards.count + soonCards.count, initial: true) { _, n in find.count = n }
+        .onChange(of: find.sent) { _, _ in enterFirst() }
     }
+
+    /// «بحث» في لوحة المفاتيح: يدخل أوّلَ مجتمعٍ خرج
+    private func enterFirst() { if let c = openCards.first { model.enter(c) } }
 
     /// كبسولة الترويسة كالمسلخ: العلامة واسم «أكاديميا» ثمّ البحث بعدد المجتمعات؛ ضغطُ البحث يُخرج العلامة
     private var searchCapsule: some View {
@@ -135,11 +150,11 @@ struct ExploreView: View {
                 .onTapGesture { searching = true }
                 .transition(.opacity.combined(with: .scale(scale: 0.8)))
             }
-            TextField("", text: $query)
+            TextField("", text: $find.filter.query)
                 .font(.plex(size: 16, weight: .medium))
                 .focused($searching)
                 .submitLabel(.go)
-                .onSubmit { if let c = openCards.first { model.enter(c) } }
+                .onSubmit { enterFirst() }
                 .fieldAlignment()
                 .frame(maxWidth: .infinity)
                 .accessibilityLabel(L("ابحث عن مجتمع", "Search communities"))

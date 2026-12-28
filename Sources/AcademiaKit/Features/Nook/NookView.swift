@@ -1,49 +1,31 @@
 import SwiftUI
 
-/// «الركن» داخل المجتمع: هنا تبني ترمك — تضيف موادك وتتابع غيابك ودرجاتك وتقدّمك.
-/// للأعضاء؛ والزائر يرى «الركن للأعضاء» ويستطيع تصفّح المكتبة والمذاكرة والاختبار.
-struct NookView: View {
+/// «الركن» في الحساب: هنا تبني ترمك — تضيف موادك وتتابع غيابك ودرجاتك وتقدّمك
+struct NookBoard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     let community: Community
-    @Binding var showAccount: Bool
+    @Binding var selectedTerm: String?
+    let open: (Course) -> Void
 
-    @State private var selectedTerm: String? = nil
     @State private var addingTerm = false
     @State private var newTermName = ""
     @State private var showMarket = false
     @State private var termSettings: NookStore.Term? = nil
-    @State private var openCourse: Course? = nil
 
     var body: some View {
         let nook = model.nook(community)
         let cat = model.catalog(community)
-        NavigationStack {
-            ZStack {
-                ScreenBackground()
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        SpaceHeader(title: community.brand.now, showAccount: $showAccount)
-                        if !model.session.isSignedIn {
-                            lockCard
-                        } else {
-                            termBar(nook)
-                            if let term = nook.terms.first(where: { $0.name == selectedTerm }) ?? nook.currentTerm {
-                                termFrame(term, nook: nook, cat: cat)
-                            } else {
-                                EmptyHint(symbol: "calendar.badge.plus", title: L("ابدأ بإضافة ترم", "Start by adding a term"),
-                                          action: (L("+ إضافة ترم", "+ Add term"), { addingTerm = true }))
-                            }
-                        }
-                    }
-                    .padding(.bottom, 40)
-                }
-                .refreshable { await nook.pull() }
+        VStack(alignment: .leading, spacing: 16) {
+            termBar(nook)
+            if let term = nook.terms.first(where: { $0.name == selectedTerm }) ?? nook.currentTerm {
+                termFrame(term, nook: nook, cat: cat)
+            } else {
+                EmptyHint(symbol: "calendar.badge.plus", title: L("ابدأ بإضافة ترم", "Start by adding a term"),
+                          action: (L("+ إضافة ترم", "+ Add term"), { addingTerm = true }))
             }
-            .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(item: $openCourse) { c in CourseView(community: community, course: c, showAccount: $showAccount) }
         }
-        .task { if model.session.isSignedIn { await nook.pull() } }
+        .padding(.top, 16)
         .alert(L("ترم جديد", "New term"), isPresented: $addingTerm) {
             TextField(L("اسم الترم…", "Term name…"), text: $newTermName).fieldAlignment()
             Button(L("أضف", "Add")) {
@@ -65,31 +47,6 @@ struct NookView: View {
             TermSettingsSheet(community: community, term: t).themed(.community(community))
                 .presentationDetents([.medium, .large])
         }
-    }
-
-    private var lockCard: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "lock.fill").font(.system(size: 30)).foregroundStyle(theme.gold)
-            Text(L("الركن للأعضاء", "The nook is for members")).font(.plex(.title2)).foregroundStyle(theme.ink)
-            Text(L("هنا تبني ترمك: تضيف موادك وتتابع درجاتك وتقدّمك. ويحتاج حسابًا كي يبقى لك.",
-                   "Here you build your term: add your courses and follow your grades and progress. It needs an account to stay yours."))
-                .font(.plex(.subheadline, weight: .medium)).foregroundStyle(theme.ink).multilineTextAlignment(.center)
-            Text(L("وأنت زائر تقدر تتصفّح المكتبة وتذاكر البطائق وتختبر — واختباراتك تُسجَّل لك.",
-                   "As a guest you can browse the library, study cards and take tests — your tests are recorded."))
-                .font(.plex(.footnote, weight: .medium)).foregroundStyle(theme.inkSoft).multilineTextAlignment(.center)
-            HStack(spacing: 10) {
-                Button(L("إنشاء حساب", "Create account")) { showAccount = true }
-                    .font(.plex(.subheadline, weight: .bold)).padding(.horizontal, 18).frame(height: 44)
-                    .background(Capsule().fill(theme.pill)).foregroundStyle(theme.onAccent)
-                Button(L("تسجيل الدخول", "Sign in")) { showAccount = true }
-                    .font(.plex(.subheadline, weight: .bold)).padding(.horizontal, 18).frame(height: 44)
-                    .glassCapsule().foregroundStyle(theme.ink)
-            }
-        }
-        .padding(24)
-        .glassRounded(26)
-        .padding(.horizontal, 16)
-        .padding(.top, 30)
     }
 
     private func termBar(_ nook: NookStore) -> some View {
@@ -131,15 +88,21 @@ struct NookView: View {
             }
             .padding(.horizontal, 16)
         }
+        .scrollClipDisabled()       // ظلُّ الكبسولات يكتمل ولا يُقصّ مستطيلًا
     }
 
     private func termFrame(_ term: NookStore.Term, nook: NookStore, cat: CatalogStore) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text(ArabicPlural.courses(term.codes.count)).font(.plex(.footnote, weight: .bold)).foregroundStyle(theme.inkSoft)
-                if let s = term.start, let e = term.end {
-                    Text("· \(s.formatted(.dateTime.day().month())) – \(e.formatted(.dateTime.day().month()))").font(.plex(.footnote)).foregroundStyle(theme.inkSoft)
+                // سطرٌ واحد: فيقرأ التاريخان مع الكلام من اليمين (من ثمّ إلى)
+                Group {
+                    if let s = term.start, let e = term.end {
+                        Text(ArabicPlural.courses(term.codes.count)).font(.plex(.footnote, weight: .bold)) + Text(verbatim: " · \(ChatTime.day(s)) – \(ChatTime.day(e))").font(.plex(.footnote))
+                    } else {
+                        Text(ArabicPlural.courses(term.codes.count)).font(.plex(.footnote, weight: .bold))
+                    }
                 }
+                .foregroundStyle(theme.inkSoft)
                 Spacer()
                 Button { selectedTerm = term.name; showMarket = true } label: {
                     Label(L("إضافة مادة", "Add course"), systemImage: "plus")
@@ -159,7 +122,7 @@ struct NookView: View {
             } else {
                 ForEach(term.codes, id: \.self) { code in
                     let course = cat.course(code) ?? Course(code: code, ar: code)
-                    CockpitCard(community: community, course: course, coverURL: cat.coverURL(code)) { openCourse = course }
+                    CockpitCard(community: community, course: course, coverURL: cat.coverURL(code)) { open(course) }
                         .contextMenu {
                             Button(role: .destructive) { Task { await nook.apply(.removeCourse(term.name, code)) } } label: {
                                 Label(L("أزل من الترم", "Remove from term"), systemImage: "minus.circle")

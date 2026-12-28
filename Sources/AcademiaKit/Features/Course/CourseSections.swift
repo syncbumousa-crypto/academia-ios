@@ -13,6 +13,8 @@ struct CourseSections: View {
     @Binding var showAccount: Bool
     /// النشاط المختار من الخارج (حزمة الكتابين في البكرة) — حينها لا شريطَ اختيار هنا
     var labChoice: Binding<Bool>? = nil
+    /// القسمُ الذي تُفتح عليه (من «مساهماتك» في الحساب)
+    var start: CourseTab? = nil
 
     /// لا حالةَ فارغة: كلّ مادّةٍ تُفتح على «المادة»، وضغطُ القسم المختار لا يغلقه
     @State private var selected: CourseTab? = Rehearsal.tab ?? .info
@@ -31,6 +33,7 @@ struct CourseSections: View {
     @State private var hover: CourseTab?
     @State private var stretch: CGFloat = 0
     @State private var tabFrames: [CourseTab: CGRect] = [:]
+    @State private var started = false
 
     private var isLab: Bool { labChoice?.wrappedValue ?? lab }
     private var store: CourseStore { CourseStoreCache.shared.store(community, course.key(lab: isLab)) }
@@ -61,6 +64,7 @@ struct CourseSections: View {
         }
         // عرضُ الأقسام عرضُ الصفحة دائمًا: ما اتّسع في قسمٍ (اسمُه في الشريط أو مساهمةٌ فيه) لا يوسّع الصفحة ولا شريط البحث معها
         .frame(minWidth: 0, maxWidth: .infinity)
+        .onAppear { if !started { started = true; if let start { selected = start } } }
         .task(id: course.key(lab: isLab)) { await store.load() }
         // زرّ «ساهم» دائرةٌ طافية في زاوية الشاشة — يُعلَن للصفحة التي تحمل هذه الأقسام
         .preference(key: ContributeFabKey.self, value: selected.map { tab in
@@ -529,6 +533,8 @@ struct CourseView: View {
     @Environment(\.dismiss) private var dismiss
     let community: Community
     let course: Course
+    var start: CourseTab? = nil
+    @State var lab = false
     @Binding var showAccount: Bool
 
     var body: some View {
@@ -558,12 +564,23 @@ struct CourseView: View {
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 20)
-                    CourseSections(community: community, course: course, inline: false, showAccount: $showAccount)
+                    if course.lab {
+                        Picker("", selection: $lab) {
+                            Text(L("محاضرة", "Lecture")).tag(false)
+                            Text(L("معمل", "Lab")).tag(true)
+                        }
+                        .pickerStyle(.segmented).frame(width: 200)
+                    }
+                    CourseSections(community: community, course: course, inline: false, showAccount: $showAccount, labChoice: $lab, start: start)
                 }
-                .padding(.bottom, 40)
+                .padding(.bottom, PhoneBar.tail)
             }
             .holdsStill()
+            .barsFollowScroll()
         }
+        .onAppear { model.barsGone = false }
+        // رجع منها وهي نازلة: يعود الاسمُ والشريطُ في التي قبلها
+        .onDisappear { model.barsGone = false }
         .toolbar(.hidden, for: .navigationBar)
     }
 }

@@ -47,6 +47,9 @@ actor APIClient {
     static let site = URL(string: "https://acdemia.com/")!
     static let storagePublic = "https://cyuufavrbqyqywhftbjw.supabase.co/storage/v1/object/public/books/"
 
+    /// للفحص التلقائيّ (‎Rehearsal‎): لا يُكتب إلى الخادم شيء
+    nonisolated(unsafe) static var readOnly = false
+
     private let session: URLSession
     private let tokens: TokenStore
     /// يُنادى عند ٤٠١ من مسارٍ يحتاج جلسة — فيرجع التطبيق إلى وضع الزائر دون أن يمحو المسوّدات
@@ -78,6 +81,7 @@ actor APIClient {
     }
 
     func data(_ r: Request) async throws -> (Data, HTTPURLResponse) {
+        if Self.readOnly, r.method != .get { throw APIError.offline }
         // لصقٌ نصّيّ صريح: المسارات تبدأ بـ`/` وقد تحوي `/` داخلها (`/groups/mine`)
         guard var comps = URLComponents(string: Self.base.absoluteString + r.path) else { throw APIError.offline }
         var items = r.query

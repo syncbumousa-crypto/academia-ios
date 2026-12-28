@@ -78,8 +78,6 @@ enum Community: String, Codable, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// المسلخ وحده عنده صفحة «المحادثات»
-    var hasChatsTab: Bool { self == .maslakh }
     /// الخلية تُخفي «الغياب والتأخير» (`AC_CFG.hide.abs`)
     var hidesAbsence: Bool { self == .hive }
 

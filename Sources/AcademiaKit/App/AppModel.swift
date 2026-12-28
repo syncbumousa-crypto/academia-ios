@@ -40,8 +40,16 @@ final class AppModel {
     private(set) var layer: Double = 0
     /// التمرير للأسفل في المكتبة يُخفي الشريط الجانبيّ للآيباد مع الكبسولة
     var railHidden = false
-    /// زرّ «+» ظاهرٌ في الصفحة الآن (فالشريط المصغَّر على الآيفون يبقى في جهته ولا يذهب يسارًا)
-    var fabShown = false
+    /// الجوال: نزل القارئ فغاب الاسمُ فوق والشريطُ تحت
+    var barsGone = false
+    /// صفحةٌ لها كتابتُها أسفلَها (المحادثة): لا شريط
+    var barOff = false
+    /// بُعدُ الشريط عن أسفل المنطقة الآمنة
+    var barLift: CGFloat = -8
+    /// كم رسالةً لم تُقرأ في مجموعات كلّ مجتمع (شارةُ «الرسائل»)
+    var unread: [Community: Int] = [:]
+    /// كم ضُغط بابُ الصفحة المفتوحة: ترجع إلى أوّلها
+    var toTop = 0
     /// إزاحة الصفحة الرسوميّة أثناء انسحاب الشريط الجانبي (الكبسولة تعاكسها فتبقى ثابتةً أفقيًّا)
     var pageShift: CGFloat = 0
     /// هامش الصفحة بعد الانسحاب (يتبدّل مع ‎pageShift‎ في نفس اللحظة)
@@ -53,6 +61,7 @@ final class AppModel {
     @ObservationIgnored private var catalogs: [Community: CatalogStore] = [:]
     @ObservationIgnored private var nooks: [Community: NookStore] = [:]
     @ObservationIgnored private var studies: [Community: StudyStore] = [:]
+    @ObservationIgnored private var mines: [Community: MineStore] = [:]
 
     init() {
         let lang = LocalPrefs.get("lang", as: AppLanguage.self)
@@ -72,8 +81,17 @@ final class AppModel {
         }
         // بعد طيحةٍ: ابدأ من الأساس (المكان المحفوظ قد يكون سببها)
         if CrashReporter.lastReport != nil { space = .hub }
-        if let s = Rehearsal.space { space = s }
+        if let s = Rehearsal.space { space = s; APIClient.readOnly = true }
         Typeface.current = Typeface.forSpace(space)
+        if Rehearsal.light { appearance = .light }
+        if Rehearsal.member { rehearse() }
+    }
+
+    private func rehearse() {
+        session.pretend(Rehearsal.user)
+        nook(.maslakh).pretend(Rehearsal.nook)
+        let xs = (try? JSONDecoder().decode([MineStore.Item].self, from: Data(Rehearsal.posts.utf8))) ?? []
+        for c in Community.allCases { mine(c).pretend(Rehearsal.user.id, c == .maslakh ? xs : [], seconds: c == .maslakh ? 763_200 : 0) }
     }
 
     func catalog(_ c: Community) -> CatalogStore {
@@ -87,6 +105,10 @@ final class AppModel {
     func study(_ c: Community) -> StudyStore {
         if let s = studies[c] { return s }
         let s = StudyStore(community: c); studies[c] = s; return s
+    }
+    func mine(_ c: Community) -> MineStore {
+        if let s = mines[c] { return s }
+        let s = MineStore(community: c); mines[c] = s; return s
     }
 
     func enter(_ c: Community) {
@@ -131,7 +153,7 @@ final class AppModel {
     }
 
     func signedInSync() async {
-        guard session.isSignedIn else { return }
+        guard session.isSignedIn, !Rehearsal.member else { return }
         for c in Community.allCases {
             await nook(c).pull()
             await study(c).sync()

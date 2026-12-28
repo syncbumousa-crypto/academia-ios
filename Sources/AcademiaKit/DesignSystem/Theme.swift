@@ -229,6 +229,11 @@ struct PaneInk {
 extension Theme { var pack: PaneInk { PaneInk(dark: isDark) } }
 
 extension Theme {
+    /// لون «طافٍ» لصبغ زجاج أبل: سطح المجتمع بكثافة الكبسولة
+    var floatTint: Color { surface.opacity(Live.dbl("capsule.surface", isDark ? 0.62 : 0.7)) }
+}
+
+extension Theme {
     /// لونُ المجلد كما في الموقع: المختار، وإلّا فمن معرّفه
     static func folder(_ n: PackNode) -> Color {
         guard case .folder(let f) = n else { return Color(hex: SourcesData.folderColors[0]) }

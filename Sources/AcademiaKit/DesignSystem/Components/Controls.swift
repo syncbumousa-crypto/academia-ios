@@ -205,6 +205,7 @@ struct FacesStack: View {
                 Text(verbatim: "+\(faces.count - max)")
                     .font(.plex(size: size * 0.5, weight: .bold))
                     .monospacedDigit()
+                    .lineLimit(1).fixedSize()      // تحت قسمٍ ضيّقٍ كان ينكسر سطرين
                     .padding(.horizontal, 5)
                     .frame(height: size)
                     .background(Capsule().fill(theme.tint))
@@ -340,6 +341,14 @@ final class AccountAvatar {
     }
 }
 
+/// كلُّ شريطٍ فيه بابُ الحساب: تُجلب صورتُه حين يظهر، وتتبدّل إذا غيّرها أو دخل أو خرج
+struct KeepsAccountAvatar: ViewModifier {
+    @Environment(AppModel.self) private var model
+    func body(content: Content) -> some View {
+        content.onChange(of: model.session.isSignedIn ? model.session.user?.img : nil, initial: true) { _, v in AccountAvatar.shared.update(v) }
+    }
+}
+
 /// أيقونة تبويب «حسابي»: صورة صاحب الحساب إن كان له حسابٌ وصورة، وإلا الأيقونة المجرّدة
 struct AccountTabLabel: View {
     @Environment(AppModel.self) private var model
@@ -354,9 +363,7 @@ struct AccountTabLabel: View {
                 Image(systemName: "person.crop.circle")
             }
         }
-        .onAppear { avatar.update(model.session.isSignedIn ? model.session.user?.img : nil) }
-        .onChange(of: model.session.user?.img) { _, v in avatar.update(model.session.isSignedIn ? v : nil) }
-        .onChange(of: model.session.isSignedIn) { _, s in avatar.update(s ? model.session.user?.img : nil) }
+        .modifier(KeepsAccountAvatar())
     }
 }
 

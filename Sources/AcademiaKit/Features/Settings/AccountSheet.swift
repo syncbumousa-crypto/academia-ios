@@ -1,7 +1,6 @@
 import SwiftUI
-import PhotosUI
 
-/// قرص الحساب: للزائر تسجيلٌ ودخول، وللعضو «الإعدادات» — الملف · المظهر · اللغة · الأيقونة · مكان الإقلاع · الخروج.
+/// ورقةُ الحساب: للزائر تسجيلٌ ودخول، وللعضو «الإعدادات» — الملف · المظهر · اللغة · الأيقونة · مكان الإقلاع · الخروج.
 struct AccountSheet: View {
     @Environment(AppModel.self) private var model
     var body: some View {
@@ -15,6 +14,10 @@ struct AuthView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.horizontalSizeClass) private var hSize
+    /// بابٌ في الشريط لا ورقة: اسمُ المكان فوقه في الجوال، ولا «إغلاق» له
+    var home: String?
+    private var top: String? { hSize == .compact ? home : nil }
     enum Mode { case login, join, recover }
     @State private var mode: Mode = .login
     @State private var name = ""
@@ -39,6 +42,7 @@ struct AuthView: View {
                                 .textInputAutocapitalization(.characters)
                         }
                         SecureField(mode == .recover ? L("كلمة المرور الجديدة", "New password") : L("كلمة المرور", "Password"), text: $password)
+                            .fieldAlignment()
                             .textContentType(mode == .login ? .password : .newPassword)
                             .font(.plex(.body))
                             .padding(.horizontal, 14).frame(height: 50).glassRounded(14)
@@ -68,18 +72,31 @@ struct AuthView: View {
                     .font(.plex(.subheadline, weight: .semibold))
                     .foregroundStyle(theme.tintText)
 
-                    Text(L("وأنت زائر تقدر تتصفّح المكتبة وتذاكر البطائق وتختبر.", "As a guest you can browse, study cards and take tests."))
-                        .font(.plex(.footnote)).foregroundStyle(theme.inkSoft).multilineTextAlignment(.center).padding(.top, 10)
+                    Text(home == nil ? L("وأنت زائر تقدر تتصفّح المكتبة وتذاكر البطائق وتختبر.", "As a guest you can browse, study cards and take tests.")
+                                     : L("إذا سجلت دخولك يطلع لك هنا ركنك ومساهماتك وبستانك. وأنت زائر تقدر تتصفّح المكتبة وتذاكر البطائق وتختبر.",
+                                         "Sign in and your nook, posts and garden live here. As a guest you can browse, study cards and take tests."))
+                        .font(.plex(.footnote)).lineSpacing(5).foregroundStyle(theme.inkSoft).multilineTextAlignment(.center).padding(.top, 10)
                 }
                 .padding(24)
+                .frame(maxWidth: 508).frame(maxWidth: .infinity)
+                .padding(.bottom, top == nil ? 0 : PhoneBar.tail)
+                .returnsToTop()
             }
+            .barsFollowScroll()
             .background(ScreenBackground())
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if let top {
+                    PhoneTop(top, lead: { PhoneTopButton(icon: "nav-gear", label: L("الإعدادات", "Settings")) { showSettings = true } }, trail: { EmptyView() })
+                } else if home != nil { PadTop { GearDisc { showSettings = true } } }
+            }
+            .toolbar(home == nil ? .automatic : .hidden, for: .navigationBar)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(L("إغلاق", "Close")) { dismiss() } }
+                if home == nil { ToolbarItem(placement: .cancellationAction) { Button(L("إغلاق", "Close")) { dismiss() } } }
                 ToolbarItem(placement: .primaryAction) { Button { showSettings = true } label: { Image(systemName: "gearshape") } }
             }
             .navigationDestination(isPresented: $showSettings) { PreferencesForm() }
         }
+        .modifier(ClearsSidebar(on: home != nil))
     }
 
     private var title: String {
@@ -170,74 +187,20 @@ struct RecoveryCodeSheet: View {
 // MARK: - الإعدادات (عضو)
 
 struct SettingsView: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @State private var photo: PhotosPickerItem? = nil
-    @State private var current = ""
-    @State private var newPassword = ""
-    @State private var message: String? = nil
-    @State private var confirmLogout = false
 
     var body: some View {
         NavigationStack {
             Form {
-                SwiftUI.Section {
-                    HStack(spacing: 14) {
-                        ProfileDisc(user: model.session.user, size: 60)
-                        VStack(alignment: .leading) {
-                            Text(model.session.user?.name ?? "").font(.plex(.headline))
-                            Text(model.session.user?.email ?? "").font(.plex(.footnote)).foregroundStyle(theme.inkSoft)
-                        }
-                        Spacer()
-                        PhotosPicker(selection: $photo, matching: .images) { Text(L("تغيير الصورة", "Change photo")).font(.plex(.footnote, weight: .bold)) }
-                    }
-                }
-                SwiftUI.Section(L("الملف الشخصي", "Profile")) {
-                    TextField(L("الاسم", "Name"), text: $name).fieldAlignment()
-                    Button(L("حفظ الاسم", "Save name")) { Task { await run { try await model.session.updateProfile(name: name) } } }
-                        .disabled(name.isEmpty || name == model.session.user?.name)
-                }
-                SwiftUI.Section(L("كلمة المرور", "Password")) {
-                    SecureField(L("الحالية", "Current"), text: $current).textContentType(.password)
-                    SecureField(L("الجديدة (٦ أحرف على الأقل)", "New (6+ characters)"), text: $newPassword).textContentType(.newPassword)
-                    Button(L("غيّر كلمة المرور", "Change password")) {
-                        Task { await run { try await model.session.updateProfile(password: newPassword, current: current) }; current = ""; newPassword = "" }
-                    }
-                    .disabled(current.isEmpty || newPassword.count < 6)
-                }
+                ProfileSections()
                 PreferencesSections()
-                SwiftUI.Section {
-                    Button(L("تسجيل الخروج", "Sign out"), role: .destructive) { confirmLogout = true }
-                }
-                if let message { SwiftUI.Section { Text(message).font(.plex(.footnote)) } }
+                SignOutSection { dismiss() }
             }
             .font(.plex(.body))
             .navigationTitle(L("الإعدادات", "Settings"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L("تم", "Done")) { dismiss() }.bold() } }
-            .confirmationDialog(L("تسجيل الخروج من هذا الجهاز؟", "Sign out on this device?"), isPresented: $confirmLogout, titleVisibility: .visible) {
-                Button(L("تسجيل الخروج", "Sign out"), role: .destructive) { Task { await model.session.logout(); dismiss() } }
-            }
-            .onAppear { name = model.session.user?.name ?? "" }
-            .onChange(of: photo) { _, item in
-                guard let item else { return }
-                Task {
-                    await run {
-                        guard let data = try await item.loadTransferable(type: Data.self), let img = UIImage(data: data),
-                              let jpeg = PhotoShrink.shrink(img) else { return }
-                        let url = try await model.session.uploadImage(jpeg)
-                        try await model.session.updateProfile(img: url)
-                    }
-                }
-            }
         }
-    }
-
-    private func run(_ op: () async throws -> Void) async {
-        do { try await op(); message = L("حُفظ ✓", "Saved ✓") }
-        catch { message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription }
     }
 }
 
@@ -245,6 +208,7 @@ struct SettingsView: View {
 struct PreferencesForm: View {
     var body: some View {
         Form { PreferencesSections() }
+            .contentMargins(.bottom, PhoneBar.tail, for: .scrollContent)
             .navigationTitle(L("الإعدادات", "Settings"))
     }
 }

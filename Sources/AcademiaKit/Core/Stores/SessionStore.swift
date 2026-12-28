@@ -11,6 +11,7 @@ final class SessionStore {
     /// يُعرض بعد الإنشاء أو الاسترجاع — «حفظته» هو المخرج الوحيد
     var pendingRecoveryCode: String?
     private var lastAttempt = Date.distantPast
+    @ObservationIgnored private var pretending = false
 
     var isSignedIn: Bool { user != nil }
     var uid: String? { user?.id }
@@ -26,6 +27,7 @@ final class SessionStore {
 
     /// عند الإقلاع: ٢٠٠ يحدّث، ٤٠١ يرجع زائرًا (الجلسة ستون يومًا بلا تجديد)
     func reconcile() async {
+        guard !pretending else { return }
         guard TokenStore.shared.token != nil else { user = nil; return }
         checking = true; defer { checking = false }
         do {
@@ -85,6 +87,9 @@ final class SessionStore {
         TokenStore.shared.clear()
         setUser(nil)
     }
+
+    /// للفحص التلقائيّ (‎Rehearsal‎): عضوٌ بلا رمز دخول، لا يُحفظ ولا يُسأل عنه الخادم
+    func pretend(_ u: PublicUser) { user = u; pretending = true }
 
     private func setUser(_ u: PublicUser?) {
         user = u

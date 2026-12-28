@@ -3,45 +3,33 @@ import SwiftUI
 /// اختبارٌ من سجلّ مجتمع
 struct ComExam: Identifiable { let community: Community; let exam: ExamRecord; var id: String { community.rawValue + exam.id } }
 
-/// «الاختبارات»: كلُّ اختبارٍ بدأته — أكملته أو لم تكمله — وما يُفعل به: الإحصاءات أو أكمل، وأعد، واحذف
-struct AllExamsView: View {
+/// «الاختبارات» في حساب أكاديميا: كلُّ اختبارٍ بدأته — أكملته أو لم تكمله — وما يُفعل به: الإحصاءات أو أكمل، وأعد، واحذف
+struct ExamsBoard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
-    @Binding var showAccount: Bool
     @State private var open: Opened?
     @State private var note: String?
     struct Opened: Identifiable { let id = UUID(); let launch: ExamLaunch; let community: Community }
 
     var body: some View {
         let all = Community.allCases.flatMap { c in model.study(c).exams.map { ComExam(community: c, exam: $0) } }.sorted { $0.exam.ts > $1.exam.ts }
-        ZStack {
-            ScreenBackground()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    SpaceHeader(title: L("أكاديميا", "Academia"), showAccount: $showAccount)
-                    Text(L("الاختبارات", "Exams")).font(.plex(.largeTitle)).foregroundStyle(theme.ink).padding(.horizontal, 20)
-                    if all.isEmpty {
-                        VStack(spacing: 7) {
-                            Text(L("لم تبدأ اختبارا بعد.", "You haven't started an exam yet.")).font(.postText(size: 15, weight: .bold)).foregroundStyle(theme.ink)
-                            Text(L("كل اختبار تبدؤه يظهر هنا، أكملته أو لم تكمله.", "Every exam you start shows here, finished or not.")).font(.postText(size: 12.5, weight: .medium)).foregroundStyle(theme.inkSoft)
-                        }
-                        .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.horizontal, 20).padding(.top, 60)
-                    }
-                    LazyVStack(spacing: 12) {
-                        ForEach(all) { x in ExamRow(exam: x.exam, community: x.community) { act($0, x) } }
-                    }
-                    .frame(maxWidth: 760).frame(maxWidth: .infinity).padding(.horizontal, 16)
+        VStack(spacing: 12) {
+            if all.isEmpty {
+                VStack(spacing: 7) {
+                    Text(L("لم تبدأ اختبارا بعد.", "You haven't started an exam yet.")).font(.postText(size: 15, weight: .bold)).foregroundStyle(theme.ink)
+                    Text(L("كل اختبار تبدؤه يظهر هنا، أكملته أو لم تكمله.", "Every exam you start shows here, finished or not.")).font(.postText(size: 12.5, weight: .medium)).foregroundStyle(theme.inkSoft)
                 }
-                .padding(.bottom, 30)
+                .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.horizontal, 20).padding(.top, 60)
             }
-            .refreshable { await pull() }
+            VStack(spacing: 12) {
+                ForEach(all) { x in ExamRow(exam: x.exam, community: x.community) { act($0, x) } }
+            }
+            .padding(.horizontal, 16)
         }
-        .task { await pull() }
+        .padding(.top, 16)
         .sheet(item: $open) { o in ExamWindow(launch: o.launch, community: o.community).presentationDetents([.large]).themed(.community(o.community)) }
         .alert(note ?? "", isPresented: Binding(get: { note != nil }, set: { if !$0 { note = nil } })) { Button(L("حسنا", "OK")) {} }
     }
-
-    private func pull() async { for c in Community.allCases { await model.study(c).pullExams() } }
 
     private func act(_ a: ExamRow.Act, _ x: ComExam) {
         let study = model.study(x.community)
@@ -131,71 +119,7 @@ struct ExamRow: View {
     }
 }
 
-// MARK: - البستان
-
-/// خانات: بطائق ذاكرتها · مساهمات · ساعات · أجوبة، ثم خريطة السنة (الأسبوع يبدأ السبت، تُقرأ من اليمين)
-/// وسلسلة الأيام المتتابعة، و«أين وقع زمنُك».
-struct StatsView: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.theme) private var theme
-    let community: Community?
-    @Binding var showAccount: Bool
-
-    var body: some View {
-        let act = Activity.all()
-        let answers = act.values.reduce(0) { $0 + ($1.first ?? 0) }
-        let seconds = act.values.reduce(0) { $0 + ($1.dropFirst().first ?? 0) }
-        let communities = community.map { [$0] } ?? Community.allCases
-        let cards = communities.reduce(0) { $0 + model.study($1).records.count }
-        let exams = communities.reduce(0) { $0 + model.study($1).exams.count }
-        ZStack {
-            ScreenBackground()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    SpaceHeader(title: community?.brand.now ?? L("أكاديميا", "Academia"), showAccount: $showAccount)
-                    Text(L("البستان", "The Garden")).font(.plex(.largeTitle)).foregroundStyle(theme.ink).padding(.horizontal, 20)
-                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                        cell("\(cards)", L("بطاقة ذاكرتَها", "cards studied"), "rectangle.on.rectangle")
-                        cell("\(exams)", L("اختبارًا", "exams"), "checkmark.rectangle.portrait")
-                        cell(String(format: "%.1f", Double(seconds) / 3600), L("ساعة جلستَها", "hours spent"), "clock")
-                        cell("\(answers)", L("جوابًا", "answers"), "hand.tap")
-                    }
-                    .padding(.horizontal, 16)
-                    YearHeatmap(activity: act).padding(.horizontal, 16)
-                    HStack {
-                        Image(systemName: "flame.fill").foregroundStyle(theme.gold)
-                        Text(L("\(streak(act)) يومًا متتابعًا", "\(streak(act))-day streak")).font(.plex(.headline)).foregroundStyle(theme.ink)
-                    }
-                    .padding(.horizontal, 20)
-                }
-                .padding(.bottom, 30)
-            }
-        }
-    }
-
-    private func cell(_ v: String, _ t: String, _ sym: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Image(systemName: sym).foregroundStyle(theme.gold)
-            Text(v).font(.plex(size: 28, weight: .bold)).monospacedDigit().foregroundStyle(theme.ink)
-            Text(t).font(.plex(.caption, weight: .semibold)).foregroundStyle(theme.inkSoft)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .surfaceCard()
-    }
-
-    private func streak(_ act: [String: [Int]]) -> Int {
-        var n = 0
-        var d = Date()
-        while let v: [Int] = act[Activity.day(d)] {
-            let answers: Int = v.first ?? 0, seconds: Int = v.count > 1 ? v[1] : 0
-            guard answers + seconds > 0 else { break }
-            n += 1
-            d = Calendar.current.date(byAdding: .day, value: -1, to: d) ?? d
-        }
-        return n
-    }
-}
+// MARK: - خريطةُ السنة
 
 struct YearHeatmap: View {
     @Environment(\.theme) private var theme

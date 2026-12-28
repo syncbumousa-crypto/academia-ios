@@ -9,10 +9,10 @@ struct LibraryView: View {
     @Environment(\.theme) private var theme
     @Environment(\.layoutDirection) private var dir
     let community: Community
+    /// البحثُ وفلاترُه: في الجوال يكتبها الشريطُ السفليّ، وفي الآيباد كبسولةُ البحث فوق
+    @Bindable var find: FindState
     @Binding var showAccount: Bool
 
-    @State private var filter = CourseFilter()
-    @State private var showFilter = false
     @State private var centered: String? = Rehearsal.course
     /// المختار من حزمة المحاضرة/المعمل لكلّ مادة (افتراضيًّا المحاضرة، كـ`labSel` في الموقع)
     @State private var labPicks: [String: Bool] = [:]
@@ -22,25 +22,20 @@ struct LibraryView: View {
     @State private var mastH: CGFloat = 120
     @State private var lastToggle = Date.distantPast
     @FocusState private var searching: Bool
-    /// الشريطُ السفليّ مصغَّرٌ الآن (بحكم التمرير كما يحكم النظام)، ومركزُه ومركزُ زرّ «+» في النافذة
-    @State private var barMinimized = false
-    /// صعد القارئ منذ صغُر الشريط؟ (لا يكبر الشريط إلّا بصعود)
-    @State private var upSinceMin = false
-    /// كم صعد القارئ (نقاط) منذ صغُر الشريط — الشريط لا يكبر بلمسة صعودٍ صغيرة
-    @State private var upRun: CGFloat = 0
-    @State private var tabBarMid: CGFloat = 0
-    @State private var fabMid: CGFloat = 0
     @State private var fab: ContributeFab?
+    /// كم تغيّر البحثُ في الجوال: تُرى نتائجُه من أوّل الصفحة
+    @State private var asks = 0
+    private var phone: Bool { hSize == .compact }
 
     var body: some View {
         let store = model.catalog(community)
-        let list = store.filtered(filter)
+        let list = store.filtered(find.filter)
         NavigationStack(path: $path) {
             ZStack {
                 ScreenBackground()
                 ScrollView {
                     VStack(spacing: 0) {
-                        Color.clear.frame(height: mastH + Live.num("page.top", 14))      // مكان الترويسة الطافية، وهامشٌ فوق المحتوى
+                        Color.clear.frame(height: (phone ? 0 : mastH) + Live.num("page.top", 14))      // مكان الترويسة الطافية، وهامشٌ فوق المحتوى
 
                         if store.courses.isEmpty {
                             if store.loading || store.error == nil {
@@ -69,30 +64,18 @@ struct LibraryView: View {
                         Color.clear.frame(height: 110)
                     }
                     .stopsAtBottom()
+                    .returnsToTop(also: asks)
                 }
                 .scrollDismissesKeyboard(.immediately)
                 .scrollIndicators(.hidden)
                 .holdsStill()
                 .refreshable { await store.refresh() }
+                .barsFollowScroll(held: find.on)
                 .onScrollGeometryChange(for: ScrollProbe.self) { g in
                     ScrollProbe(y: g.contentOffset.y + g.contentInsets.top,
                                 room: g.contentSize.height - g.containerSize.height)
                 } action: { old, new in
-                    // حالُ الشريط السفليّ المصغَّر كما يحكم بها النظام: يصغر مع أوّل نزولٍ ويكبر مع أوّل صعود
-                    // أو عند القمّة — بلا مهلةٍ ولا عتبةٍ كبيرة، فيتحرّك «+» في لحظة الشريط لا بعدها
-                    if abs(new.room - old.room) < 1 {
-                        let d = new.y - old.y
-                        // النزولُ يصغّره فورًا (كالنظام). والصعودُ لا يكبّره من عندنا — الشريطُ يكبر حين يكبر،
-                        // فيُقرأ حالُه هو (‎TabBarProbe.isMinimized‎) — إلّا إن تعذّرت قراءتُه
-                        let real = TabBarProbe.isMinimized()
-                        let m: Bool? = new.y < 8 || new.room < 1 ? false : (d > 1.5 ? true : (d < -1.5 && real == nil ? false : nil))
-                        if let m, m != barMinimized {
-                            if m { tabBarMid = TabBarProbe.minimizedMid() ?? tabBarMid; upSinceMin = false; upRun = 0 }
-                            withAnimation(.spring(response: 0.36, dampingFraction: 0.9)) { barMinimized = m }
-                        }
-                        if barMinimized && d < -1.5 { upRun += -d; if upRun > 14 { upSinceMin = true } }
-                        if barMinimized && d > 1.5 { upSinceMin = false; upRun = 0 }
-                    }
+                    guard !phone else { return }      // الجوال: ‎barsFollowScroll‎
                     // الصفحة القصيرة (لا قسمَ مفتوح) لا تُخفي شيئًا: كان الإخفاء يغيّر مساحتها فيردّها فيُظهر — فتتلقلق
                     guard new.room > 160 else { if chromeHidden { withAnimation(.smooth(duration: 0.3)) { chromeHidden = false; model.railHidden = false } }; return }
                     // وبعد كلّ تبدّلٍ مهلةٌ قصيرة: تغيّرُ المساحة نفسُه يحرّك الموضع، فلا يُحسب حركةً من المستخدم
@@ -109,51 +92,26 @@ struct LibraryView: View {
                     }
                 }
             }
+            .phoneTop(community.brand.now)
             .overlay(alignment: .top) {
-                masthead(count: list.count, store: store)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { mastH = $0 }
-                    .offset(y: chromeHidden ? -(mastH + 80) : 0)
-                    .opacity(chromeHidden ? 0 : 1)
-                    .animation(.smooth(duration: 0.3), value: chromeHidden)
-            }
-            // الشريط السفليّ (حسابي · المكتبة · …) يغيب ما دام قسمٌ مفتوحًا — فالمساهمات تأخذ الشاشة — ويعود بإغلاقه
-            // التمرير لا يُخفي الشريط بل يصغّره (أيقوناتٌ بلا أسماء) — ويغيب ما دام قسمٌ مفتوحًا
-            // الشريط باقٍ دائمًا (قسمٌ مفتوحٌ دائمًا الآن — فإخفاؤه معه كان يُغيّبه على الآيباد كليًّا)
-            .animation(.smooth(duration: 0.3), value: fab != nil)
-            // وما دام مصغَّرًا يُسأل الشريطُ عن حاله نحو ثلاثين مرّةً في الثانية: فيرتفع «+» في لحظة اتّساعه بالضبط،
-            // ولا يرتفع وحده والشريطُ باقٍ صغيرًا
-            .task(id: barMinimized) {
-                guard barMinimized, hSize == .compact else { return }
-                var calm = 0
-                let since = Date.now
-                while !Task.isCancelled {
-                    try? await Task.sleep(nanoseconds: 33_000_000)
-                    // لا يكبر الشريطُ إلّا بصعود: فقراءةٌ «كبير» بلا صعودٍ بعد التصغير خطأُ قراءة تُهمَل،
-                    // ولا يُصدَّق إلّا ثلاثُ قراءاتٍ متتالية (~١٠٠ م.ث) — فلا يقفز «+» وحده والشريطُ صغير
-                    if upSinceMin, TabBarProbe.isMinimized() == false { calm += 1 } else { calm = 0 }
-                    if calm >= 3 { withAnimation(.spring(response: 0.36, dampingFraction: 0.9)) { barMinimized = false }; return }
-                    // بعد استقرار الشريط المصغَّر يُتعلَّم موضعُه الحقيقيّ مرّةً (للمرّات القادمة، لا يحرّك الزرّ الآن)
-                    if Date.now.timeIntervalSince(since) > 0.6 { TabBarProbe.learnMinimized() }
+                if !phone {
+                    masthead(count: list.count, store: store)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { mastH = $0 }
+                        .offset(y: chromeHidden ? -(mastH + 80) : 0)
+                        .opacity(chromeHidden ? 0 : 1)
+                        .animation(.smooth(duration: 0.3), value: chromeHidden)
                 }
             }
-            .onPreferenceChange(ContributeFabKey.self) { fab = $0; model.fabShown = $0.map { !$0.disabled } ?? false }
+            .animation(.smooth(duration: 0.3), value: fab != nil)
+            .onPreferenceChange(ContributeFabKey.self) { fab = $0 }
             .overlay(alignment: .bottomTrailing) {     // جهة النهاية: يسارًا بالعربي، يمينًا بالإنجليزي
-                if let fab, !fab.disabled {        // من ساهم في القسم لا يُعرض له الزرّ
-                    // يُقاس من حافّة الشاشة لا من فوق الشريط: فوقه بمسافته عادةً، وإذا صغُر الشريطُ بالنزول (الآيفون)
-                    // نزل إلى سطر الشريط المصغَّر في زاويته — ارتفاعُه فوق خطّ البيت كارتفاع الشريط المصغَّر
-                    // الإزاحةُ = مركزُ الشريط السفليّ الفعليّ (يُقرأ من شريط النظام نفسه) − مركزُ الزرّ في مكانه
-                    let minimized = hSize == .compact && barMinimized
-                    let drop = (tabBarMid > 0 && fabMid > 0) ? max(0, tabBarMid - fabMid) : 0
+                if let fab, !fab.disabled, !find.typing {        // من ساهم في القسم لا يُعرض له الزرّ
+                    // الجوال: فوق الشريط السفليّ، ويهبط إلى سطره إذا غاب بالنزول ويرتفع معه (‎glass.css · .cm-fab‎)
+                    let up: CGFloat = phone ? model.barLift + PhoneBar.height + 12 : 16
                     ContributeFabButton(fab: fab)
-                        .contextMenu {
-                            Button("نسخ تشخيص الشريط") { UIPasteboard.general.string = TabBarProbe.dump() }
-                        }
-                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).midY } action: { fabMid = $0 }
-                        // بُعدُه عن حافّة النافذة كبُعد كبسولة الشريط المصغَّر عن الحافّة الأخرى
-                        .padding(.trailing, Live.num("fab.edge", 9)).padding(.bottom, 16)
-                        .offset(y: minimized ? drop : 0)
-                        // بنابض شريط النظام (قريبٌ من منحناه): ينزل معه ويرتفع معه
-                        .animation(.spring(response: 0.36, dampingFraction: 0.9), value: minimized)
+                        .padding(.trailing, phone ? PhoneBar.side : Live.num("fab.edge", 9)).padding(.bottom, up)
+                        .offset(y: phone && model.barsGone ? PhoneBar.height + 9 : 0)
+                        .animation(PhoneBar.curve, value: model.barsGone)
                         .transition(.scale(scale: 0.5).combined(with: .opacity))
                 }
             }
@@ -164,29 +122,28 @@ struct LibraryView: View {
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
-            .sheet(isPresented: $showFilter) {
-                FilterSheet(store: store, filter: $filter)
+            .sheet(isPresented: $find.showFilter) {
+                FilterSheet(store: store, filter: $find.filter)
                     .environment(\.usePostFont, true)      // نصوصها بخطّ المساهمات (IBM Plex)
                     .presentationDetents([.medium, .large])
                     .presentationBackground { FilterSheetGround() }
                     .themed(.community(community))
             }
-            .onChange(of: filter) { _, _ in centered = store.filtered(filter).first?.code }
+            .onChange(of: find.filter) { _, f in centered = store.filtered(f).first?.code; if phone { asks += 1 } }
+            .onChange(of: list.count, initial: true) { _, n in find.count = n }
             .onAppear { if centered == nil { centered = list.first?.code } }
         }
     }
 
-    /// ترويسة المكتبة: كبسولةٌ زجاجيّة واحدة — العلامة واسم المجتمع ثمّ البحث بعدّاده والتصنيفات.
-    /// ضغطُ البحث يُخرج العلامة والاسم بحركةٍ فيتّسع الحقل كلَّه، والرجوع يعيدهما
+    /// ترويسة المكتبة في الآيباد: كبسولةٌ زجاجيّة واحدة — البحث بعدّاده والتصنيفات (والعلامة والاسم في رأس القائمة الجانبيّة)
     private func masthead(count: Int, store: CatalogStore) -> some View {
-        let wide = hSize == .regular
         let open: CGFloat = sidebarOpen ? 160 : 0
         let gone: CGFloat = model.railCollapsed ? 82 : 0
-        let lead: CGFloat = wide ? open + gone : 0
-        let shift: CGFloat = wide ? -model.pageShift : 0
+        let lead: CGFloat = open + gone
+        let shift: CGFloat = -model.pageShift
         return VStack(spacing: 8) {
             HStack(spacing: 10) {
-                if hSize == .regular { SidebarToggle() }   // جهة البداية (يمينًا بالعربي) — الآيباد
+                SidebarToggle()            // جهة البداية (يمينًا بالعربي)
                 searchCapsule(count: count)
                 NotificationsButton()      // جهة النهاية (يسارًا بالعربي)
             }
@@ -198,7 +155,7 @@ struct LibraryView: View {
             .offset(x: shift)
             .animation(.spring(response: 0.4, dampingFraction: 0.86), value: sidebarOpen)
             .choreo(.field, 0)
-            if !filter.isEmpty && filter.activeCount > 0 { activeFilters(store).choreo(.chips, 1) }
+            if !find.filter.isEmpty && find.filter.activeCount > 0 { activeFilters(store).choreo(.chips, 1) }
         }
         .padding(.top, Live.num("mast.top", 18))     // الكبسولة أنزل قليلًا عن حافّة الشاشة
         .padding(.bottom, 8)
@@ -206,20 +163,10 @@ struct LibraryView: View {
 
     private func searchCapsule(count: Int) -> some View {
         let results: String = L10n.current == .ar ? "\(count) نتيجة" : "\(count) results"
-        let countText: String = filter.isEmpty ? ArabicPlural.courses(count) : results
+        let countText: String = find.filter.isEmpty ? ArabicPlural.courses(count) : results
         // بعد البحث (نصٌّ مكتوبٌ والحقل غير مركَّز): النصّ يمينًا محدودًا، ثمّ عدد النتائج، ثمّ الفلاتر، وأيقونة البحث آخرًا
-        let settled = !searching && !filter.query.isEmpty
+        let settled = !searching && !find.filter.query.isEmpty
         return HStack(spacing: 10) {
-            // على الآيباد العلامة والاسم ومبدّلهما في رأس القائمة الجانبيّة — فلا تتكرّر هنا
-            // العلامة تعود بعد «تم» أيضًا (لا تختفي إلّا والكاتب يكتب)
-            if !searching && hSize != .regular {
-                SpaceSwitcher(title: community.brand.now, markSize: 22, titleSize: 17)
-                    .transition(.asymmetric(
-                        insertion: .scale(scale: 0.6, anchor: .leading).combined(with: .opacity).combined(with: .offset(x: dir == .rightToLeft ? 24 : -24)),
-                        removal: .scale(scale: 0.5, anchor: .leading).combined(with: .opacity).combined(with: .offset(x: dir == .rightToLeft ? 30 : -30))))
-                Capsule().fill(theme.border).frame(width: 1, height: 22)
-                    .transition(.opacity)
-            }
             if !searching && !settled {
                 // أيقونة البحث وعدد المواد معًا
                 HStack(spacing: 6) {
@@ -232,7 +179,7 @@ struct LibraryView: View {
                 .onTapGesture { searching = true }
                 .transition(.opacity.combined(with: .scale(scale: 0.8)))
             }
-            TextField("", text: $filter.query)
+            TextField("", text: $find.filter.query)
                 .font(.plex(size: 16, weight: .medium))
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.characters)
@@ -251,14 +198,14 @@ struct LibraryView: View {
                     .transition(.opacity.combined(with: .move(edge: .trailing)))
             }
             if !searching {
-                Button { showFilter = true } label: {
+                Button { find.showFilter = true } label: {
                     ZStack(alignment: .topTrailing) {
                         // أيقونة الموقع نفسها التي جنب عدد المساهمات (‎SORT_IC‎)، بلونها الخافت
                         Image("ic-sort", bundle: .app).renderingMode(.template).resizable().frame(width: 18, height: 18)
                             .foregroundStyle(theme.inkSoft)
                             .frame(width: 34, height: 34)
-                        if filter.activeCount > 0 {
-                            Text(verbatim: "\(filter.activeCount)").font(.plex(size: 10, weight: .bold)).foregroundStyle(theme.onAccent)
+                        if find.filter.activeCount > 0 {
+                            Text(verbatim: "\(find.filter.activeCount)").font(.plex(size: 10, weight: .bold)).foregroundStyle(theme.onAccent)
                                 .frame(width: 16, height: 16).background(Circle().fill(theme.pill))
                         }
                     }
@@ -288,17 +235,17 @@ struct LibraryView: View {
         .onTapGesture { if !searching { searching = true } }
         .modifier(FloatingGlassCapsule())
         .animation(.spring(response: 0.42, dampingFraction: 0.82), value: searching)
-        .animation(.spring(response: 0.42, dampingFraction: 0.82), value: filter.query.isEmpty)
+        .animation(.spring(response: 0.42, dampingFraction: 0.82), value: find.filter.query.isEmpty)
     }
 
     /// الفلاتر المختارة تحت كبسولة البحث
     private func activeItems(_ store: CatalogStore) -> [(label: String, remove: () -> Void)] {
         var out: [(label: String, remove: () -> Void)] = []
-        for h in filter.hours.sorted() { out.append(("\(h) " + L("ساعات", "hours"), { filter.hours.remove(h) })) }
-        if let l = filter.level { out.append((l.label.now, { filter.level = nil; filter.major = nil })) }
-        if let m = filter.major { out.append((store.tag(m)?.name ?? m, { filter.major = nil })) }
-        for k in filter.kinds { out.append((k.label.now, { filter.kinds.remove(k) })) }
-        if let a = filter.activity { out.append((a.label.now, { filter.activity = nil })) }
+        for h in find.filter.hours.sorted() { out.append(("\(h) " + L("ساعات", "hours"), { find.filter.hours.remove(h) })) }
+        if let l = find.filter.level { out.append((l.label.now, { find.filter.level = nil; find.filter.major = nil })) }
+        if let m = find.filter.major { out.append((store.tag(m)?.name ?? m, { find.filter.major = nil })) }
+        for k in find.filter.kinds { out.append((k.label.now, { find.filter.kinds.remove(k) })) }
+        if let a = find.filter.activity { out.append((a.label.now, { find.filter.activity = nil })) }
         return out
     }
 
@@ -483,12 +430,6 @@ struct FlowChips: View {
     }
 }
 
-/// موضع التمرير وفُسحة الصفحة (كم تزيد على الشاشة)
-struct ScrollProbe: Equatable {
-    var y: CGFloat
-    var room: CGFloat
-}
-
 // MARK: - جلد الكبسولة العلوية
 
 /// «طافٍ زجاجيّ»: لون سطح المجتمع شفّافًا فوق زجاجٍ ضبابيّ يُري ما تحته، ولمعةٌ رقيقة في حافّته العليا،
@@ -500,11 +441,6 @@ struct FloatingGlassCapsule: ViewModifier {
         // غير تفاعليّ: الزجاج التفاعليّ يبتلع لمسات الأزرار داخله (زرّ الفلاتر) — كما كان مع زرّ الشريط
         content.liquidGlass(Capsule(), interactive: false, tint: theme.floatTint) { $0.modifier(DrawnGlassCapsule()) }
     }
-}
-
-extension Theme {
-    /// لون «طافٍ» لصبغ زجاج أبل: سطح المجتمع بكثافة الكبسولة
-    var floatTint: Color { surface.opacity(Live.dbl("capsule.surface", isDark ? 0.62 : 0.7)) }
 }
 
 /// البديل المرسوم لما قبل iOS 26
@@ -528,20 +464,27 @@ struct DrawnGlassCapsule: ViewModifier {
 
 // MARK: - الإشعارات
 
-/// زرٌّ دائريّ زجاجيّ بجوار كبسولة البحث، يسحب صفحة الإشعارات فوق الحاليّة
+/// زرٌّ دائريّ زجاجيّ بجوار كبسولة البحث، يسحب صفحة الإشعارات فوق الحاليّة. وفي الجوال أيقونةٌ في طرف سطر الاسم
 struct NotificationsButton: View {
     @Environment(\.theme) private var theme
     @Environment(\.space) private var space
+    var plain = false
     @State private var open = false
     var body: some View {
-        Button { open = true } label: {
-            Image(systemName: "bell").font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.ink)
-                .frame(width: 54, height: 54)
-                .modifier(FloatingGlassCircle())
+        Group {
+            if plain {
+                PhoneTopButton(icon: "nav-bell", label: L("الإشعارات", "Notifications")) { open = true }
+            } else {
+                Button { open = true } label: {
+                    Image(systemName: "bell").font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.ink)
+                        .frame(width: 54, height: 54)
+                        .modifier(FloatingGlassCircle())
+                }
+                .buttonStyle(.plain)
+                .pressable()
+                .accessibilityLabel(L("الإشعارات", "Notifications"))
+            }
         }
-        .buttonStyle(.plain)
-        .pressable()
-        .accessibilityLabel(L("الإشعارات", "Notifications"))
         .sheet(isPresented: $open) {
             NotificationsPage()
                 .environment(\.usePostFont, true)
@@ -604,127 +547,5 @@ struct NotificationsPage: View {
             }
             Spacer()
         }
-    }
-}
-
-
-/// مركزُ شريط التبويب السفليّ في النافذة: يُقرأ من شريط النظام (‎UITabBar‎) نفسه، فلا تخمينَ لارتفاعه
-enum TabBarProbe {
-    /// بُعد مركز الشريط المصغَّر عن أسفل النافذة (نقاط) — يُقاس على الجهاز مرّةً ثم يُستعمل؛ وقبل ذلك تقديرٌ من التسجيل
-    @MainActor static var minFromBottom: CGFloat = {
-        let v = UserDefaults.standard.double(forKey: "tabbar.minFromBottom2")
-        return v > 0 ? v : 31
-    }()
-    @MainActor static var learnedAt: Date = .distantPast
-
-    @MainActor static func window() -> UIWindow? {
-        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-            .flatMap(\.windows).first(where: \.isKeyWindow)
-    }
-    /// مركز الشريط المصغَّر في إحداثيات النافذة — ثابتٌ من أسفلها، فلا يتغيّر بلحظة القراءة
-    @MainActor static func minimizedMid() -> CGFloat? {
-        guard let w = window() else { return nil }
-        return w.bounds.maxY - minFromBottom
-    }
-    /// يقرأ إطار الشريط وهو مصغَّرٌ مستقرّ، ويحفظ بُعده عن أسفل النافذة
-    @MainActor static func learnMinimized() {
-        // إطارُ ‎UITabBar‎ نفسه بعد استقرار التصغير هو ما طابق الكبسولةَ في التسجيل (لا لحظةَ بدئه)
-        guard Date.now.timeIntervalSince(learnedAt) > 2, let w = window(), let mid = midY() else { return }
-        learnedAt = .now
-        let d = w.bounds.maxY - mid
-        guard d > 10, d < 120, abs(d - minFromBottom) > 1 else { return }
-        minFromBottom = d
-        UserDefaults.standard.set(Double(d), forKey: "tabbar.minFromBottom2")
-    }
-    @MainActor static func tabBar(_ v: UIView) -> UITabBar? {
-        if let t = v as? UITabBar, !t.isHidden, t.window != nil { return t }
-        for s in v.subviews { if let t = tabBar(s) { return t } }
-        return nil
-    }
-    /// الجزء الظاهر فعلًا من طبقةٍ: يُقصّ بكلّ أبٍ يقصّ أو له قناع، ويُضرب في شفافية الآباء
-    @MainActor static func visible(_ v: UIView, in bar: UIView) -> (CGRect, CGFloat) {
-        var r = v.convert(v.bounds, to: nil)
-        var a: CGFloat = 1
-        var p: UIView? = v
-        while let c = p {
-            a *= CGFloat(c.layer.presentation()?.opacity ?? c.layer.opacity)
-            if c !== v, c.clipsToBounds || c.layer.masksToBounds || c.layer.mask != nil || c.mask != nil {
-                var clip = c.convert(c.bounds, to: nil)
-                if let m = c.layer.mask { clip = c.convert(m.frame, to: nil) }
-                r = r.intersection(clip)
-            }
-            if c === bar.superview { break }
-            p = c.superview
-        }
-        return (r.isNull ? .zero : r, a)
-    }
-    /// نصّ يصف شجرة الشريط بحالها الآن — يُنسخ ويُرسل لنعرف تركيبه الحقيقيّ
-    @MainActor static func dump() -> String {
-        guard let w = window(), let bar = tabBar(w) else { return "no tab bar" }
-        var out = "bar \(bar.convert(bar.bounds, to: nil)) win \(w.bounds) safe \(w.safeAreaInsets) min=\(String(describing: isMinimized())) mfb=\(minFromBottom)\n"
-        func walk(_ v: UIView, _ depth: Int) {
-            for s in v.subviews {
-                let (r, a) = visible(s, in: bar)
-                out += String(repeating: "  ", count: depth) + "\(type(of: s)) f=\(s.convert(s.bounds, to: nil).integral) vis=\(r.integral) a=\(String(format: "%.2f", a))\(s.isHidden ? " H" : "")\(s.clipsToBounds ? " C" : "")\(s.layer.mask != nil ? " M" : "")\n"
-                if depth < 7 { walk(s, depth + 1) }
-            }
-        }
-        walk(bar, 0)
-        return out
-    }
-
-    @MainActor static func midY() -> CGFloat? {
-        guard let win = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
-            .flatMap(\.windows).first(where: \.isKeyWindow) else { return nil }
-        func find(_ v: UIView) -> UITabBar? {
-            if let t = v as? UITabBar, !t.isHidden, t.window != nil { return t }
-            for s in v.subviews { if let t = find(s) { return t } }
-            return nil
-        }
-        guard let bar = find(win) else { return nil }
-        let r = bar.convert(bar.bounds, to: nil)
-        guard r.height > 0 else { return nil }
-        return r.midY
-    }
-
-    /// الشريطُ مصغَّرٌ الآن؟ يُعرف من أعرض ما فيه من طبقاتٍ ظاهرة: كاملًا يمتدّ على عرضه، ومصغَّرًا كبسولةٌ صغيرة.
-    /// ‎nil‎ إن لم يُعرف (لا شريط، أو لا طبقات تُقاس)
-    @MainActor static func isMinimized() -> Bool? {
-        guard let win = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
-            .flatMap(\.windows).first(where: \.isKeyWindow) else { return nil }
-        func find(_ v: UIView) -> UITabBar? {
-            if let t = v as? UITabBar, !t.isHidden, t.window != nil { return t }
-            for s in v.subviews { if let t = find(s) { return t } }
-            return nil
-        }
-        guard let bar = find(win), bar.bounds.width > 100 else { return nil }
-        // أوّلًا: كم زرَّ تبويبٍ ظاهرًا فيه؟ كاملًا أزرارُه كلُّها، ومصغَّرًا زرٌّ واحد
-        var buttons = 0
-        func count(_ v: UIView, _ depth: Int) {
-            for s in v.subviews where !s.isHidden && s.alpha > 0.01 && s.bounds.width > 4 {
-                let name = String(describing: type(of: s))
-                if name.contains("TabBarButton") || name.contains("TabButton") {
-                    // يُحسب الزرّ ظاهرًا فقط إن بقي منه بعد القصّ عرضٌ معتبر وشفافيّتُه الفعليّة عالية
-                    let (r, a) = visible(s, in: bar)
-                    if r.width > 20 && r.height > 20 && a > 0.5 { buttons += 1 }
-                    continue
-                }
-                if depth < 5 { count(s, depth + 1) }
-            }
-        }
-        count(bar, 0)
-        if buttons >= 2 { return false }
-        if buttons == 1 { return true }
-        var widest: CGFloat = 0
-        func walk(_ v: UIView, _ depth: Int) {
-            for s in v.subviews where !s.isHidden && s.alpha > 0.01 {
-                let f = s.convert(s.bounds, to: bar)
-                if f.height >= 28 && f.width < bar.bounds.width * 1.05 { widest = max(widest, f.width) }
-                if depth < 3 { walk(s, depth + 1) }
-            }
-        }
-        walk(bar, 0)
-        guard widest > 0 else { return nil }
-        return widest < bar.bounds.width * 0.5
     }
 }
