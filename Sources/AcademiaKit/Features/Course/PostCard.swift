@@ -137,7 +137,7 @@ struct PostCard: View {
                         Text(L("منقولة", "Imported")).font(.plex(size: 10, weight: .bold)).padding(.horizontal, 6).frame(height: 18)
                             .background(Capsule().fill(theme.ink.opacity(0.08))).foregroundStyle(theme.inkSoft)
                     }
-                    if isMine, let st = post.st, let v = Visibility(rawValue: st), v != .pub {
+                    if isMine, let st = post.st, let v = PostVisibility(rawValue: st), v != .pub {
                         Text(v.title.now).font(.plex(size: 10, weight: .bold)).padding(.horizontal, 6).frame(height: 18)
                             .background(Capsule().fill(theme.gold.opacity(0.2))).foregroundStyle(theme.ink)
                     }
@@ -230,7 +230,7 @@ struct PostNameLine<Trailing: View>: View {
             // شارة الوضع قبل الاسم لصاحب المساهمة وحده — أيقونة الموقع بلونها (‎pstPostBadge‎): غير مدرجة خضراء،
             // عامّة زرقاء، خاصّة بلون النصّ الثانويّ — وبلا وضعٍ مسجَّل فهي خاصّة كالموقع
             if isMine {
-                let v = Visibility(rawValue: post.st ?? "") ?? .priv
+                let v = PostVisibility(rawValue: post.st ?? "") ?? .priv
                 Image("pst-\(v.rawValue)", bundle: .app).renderingMode(.template).resizable().frame(width: 12, height: 12)
                     .foregroundStyle(v == .unlist ? Color(hex: 0x48a05e) : v == .pub ? Color(hex: 0x3f8fb8) : theme.inkSoft)
                     .padding(.horizontal, 2)
@@ -541,7 +541,7 @@ struct DoctorEntryRow: View {
             } else {
                 var d = post.data?.object ?? [:]
                 d["docs"] = .array(rest)
-                try await store.publish(sec: .doc, data: .object(d), visibility: Visibility(rawValue: post.st ?? "") ?? .priv, me: me)
+                try await store.publish(sec: .doc, data: .object(d), visibility: PostVisibility(rawValue: post.st ?? "") ?? .priv, me: me)
             }
         } catch { self.error = error.localizedDescription }
     }
@@ -568,7 +568,7 @@ struct DoctorEntryRow: View {
             VStack(alignment: .leading, spacing: compact ? 6 : 5) {
                 HStack(alignment: .firstTextBaseline, spacing: compact ? 6 : 7) {
                     if isMine {
-                        let v = Visibility(rawValue: post.st ?? "") ?? .priv
+                        let v = PostVisibility(rawValue: post.st ?? "") ?? .priv
                         Image("pst-\(v.rawValue)", bundle: .app).renderingMode(.template).resizable().frame(width: 12, height: 12)
                             .foregroundStyle(v == .unlist ? Color(hex: 0x48a05e) : v == .pub ? Color(hex: 0x3f8fb8) : theme.inkSoft)
                             .padding(.horizontal, 2).padding(.trailing, -4.5)

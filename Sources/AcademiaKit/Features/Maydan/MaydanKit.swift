@@ -49,22 +49,6 @@ extension PackArea {
     }
 }
 
-/// ألوانُ الألواح كما في الموقع: ‎#252f32‎ والملموسُ ‎#323d40‎ في الداكن، و‎#f1f4f5‎ والأبيض في الفاتح
-struct PaneInk {
-    let dark: Bool
-    var pane: Color { dark ? Color(hex: 0x252f32) : Color(hex: 0xf1f4f5) }
-    var paneOn: Color { dark ? Color(hex: 0x323d40) : .white }
-    var name: Color { dark ? .white : Color(hex: 0x14233f) }
-    var count: Color { dark ? Color(hex: 0xbcd3d8) : Color(hex: 0x5d6b82) }
-    var tri: Color { dark ? Color(hex: 0xcfe0e3) : Color(hex: 0x5d6b82) }
-    var rail: Color { dark ? Color(hex: 0x444c4f) : Color(hex: 0xced9db) }
-    var line: Color { dark ? Color.white.opacity(0.14) : Color(hex: 0x14233f).opacity(0.14) }
-    var soft: Color { dark ? Color.white.opacity(0.62) : Color(hex: 0x5d6b82) }
-    var gold: Color { dark ? Color(hex: 0xe1c172) : Color(hex: 0xa8842e) }
-}
-
-extension Theme { var pack: PaneInk { PaneInk(dark: isDark) } }
-
 /// بعرض ما فيه ولا يتعدّى حدًّا: وما زاد يُقصّ عنده
 private struct HugWidth: Layout {
     let limit: CGFloat
@@ -490,5 +474,65 @@ struct GripLine: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
+    }
+}
+
+extension View {
+    /// ثوبُ أدوات التذييل: كبسولةٌ على أرض الصفحة
+    func toolCapsule() -> some View { modifier(ToolCapsule()) }
+}
+
+struct ToolCapsule: ViewModifier {
+    @Environment(\.theme) private var theme
+    func body(content: Content) -> some View {
+        content
+            .background(Capsule().fill(theme.isDark ? Color(hex: 0x20292d) : .white).shadow(color: .black.opacity(theme.isDark ? 0.3 : 0.08), radius: 8, y: 4))
+            .overlay(Capsule().strokeBorder(theme.pack.line, lineWidth: 1).allowsHitTesting(false))
+            .contentShape(Capsule())
+    }
+}
+
+struct ToolButton: View {
+    @Environment(\.theme) private var theme
+    let glyph: String
+    let title: String
+    var color: Color? = nil
+    var on = false
+    var off = false
+    var word: String? = nil
+    var act: () -> Void
+    var body: some View {
+        Button(action: act) {
+            HStack(spacing: 6) {
+                GlyphIcon(glyph, size: 18)
+                if let word { Text(word).font(.postText(size: 12.5, weight: .bold)) }
+            }
+            .foregroundStyle(color ?? theme.pack.name)
+            .padding(.horizontal, word == nil ? 0 : 10)
+            .frame(minWidth: 36).frame(height: 36)
+            .background { if on { Capsule().fill(theme.pack.name.opacity(theme.isDark ? 0.16 : 0.1)).overlay(Capsule().strokeBorder(theme.pack.name.opacity(theme.isDark ? 0.4 : 0.3), lineWidth: 1.3)) } }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScale())
+        .disabled(off).opacity(off ? 0.3 : 1)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// «إضافة أول …»: زرٌّ واحدٌ حين تكون المساحةُ خالية
+struct FirstPill: View {
+    @Environment(\.theme) private var theme
+    let title: String
+    let act: () -> Void
+    var body: some View {
+        Button(action: act) {
+            HStack(spacing: 10) {
+                Image(systemName: "plus").font(.system(size: 13, weight: .bold)).foregroundStyle(theme.pack.gold)
+                Text(title).font(.postText(size: 13.5, weight: .bold)).foregroundStyle(theme.pack.name)
+            }
+            .padding(.horizontal, 20).frame(height: 42).toolCapsule()
+        }
+        .buttonStyle(PressScale())
     }
 }

@@ -298,7 +298,7 @@ private struct IconTap: View {
 /// ‎pst‎: قفلٌ بلون النصّ (خاصّة) · رابطٌ أخضر (غير مدرجة) · كرةٌ زرقاء (عامّة)
 struct StatusGlyph: View {
     @Environment(\.theme) private var theme
-    let status: Visibility
+    let status: PostVisibility
     var size: CGFloat = 14
     var body: some View {
         Image("pst-\(status.rawValue)", bundle: .app).renderingMode(.template).resizable().frame(width: size, height: size)
@@ -311,8 +311,8 @@ struct VisibilityAsk: View {
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
     let title: String
-    let current: Visibility
-    let pick: (Visibility) -> Void
+    let current: PostVisibility
+    let pick: (PostVisibility) -> Void
     @State private var shown = false
 
     var body: some View {
@@ -321,7 +321,7 @@ struct VisibilityAsk: View {
             VStack(spacing: 16) {
                 Text(title).font(.display(size: 18, weight: .bold)).foregroundStyle(theme.ink)
                 HStack(alignment: .top, spacing: 10) {
-                    ForEach([Visibility.unlist, .pub, .priv]) { v in tile(v) }
+                    ForEach([PostVisibility.unlist, .pub, .priv]) { v in tile(v) }
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }
@@ -341,7 +341,7 @@ struct VisibilityAsk: View {
         .environment(\.layoutDirection, L10n.current == .ar ? .rightToLeft : .leftToRight)
     }
 
-    private func tile(_ v: Visibility) -> some View {
+    private func tile(_ v: PostVisibility) -> some View {
         let on = v == current
         return Button { leave(v) } label: {
             VStack(spacing: 8) {
@@ -359,7 +359,7 @@ struct VisibilityAsk: View {
         .buttonStyle(.plain)
     }
 
-    private func leave(_ v: Visibility?) {
+    private func leave(_ v: PostVisibility?) {
         withAnimation(.easeIn(duration: 0.14)) { shown = false }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
             var t = Transaction(); t.disablesAnimations = true
@@ -422,8 +422,8 @@ enum EditUpload {
     static func image(_ data: Data, side: CGFloat, _ session: SessionStore) async throws -> String? {
         guard let img = UIImage(data: data) else { return nil }
         var q: CGFloat = 0.85
-        var out = SettingsView.shrink(img, side: side, quality: q)
-        while let j = out, j.count > 1_000_000, q > 0.3 { q -= 0.15; out = SettingsView.shrink(img, side: side, quality: q) }
+        var out = PhotoShrink.shrink(img, side: side, quality: q)
+        while let j = out, j.count > 1_000_000, q > 0.3 { q -= 0.15; out = PhotoShrink.shrink(img, side: side, quality: q) }
         guard let bytes = out else { return nil }
         return try await session.uploadImage(bytes)
     }

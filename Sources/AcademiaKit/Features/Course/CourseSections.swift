@@ -15,7 +15,7 @@ struct CourseSections: View {
     var labChoice: Binding<Bool>? = nil
 
     /// لا حالةَ فارغة: كلّ مادّةٍ تُفتح على «المادة»، وضغطُ القسم المختار لا يغلقه
-    @State private var selected: CourseTab? = .info
+    @State private var selected: CourseTab? = Rehearsal.tab ?? .info
     @State private var docQuery = ""
     @State private var docTerm: String? = nil
     @State private var docKey: String? = nil

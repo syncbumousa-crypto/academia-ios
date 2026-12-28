@@ -9,8 +9,8 @@ final class EditDraft: Identifiable {
     /// معرّف المساهمة المنشورة من قبل (‎nil‎ جديدة)
     let postID: String?
     private(set) var data: [String: JSONValue]
-    private(set) var status: Visibility
-    func setStatus(_ v: Visibility) { status = v; save() }
+    private(set) var status: PostVisibility
+    func setStatus(_ v: PostVisibility) { status = v; save() }
     /// «الدكاترة»: صفُّ الدكتور الذي أكتب عنه داخل مساهمتي
     private(set) var row = 0
     private let cacheKey: String
@@ -22,11 +22,11 @@ final class EditDraft: Identifiable {
         self.sec = sec
         postID = post?.id
         data = post?.data?.object ?? [:]
-        status = Visibility(rawValue: post?.st ?? "") ?? .priv      // الافتراض «خاصّة» كالموقع
+        status = PostVisibility(rawValue: post?.st ?? "") ?? .priv      // الافتراض «خاصّة» كالموقع
         cacheKey = "draft.\(community.rawValue).\(course).\(sec.rawValue).\(post?.id ?? "new").\(post?.ts ?? 0)"
         if let s = DiskCache.kept(Saved.self, key: cacheKey), let d = s.data.object {
             data = d
-            status = Visibility(rawValue: s.st) ?? status
+            status = PostVisibility(rawValue: s.st) ?? status
             row = s.row
         }
         if tab == .src { data["tree"] = .array(Self.wholeTree(data)) }

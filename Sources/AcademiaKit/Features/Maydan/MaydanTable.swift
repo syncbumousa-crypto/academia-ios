@@ -1,15 +1,5 @@
 import SwiftUI
 
-/// صفٌّ في جدول الملخّص: مفهومٌ أو ترويسة. و«الملتصق» يتّصل بجاره بلا فسحة فيُقرآن جدولًا واحدًا
-struct TableRow: Identifiable {
-    enum Kind { case head([String]), concept(Concept) }
-    let id: String
-    let kind: Kind
-    var up = false
-    var down = false
-    var isHead: Bool { if case .head = kind { return true }; return false }
-}
-
 /// جدولُ المفاهيم — للقراءة وللكتابة، كما في الكمبيوتر: رقمٌ فمصطلحٌ فمعنى، وترويساتٌ حيث وُضعت، وألوانٌ و«غير مطلوب»
 /// وصفوفٌ ملتصقة. في القراءة نقرتان على خانةٍ تخفيانها؛ وفي التحرير تُكتب الخانةُ في مكانها وأدواتُ صفّها في التذييل
 struct ConceptTable: View {
@@ -59,7 +49,7 @@ struct ConceptTable: View {
 
 private struct TableLine: View {
     @Environment(\.theme) private var theme
-    let row: TableRow
+    let row: ConceptRow
     let state: MaydanState
     let community: Community
     let num: CGFloat
@@ -224,20 +214,6 @@ private struct TableLine: View {
             }
             if it.optional { Stripes().stroke(Color(hex: 0x7f7f7f).opacity(0.16), lineWidth: 2).clipShape(shape) }
         }
-    }
-}
-
-/// خطوطٌ مائلة: «غير مطلوب»
-struct Stripes: Shape {
-    var gap: CGFloat = 9.9
-    func path(in r: CGRect) -> Path {
-        var p = Path()
-        var x = r.minX - r.height
-        while x < r.maxX {
-            p.move(to: CGPoint(x: x, y: r.maxY)); p.addLine(to: CGPoint(x: x + r.height, y: r.minY))
-            x += gap
-        }
-        return p
     }
 }
 

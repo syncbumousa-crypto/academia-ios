@@ -104,7 +104,7 @@ final class CourseStore {
 
     /// `PUT /posts` — مساهمةٌ واحدة لكل قسم. ٤٠٩ `duplicate` ⇐ أعد الجلب وتبنَّ معرّف الخادم.
     @discardableResult
-    func publish(sec: PostSection, data: JSONValue, visibility: Visibility, me: String) async throws -> Post {
+    func publish(sec: PostSection, data: JSONValue, visibility: PostVisibility, me: String) async throws -> Post {
         let id = mine(sec, me: me)?.id ?? "p" + String(UInt64.random(in: 1...UInt64.max), radix: 36)
         struct B: Encodable { let id: String; let code: String; let sec: String; let data: JSONValue; let ts: Int64; let st: String }
         let body = B(id: id, code: key, sec: sec.rawValue, data: data, ts: Stamp.ms(), st: visibility.rawValue)

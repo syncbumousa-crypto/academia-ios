@@ -414,3 +414,57 @@ private struct BottomStop: UIViewRepresentable {
         }
     }
 }
+
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 8
+    /// عرضُه عرضُ أطول سطوره لا عرضُ ما أُعطي
+    var hug = false
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let w = proposal.width ?? 360
+        var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0, wide: CGFloat = 0
+        for s in subviews {
+            let z = Self.size(s, max: w)
+            if x + z.width > w, x > 0 { x = 0; y += row + spacing; row = 0 }
+            wide = max(wide, x + z.width)
+            x += z.width + spacing; row = max(row, z.height)
+        }
+        return CGSize(width: hug ? min(w, wide) : w, height: y + row)
+    }
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0
+        for s in subviews {
+            let z = Self.size(s, max: b.width)
+            if x + z.width > b.width + (hug ? 0.5 : 0), x > 0 { x = 0; y += row + spacing; row = 0 }
+            s.place(at: CGPoint(x: b.minX + x, y: b.minY + y), proposal: ProposedViewSize(z))
+            x += z.width + spacing; row = max(row, z.height)
+        }
+    }
+    /// حجمُ العنصر بلا قيد — إلّا إن زاد على عرض السطر: فيُعطى عرضَ السطر فيقصّ نصَّه بـ«…» (اسم كتابٍ طويل)
+    private static func size(_ s: LayoutSubview, max w: CGFloat) -> CGSize {
+        let z = s.sizeThatFits(.unspecified)
+        guard z.width > w, w > 0 else { return z }
+        let c = s.sizeThatFits(ProposedViewSize(width: w, height: nil))
+        return CGSize(width: min(c.width, w), height: c.height)
+    }
+}
+
+/// «مسح» في ورقة الفلاتر
+struct ClearButton: View {
+    let enabled: Bool
+    let action: () -> Void
+    var body: some View {
+        let rose = Color(hex: 0xd9707f)
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: "xmark").font(.system(size: 10, weight: .bold))
+                Text(L("مسح", "Clear")).font(.postText(size: 14, weight: .semibold))
+            }
+            .foregroundStyle(rose)
+            .padding(.horizontal, 13).frame(height: 30)
+            .background(Capsule().fill(rose.opacity(0.16)))
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.4)
+    }
+}

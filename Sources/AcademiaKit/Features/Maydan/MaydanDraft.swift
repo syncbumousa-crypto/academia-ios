@@ -88,7 +88,7 @@ final class MaydanDraft: Identifiable {
 
     private(set) var cards: [String: JSONValue]
     private(set) var films: [String: JSONValue]
-    private(set) var status: Visibility
+    private(set) var status: PostVisibility
     /// غُيّر فيها شيءٌ عمّا نُشر
     private(set) var changed = false
     private(set) var canUndo = false
@@ -134,12 +134,12 @@ final class MaydanDraft: Identifiable {
         var f = Self.deck(filmsPost?.data?.object ?? [:])
         // شروحٌ وحدَها: عنوانُها وغلافُها وسعرُها في منشورها
         if cardsPost == nil { for k in Self.shared { if let v = f[k] { c[k] = v } } }
-        var st = Visibility(rawValue: cardsPost?.st ?? filmsPost?.st ?? "") ?? .priv
+        var st = PostVisibility(rawValue: cardsPost?.st ?? filmsPost?.st ?? "") ?? .priv
         let key = "draft.\(community.rawValue).\(courseKey).maydan.\(cardsPost?.id ?? "new").\(cardsPost?.ts ?? 0).\(filmsPost?.ts ?? 0)"
         cacheKey = key
         var was = false
         if let s = DiskCache.kept(Saved.self, key: key), let sc = s.cards.object, let sf = s.films.object {
-            c = sc; f = sf; st = Visibility(rawValue: s.st) ?? st; was = true
+            c = sc; f = sf; st = PostVisibility(rawValue: s.st) ?? st; was = true
         }
         cards = c
         films = f
@@ -286,7 +286,7 @@ final class MaydanDraft: Identifiable {
         commit(c, films, key: "cover")
     }
 
-    func setStatus(_ v: Visibility) { status = v; changed = true; save() }
+    func setStatus(_ v: PostVisibility) { status = v; changed = true; save() }
 
     // MARK: المجلدات
 

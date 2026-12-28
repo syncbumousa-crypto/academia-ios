@@ -432,19 +432,3 @@ struct StageFan: View {
         .background(theme.surface)
     }
 }
-
-extension Theme {
-    /// لونُ المجلد كما في الموقع: المختار، وإلّا فمن معرّفه
-    static func folder(_ n: PackNode) -> Color {
-        guard case .folder(let f) = n else { return Color(hex: SourcesData.folderColors[0]) }
-        return folder(f)
-    }
-    static func folder(_ f: PackNode.Folder) -> Color { Color(hex: folderHex(f)) }
-    static func folderHex(_ f: PackNode.Folder) -> UInt32 {
-        let xs = SourcesData.folderColors
-        if let c = f.colorIndex { return xs[((c % xs.count) + xs.count) % xs.count] }
-        var h: UInt32 = 0
-        for u in f.id.utf16 { h = h &* 31 &+ UInt32(u) }
-        return xs[Int(h % UInt32(xs.count))]
-    }
-}

@@ -1,15 +1,5 @@
 import SwiftUI
 
-extension Color {
-    init(hex: UInt32, alpha: Double = 1) {
-        self.init(.sRGB,
-                  red: Double((hex >> 16) & 0xFF) / 255,
-                  green: Double((hex >> 8) & 0xFF) / 255,
-                  blue: Double(hex & 0xFF) / 255,
-                  opacity: alpha)
-    }
-}
-
 /// جلدٌ واحد بقيمٍ تختلف: الأساس «أكاديميا» رماديّ محايد (الجلد المسطّح)،
 /// وكل مجتمع يعيد صبغ الواجهة نفسها — المسلخ بترولي، المدرج سماويّ، الخلية بنفسجيّ وأصفر.
 /// القاعدة من الموقع: **الصبغة في الزجاج لا في الحبر** — النص حبرٌ صلبٌ بتباين ≥ ٤٫٥:١.
@@ -220,4 +210,36 @@ struct ThemeProvider: ViewModifier {
 
 extension View {
     func themed(_ space: Space) -> some View { modifier(ThemeProvider(space: space)) }
+}
+
+/// ألوانُ الألواح كما في الموقع: ‎#252f32‎ والملموسُ ‎#323d40‎ في الداكن، و‎#f1f4f5‎ والأبيض في الفاتح
+struct PaneInk {
+    let dark: Bool
+    var pane: Color { dark ? Color(hex: 0x252f32) : Color(hex: 0xf1f4f5) }
+    var paneOn: Color { dark ? Color(hex: 0x323d40) : .white }
+    var name: Color { dark ? .white : Color(hex: 0x14233f) }
+    var count: Color { dark ? Color(hex: 0xbcd3d8) : Color(hex: 0x5d6b82) }
+    var tri: Color { dark ? Color(hex: 0xcfe0e3) : Color(hex: 0x5d6b82) }
+    var rail: Color { dark ? Color(hex: 0x444c4f) : Color(hex: 0xced9db) }
+    var line: Color { dark ? Color.white.opacity(0.14) : Color(hex: 0x14233f).opacity(0.14) }
+    var soft: Color { dark ? Color.white.opacity(0.62) : Color(hex: 0x5d6b82) }
+    var gold: Color { dark ? Color(hex: 0xe1c172) : Color(hex: 0xa8842e) }
+}
+
+extension Theme { var pack: PaneInk { PaneInk(dark: isDark) } }
+
+extension Theme {
+    /// لونُ المجلد كما في الموقع: المختار، وإلّا فمن معرّفه
+    static func folder(_ n: PackNode) -> Color {
+        guard case .folder(let f) = n else { return Color(hex: SourcesData.folderColors[0]) }
+        return folder(f)
+    }
+    static func folder(_ f: PackNode.Folder) -> Color { Color(hex: folderHex(f)) }
+    static func folderHex(_ f: PackNode.Folder) -> UInt32 {
+        let xs = SourcesData.folderColors
+        if let c = f.colorIndex { return xs[((c % xs.count) + xs.count) % xs.count] }
+        var h: UInt32 = 0
+        for u in f.id.utf16 { h = h &* 31 &+ UInt32(u) }
+        return xs[Int(h % UInt32(xs.count))]
+    }
 }

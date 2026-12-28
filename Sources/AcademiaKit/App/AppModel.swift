@@ -72,6 +72,7 @@ final class AppModel {
         }
         // بعد طيحةٍ: ابدأ من الأساس (المكان المحفوظ قد يكون سببها)
         if CrashReporter.lastReport != nil { space = .hub }
+        if let s = Rehearsal.space { space = s }
         Typeface.current = Typeface.forSpace(space)
     }
 

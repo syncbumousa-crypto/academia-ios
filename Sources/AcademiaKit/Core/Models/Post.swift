@@ -108,7 +108,7 @@ struct LikeResponse: Codable, Sendable { var id: String; var likes: Int; @Lenien
 struct OKResponse: Codable, Sendable { var ok: Bool?; var id: String?; var uid: String? }
 
 /// الظهور: «عامة» · «غير مدرجة» · «خاصة»
-enum Visibility: String, CaseIterable, Identifiable, Sendable {
+enum PostVisibility: String, CaseIterable, Identifiable, Sendable {
     case pub, unlist, priv
     var id: String { rawValue }
     var title: L10n.Pair {

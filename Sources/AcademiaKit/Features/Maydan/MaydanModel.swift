@@ -350,6 +350,8 @@ final class MaydanState {
         if let v = LocalPrefs.get("maydan.view", as: String.self).flatMap(SummaryView.init) { summaryView = v }
         piles = LocalPrefs.get("maydan.piles." + entry.post.id, as: [String: [String: Int]].self) ?? [:]
         if let v = LocalPrefs.get("maydan.book", as: String.self).flatMap(BookMode.init) { bookMode = v }
+        let seen = Rehearsal.areas.filter { !entry.isEmpty($0) }
+        if !seen.isEmpty { open = seen.sorted { $0.order < $1.order } }
     }
 
     @ObservationIgnored private var factsMemo: [String: AreaFacts] = [:]

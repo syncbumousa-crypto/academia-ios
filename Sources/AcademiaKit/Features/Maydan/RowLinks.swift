@@ -1,32 +1,6 @@
 import SwiftUI
 import PDFKit
 
-extension MaydanState {
-    /// ما تطلبه قائمةُ الصفّ فيفتحه لوحُ الملخّص بعد أن تُغلق
-    enum Ask: Equatable { case card(String), exam(String, [String]) }
-
-    /// تظليلاتُ مفهومٍ وحداتٍ (المجموعةُ وحدةٌ واحدة) بترتيبها في المصدر
-    func units(of c: Concept) -> [[HighlightMark]] {
-        var out: [String: [HighlightMark]] = [:], order: [String] = []
-        func top(_ m: HighlightMark) -> Double { m.bars.map(\.top).min() ?? 0 }
-        func before(_ a: HighlightMark, _ b: HighlightMark) -> Bool { (a.source, a.page, top(a)) < (b.source, b.page, top(b)) }
-        for m in entry.pack.marks.filter({ $0.concepts.contains(c.id) || c.key.map($0.concepts.contains) == true }).sorted(by: before) {
-            let k = m.group ?? m.id
-            if out[k] == nil { order.append(k) }
-            out[k, default: []].append(m)
-        }
-        return order.compactMap { out[$0] }
-    }
-
-    /// أسئلةُ البنك المربوطةُ به
-    func questions(of c: Concept) -> [PackNode] {
-        entry.pack.bank.leaves.filter { n in
-            let ls: [String] = { switch n { case .question(let q): return q.links; case .card(let x): return x.links; default: return [] } }()
-            return ls.contains { $0 == c.id || $0 == c.key }
-        }
-    }
-}
-
 /// لمسُ رقم المفهوم: ما رُبط به — تظليلاتُه في المصادر، وأسئلتُه في البنك بدوائر مرّاتك
 struct RowLinks: View {
     @Environment(AppModel.self) private var model
@@ -254,4 +228,60 @@ private struct MarkPicture: View {
             if let c = g.cropping(to: CGRect(x: r.0 * iw, y: r.2 * ih, width: max(1, (r.1 - r.0) * iw), height: max(1, (r.3 - r.2) * ih))) { image = UIImage(cgImage: c) }
         }
     }
+}
+
+/// دائرةُ رقم المفهوم: رقمُه فوق وصحُّه تحت — ضغطُها يعلّمه «أكملته»، وحلقتُها مرحلتُه في الذاكرة
+struct NumberDisc: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    let item: Concept
+    let community: Community
+    var size: CGFloat = 46
+    /// على ورقٍ كريميّ
+    var paper = false
+    /// به: رقمُها يفتح ما رُبط بها، وما تحته يعلّمها
+    var state: MaydanState? = nil
+    @State private var open = false
+
+    var body: some View {
+        let done = PackProgress.shared.isDone(item.recordID)
+        let stage = AcademiaModel.stage(model.study(community).record(item.recordID))
+        let k = size / 46
+        let dark = theme.isDark && !paper
+        let ink: Color = done ? (dark ? Color(hex: 0x8fd0b0) : Color(hex: 0x2f7d5c)) : dark ? Color(hex: 0x93a5a9) : Color(hex: 0x6f7d83)
+        ZStack {
+            Circle().fill(done ? (dark ? Color(hex: 0x2c5a48) : Color(hex: 0xcfe6da)) : dark ? Color(hex: 0x2d3f41) : paper ? Color(hex: 0xd9d5ca) : Color(hex: 0xe3eaec))
+                .frame(width: 37 * k, height: 37 * k)
+            Circle().strokeBorder(done ? (dark ? Color(hex: 0x5fa986) : Color(hex: 0x64a58b)) : paper ? Color(hex: 0x525d62) : theme.stage(stage), lineWidth: 3 * k)
+            VStack(spacing: 2.4 * k) {
+                Text(verbatim: "\(item.number)").font(.digits(size: (item.number > 99 ? 12 : 15) * k))
+                    .frame(height: 13 * k)
+                Rectangle().frame(width: 15 * k, height: 1).opacity(0.45)
+                CheckMark().stroke(style: StrokeStyle(lineWidth: (done ? 2.2 : 1.5) * k, lineCap: .round, lineJoin: .round)).frame(width: 12 * k, height: 11 * k).opacity(done ? 1 : 0.6)
+            }
+            .foregroundStyle(ink)
+            .offset(y: -0.5 * k)
+        }
+        .frame(width: size, height: size)
+        .environment(\.layoutDirection, .leftToRight)
+        .contentShape(Circle())
+        .onTapGesture(perform: toggle)
+        .overlay {
+            if state != nil {
+                VStack(spacing: 0) {
+                    Color.clear.contentShape(Rectangle()).onTapGesture { open = true }
+                    Color.clear.contentShape(Rectangle()).onTapGesture(perform: toggle)
+                }
+                .padding(.horizontal, -5).padding(.vertical, -9)
+            }
+        }
+        .popover(isPresented: $open) { if let state { RowLinks(item: item, state: state, community: community).presentationCompactAdaptation(.popover) } }
+        .sensoryFeedback(.success, trigger: done) { _, n in n }
+        .accessibilityElement().accessibilityAddTraits(.isButton)
+        .accessibilityLabel(done ? L("مكتمل \(item.number)", "Done \(item.number)") : L("علّم \(item.number) مكتملًا", "Mark \(item.number) done"))
+        .accessibilityAction { toggle() }
+        .accessibilityAction(named: L("ما رُبط به", "Linked items")) { if state != nil { open = true } }
+    }
+
+    private func toggle() { withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { PackProgress.shared.toggleDone(item.recordID) } }
 }

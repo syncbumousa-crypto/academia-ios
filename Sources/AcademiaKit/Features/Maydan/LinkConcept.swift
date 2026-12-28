@@ -151,3 +151,43 @@ private struct Shake: GeometryEffect {
     var animatableData: CGFloat { get { times } set { times = newValue } }
     func effectValue(size: CGSize) -> ProjectionTransform { ProjectionTransform(CGAffineTransform(translationX: 5 * CGFloat(sin(Double(times) * .pi * 6)), y: 0)) }
 }
+
+/// شجرةُ المجلدات ليُختار منها
+struct FolderChooser: View {
+    @Environment(\.theme) private var theme
+    let nodes: [PackNode]
+    let value: String?
+    /// يُختار «الجذر» كذلك
+    var root = true
+    let pick: (String?) -> Void
+    private struct Row: Identifiable { let id: String; let node: PackNode; let depth: Int }
+    private var rows: [Row] {
+        func walk(_ ns: [PackNode], _ d: Int) -> [Row] { ns.filter(\.isFolder).flatMap { [Row(id: $0.id, node: $0, depth: d)] + walk($0.children, d + 1) } }
+        return walk(nodes, 0)
+    }
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                if root { line(nil, L("الجذر", "Top level"), theme.pack.count, 0) }
+                ForEach(rows) { r in line(r.id, r.node.title, Theme.folder(r.node), r.depth) }
+            }
+            .padding(8)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(width: 280)
+        .hugHeight(360)
+        .background(theme.surface)
+    }
+    private func line(_ id: String?, _ t: String, _ c: Color, _ d: Int) -> some View {
+        Button { pick(id) } label: {
+            HStack(spacing: 8) {
+                FolderMark(color: c, size: 17)
+                Text(t).font(.postText(size: 13.5, weight: .bold)).foregroundStyle(theme.pack.name).lineLimit(1)
+                Spacer(minLength: 0)
+                if id == value { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(theme.pack.gold) }
+            }
+            .padding(.leading, 8 + CGFloat(d) * 16).padding(.trailing, 8).frame(height: 40).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
