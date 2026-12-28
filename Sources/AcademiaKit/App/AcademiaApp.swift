@@ -51,8 +51,6 @@ public struct AcademiaScene: Scene {
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.layoutDirection) private var dir
-    @State private var showCrash = false
-    @State private var crashText = ""
     /// إن طاح التطبيق في المرّة الماضية: يُعرض التقرير **وحده** أولًا — لا يُرسم شيءٌ قد يطيح ثانيةً قبله
     @State private var gate: String? = CrashReporter.lastReport
 

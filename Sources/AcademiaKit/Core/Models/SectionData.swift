@@ -21,11 +21,7 @@ struct InfoData: Hashable, Sendable {
     var topicList: [InfoTopic] = []
 
     init(_ j: JSONValue?) {
-        topicList = (j?["topics"]?.array ?? []).compactMap { x in
-            let num = x["num"]?.string ?? x["num"]?.int.map(String.init) ?? ""
-            let name = x["name"]?.string ?? ""
-            return num.isEmpty && name.isEmpty ? nil : InfoTopic(num: num, name: name)
-        }
+        topicList = (j?["topics"]?.array ?? []).compactMap(Self.topic)
         topics = topicList.count
         book = j?["book"]?.string
         bookImg = j?["bookImg"]?.string
@@ -33,6 +29,12 @@ struct InfoData: Hashable, Sendable {
         lang = j?["lang"]?.string
         type = j?["type"]?.string
         rel = j?["rel"]?.int
+    }
+
+    private static func topic(_ x: JSONValue) -> InfoTopic? {
+        let num: String = x["num"]?.string ?? ""
+        let name: String = x["name"]?.string ?? ""
+        return num.isEmpty && name.isEmpty ? nil : InfoTopic(num: num, name: name)
     }
 
     var typeLabel: String? {
@@ -64,12 +66,13 @@ struct OfficeHour: Hashable, Sendable {
     static func time(_ v: JSONValue?) -> String {
         if let s = v?.string { return s }
         guard let v else { return "" }
-        let h = Int(v["h"]?.string ?? v["h"]?.int.map(String.init) ?? "") ?? 0
-        let m = v["m"]?.string ?? v["m"]?.int.map { String(format: "%02d", $0) } ?? "00"
-        guard h > 0 || !(v["m"]?.string ?? "").isEmpty else { return "" }
-        let pm = (v["ap"]?.string ?? "am") == "pm"
-        let H = (h % 12) + (pm ? 12 : 0)
-        return String(format: "%02d:", H) + (m.isEmpty ? "00" : m)
+        // (قراءةُ الرقم نصًّا من ‎JSONValue‎ نفسها)
+        let hour: String = v["h"]?.string ?? "", minute: String = v["m"]?.string ?? ""
+        let h: Int = Int(hour) ?? 0
+        guard h > 0 || !minute.isEmpty else { return "" }
+        let noon: Int = v["ap"]?.string == "pm" ? 12 : 0
+        let head: String = String(format: "%02d:", h % 12 + noon)
+        return head + (minute.isEmpty ? "00" : minute)
     }
 
     static let daysAr = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس"]

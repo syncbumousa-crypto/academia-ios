@@ -102,7 +102,6 @@ struct Post: Codable, Identifiable, Hashable, Sendable {
 }
 
 struct PostsResponse: Codable, Sendable { var code: String?; var posts: [Post] }
-struct PostsByCode: Codable, Sendable { var byCode: [String: [Post]] }
 struct CoversResponse: Codable, Sendable { var covers: [Post] }
 
 struct LikeResponse: Codable, Sendable { var id: String; var likes: Int; @LenientBool var liked: Bool }

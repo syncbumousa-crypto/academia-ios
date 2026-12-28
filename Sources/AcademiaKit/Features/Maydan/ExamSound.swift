@@ -39,14 +39,23 @@ enum ExamSound {
         let rate = 44_100.0
         let end = notes.map { $0.at + $0.dur + 0.03 }.max() ?? 0.1
         var pcm = [Double](repeating: 0, count: Int(end * rate))
+        let rise = 0.012, floor = 0.0001
         for n in notes {
             let from = Int(n.at * rate), count = Int(n.dur * rate)
             // قدرُ المتصفّح خافتٌ في مكبّر الجوّال: يُضاعَف
-            let top = n.vol * 4
+            let top: Double = n.vol * 4
+            let fall: Double = max(0.001, n.dur - rise)
             for i in 0..<count where from + i < pcm.count {
-                let t = Double(i) / rate, x = (n.hz * t).truncatingRemainder(dividingBy: 1)
-                let w: Double = n.wave == .sine ? sin(2 * .pi * x) : n.wave == .square ? (x < 0.5 ? 1 : -1) : (x < 0.5 ? 4 * x - 1 : 3 - 4 * x)
-                let env = t < 0.012 ? 0.0001 * pow(top / 0.0001, t / 0.012) : top * pow(0.0001 / top, (t - 0.012) / max(0.001, n.dur - 0.012))
+                let t: Double = Double(i) / rate
+                let x: Double = (n.hz * t).truncatingRemainder(dividingBy: 1)
+                let w: Double
+                switch n.wave {
+                case .sine: w = sin(2 * Double.pi * x)
+                case .square: w = x < 0.5 ? 1 : -1
+                default: w = x < 0.5 ? 4 * x - 1 : 3 - 4 * x
+                }
+                let env: Double
+                if t < rise { env = floor * pow(top / floor, t / rise) } else { env = top * pow(floor / top, (t - rise) / fall) }
                 pcm[from + i] += w * env
             }
         }
@@ -57,7 +66,7 @@ enum ExamSound {
         d.append(contentsOf: Array("RIFF".utf8)); put32(36 + bytes); d.append(contentsOf: Array("WAVEfmt ".utf8))
         put32(16); put16(1); put16(1); put32(Int(rate)); put32(Int(rate) * 2); put16(2); put16(16)
         d.append(contentsOf: Array("data".utf8)); put32(bytes)
-        for v in pcm { put16(Int(max(-1, min(1, v)) * 32_767)) }
+        for v in pcm { let c: Double = max(-1, min(1, v)); put16(Int(c * 32_767)) }
         return d
     }
 }

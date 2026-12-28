@@ -55,25 +55,6 @@ struct PressScale: ButtonStyle {
     }
 }
 
-/// توهّج الرأس: دائرتان شعاعيتان (بترولي وذهبي) في زاوية البداية — `body::before` في mobile.css
-struct TopGlow: View {
-    @Environment(\.theme) private var theme
-    @Environment(\.layoutDirection) private var dir
-    var body: some View {
-        GeometryReader { g in
-            let lead: UnitPoint = dir == .rightToLeft ? .topTrailing : .topLeading
-            ZStack {
-                RadialGradient(colors: [theme.glowA, .clear], center: lead, startRadius: 0, endRadius: min(g.size.width, 380))
-                RadialGradient(colors: [theme.glowB, .clear], center: UnitPoint(x: dir == .rightToLeft ? 0.3 : 0.7, y: 0.14), startRadius: 0, endRadius: 200)
-            }
-            .frame(height: 460)
-            .frame(maxHeight: .infinity, alignment: .top)
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-    }
-}
-
 /// خلفية الشاشة: الأرضية + التوهّج
 /// أرضٌ صافية — بلا توهّجات. لونها من **المكان الحالي** لا من الشاشة نفسها:
 /// فالمغادَر والقادم يتلوّنان معًا باللون نفسه، فلا تمرّ الأرض بالأسود أثناء الانتقال.
@@ -109,23 +90,6 @@ extension View {
         }
         #else
         fallback(self)
-        #endif
-    }
-}
-
-/// حاويةٌ تجمع الزجاج المتجاور فيمتزج وينساب بعضه في بعض (iOS 26)
-struct LiquidGlassGroup<C: View>: View {
-    var spacing: CGFloat = 16
-    @ViewBuilder var content: C
-    var body: some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            GlassEffectContainer(spacing: spacing) { content }
-        } else {
-            content
-        }
-        #else
-        content
         #endif
     }
 }

@@ -2,47 +2,6 @@ import SwiftUI
 import ImageIO
 import UIKit
 
-/// المبدّل ذو الكبسولة الذهبية — «المكتبة / الركن / الاختبارات» في رأس الجوال.
-/// المختار تدرّجٌ ذهبيّ ونصّه كحليّ داكن في الجلدين، والكبسولة الواحدة **تنزلق** (لا تُستبدل).
-struct GoldSegment<T: Hashable>: View {
-    @Environment(\.theme) private var theme
-    @Namespace private var ns
-    let items: [(T, String)]
-    @Binding var selection: T
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(items.indices, id: \.self) { i in
-                let item = items[i]
-                let on = item.0 == selection
-                Button {
-                    withAnimation(Motion.morph) { selection = item.0 }
-                } label: {
-                    Text(item.1)
-                        .font(.plex(size: 13, weight: on ? .bold : .semibold))
-                        .foregroundStyle(on ? theme.onAccent : (theme.isDark ? Color(hex: 0xa9c0c4) : Color(hex: 0x5d6b82)))
-                        .lineLimit(1)
-                        .padding(.horizontal, 14)
-                        .frame(height: 32)
-                        .frame(maxWidth: .infinity)
-                        .background {
-                            if on {
-                                Capsule().fill(theme.pill)
-                                    .shadow(color: .black.opacity(0.18), radius: 4, y: 2)
-                                    .matchedGeometryEffect(id: "pill", in: ns)
-                            }
-                        }
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(on ? .isSelected : [])
-            }
-        }
-        .padding(3)
-        .background(Capsule().fill(theme.isDark ? Color(hex: 0x768a8f, alpha: 0.16) : Color(hex: 0x14233f, alpha: 0.06)))
-    }
-}
-
 /// قرص الملف الشخصي الذهبي (٣٦ نقطة)
 struct ProfileDisc: View {
     @Environment(\.theme) private var theme
@@ -66,49 +25,27 @@ struct ProfileDisc: View {
     }
 }
 
-/// شريحة اختيار (تصنيفات، أترام، فلاتر) — العدد بجانبها، والصفرية مطفأة
-/// جلود الشريحة المختارة داخل ورقة التصنيفات — تُجرَّب من أعلاها
-enum ChipSkin: String, CaseIterable, Identifiable {
-    case gold, petrolGlow, outline, glass, softGold, ink
-    var id: String { rawValue }
-    var title: L10n.Pair {
-        switch self {
-        case .gold: .init("ذهبي ممتلئ", "Solid gold")
-        case .petrolGlow: .init("بتروليّ مضيء", "Petrol glow")
-        case .outline: .init("إطار ذهبي", "Gold outline")
-        case .glass: .init("زجاجي", "Glass")
-        case .softGold: .init("ذهبي ناعم", "Soft gold")
-        case .ink: .init("أبيض", "White")
-        }
-    }
-}
-
+/// شريحة اختيار (تصنيفات، أترام، فلاتر) — العدد بجانبها، والصفرية مطفأة.
+/// داخل ورقة الفلاتر (حيث خطّ المساهمات): «ذهبيّ ناعم»، وخارجها الذهبيّ الممتلئ المعتاد
 struct Chip: View {
     @Environment(\.theme) private var theme
-    @Environment(\.usePostFont) private var postFont
-    @Environment(\.chipSkinOverride) private var forcedSkin
-    @AppStorage("chipSkin") private var skinRaw = ChipSkin.gold.rawValue
+    @Environment(\.usePostFont) private var soft
     let title: String
     var count: Int? = nil
     var selected: Bool
     var action: () -> Void
 
-    /// الجلد لا يُطبَّق إلا داخل الورقة (حيث خطّ المساهمات) — وخارجها الذهبيّ المعتاد
-    /// داخل ورقة الفلاتر: «ذهبيّ ناعم» مقرَّر — وخارجها الذهبيّ الممتلئ المعتاد
-    private var skin: ChipSkin { forcedSkin ?? (postFont ? .softGold : .gold) }
-
     var body: some View {
         Button(action: action) {
             HStack(spacing: 4) {
-                Text(title).font(postFont ? .postText(size: 13, weight: selected ? .bold : .semibold) : .plex(.footnote, weight: selected ? .bold : .semibold))
-                if let count { Text("(\(count))").font(postFont ? .postText(size: 11) : .plex(.caption2)).monospacedDigit().opacity(0.7) }
+                Text(title).font(titleFont)
+                if let count { Text("(\(count))").font(soft ? .postText(size: 11) : .plex(.caption2)).monospacedDigit().opacity(0.7) }
             }
             .padding(.horizontal, 12)
             .frame(height: 32)
-            .foregroundStyle(selected ? selectedInk : theme.ink)
-            .background { if selected { selectedFill } else { Capsule().fill(theme.ink.opacity(0.07)) } }
-            .overlay { if selected { selectedEdge } }
-            .shadow(color: selected && skin == .petrolGlow ? theme.tint.opacity(0.7) : .clear, radius: 8)
+            .foregroundStyle(ink)
+            .background(Capsule().fill(ground))
+            .overlay { if selected && soft { Capsule().strokeBorder(gold.opacity(0.45), lineWidth: 1) } }
         }
         .buttonStyle(.plain)
         .disabled(count == 0 && !selected)
@@ -116,36 +53,20 @@ struct Chip: View {
         .animation(.smooth(duration: 0.2), value: selected)
     }
 
+    private var titleFont: Font {
+        let w: Font.Weight = selected ? .bold : .semibold
+        return soft ? .postText(size: 13, weight: w) : .plex(.footnote, weight: w)
+    }
     private var gold: Color { theme.isDark ? Color(hex: 0xe1c172) : theme.gold }
-
-    private var selectedInk: Color {
-        switch skin {
-        case .gold: theme.isDark ? theme.onAccent : .white
-        case .petrolGlow, .glass: .white
-        case .outline, .softGold: gold
-        case .ink: theme.isDark ? Color(hex: 0x10242b) : .white
-        }
+    private var ink: Color {
+        if !selected { return theme.ink }
+        if soft { return gold }
+        return theme.isDark ? theme.onAccent : .white
     }
-
-    @ViewBuilder private var selectedFill: some View {
-        switch skin {
-        case .gold: Capsule().fill(theme.isDark ? AnyShapeStyle(theme.pill) : AnyShapeStyle(theme.tint))
-        case .petrolGlow: Capsule().fill(LinearGradient(colors: [theme.tint.mix(with: .white, by: 0.18), theme.tint], startPoint: .top, endPoint: .bottom))
-        case .outline: Capsule().fill(gold.opacity(0.06))
-        case .glass: Capsule().fill(.white.opacity(0.18))
-        case .softGold: Capsule().fill(gold.opacity(0.2))
-        case .ink: Capsule().fill(theme.isDark ? Color.white : theme.ink)
-        }
-    }
-
-    @ViewBuilder private var selectedEdge: some View {
-        switch skin {
-        case .outline: Capsule().strokeBorder(gold, lineWidth: 1.5)
-        case .glass: Capsule().strokeBorder(LinearGradient(colors: [.white.opacity(0.6), .white.opacity(0.12)], startPoint: .top, endPoint: .bottom), lineWidth: 1)
-        case .softGold: Capsule().strokeBorder(gold.opacity(0.45), lineWidth: 1)
-        case .petrolGlow: Capsule().strokeBorder(.white.opacity(0.22), lineWidth: 1)
-        default: EmptyView()
-        }
+    private var ground: AnyShapeStyle {
+        if !selected { return AnyShapeStyle(theme.ink.opacity(0.07)) }
+        if soft { return AnyShapeStyle(gold.opacity(0.2)) }
+        return theme.isDark ? AnyShapeStyle(theme.pill) : AnyShapeStyle(theme.tint)
     }
 }
 
@@ -342,24 +263,6 @@ struct EmptyHint: View {
     }
 }
 
-/// الكبسولة الموجّهة: «اختر قسمًا من فوق لتظهر مساهماته»
-struct PickHint: View {
-    @Environment(\.theme) private var theme
-    let text: String
-    var body: some View {
-        ZStack {
-            SkeletonRows(count: 3).blur(radius: 3).opacity(0.7)
-            HStack(spacing: 8) {
-                Image(systemName: "arrow.up").font(.system(size: 13, weight: .bold)).foregroundStyle(theme.tintText)
-                Text(text).font(.plex(.footnote, weight: .semibold)).foregroundStyle(theme.ink)
-            }
-            .padding(.horizontal, 16).frame(height: 44)
-            .glassRounded(14)
-        }
-        .padding(.horizontal)
-    }
-}
-
 /// علامة أكاديميا: النجمة وفي فراغها الثعلب — أصل متّجه `Mark` بلونٍ واحد
 struct AcademiaMark: View {
     var size: CGFloat = 26
@@ -367,28 +270,6 @@ struct AcademiaMark: View {
         Image("Mark", bundle: .app).renderingMode(.template).resizable().scaledToFit().frame(width: size, height: size)
     }
 }
-
-/// نافذة «للأعضاء» — تُعرض حين يضغط الزائر ما يحتاج حسابًا
-struct MemberGateBanner: View {
-    @Environment(\.theme) private var theme
-    let message: String
-    var onJoin: () -> Void
-    var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "lock.fill").foregroundStyle(theme.gold)
-            Text(message).font(.plex(.footnote, weight: .semibold)).foregroundStyle(theme.ink)
-            Spacer(minLength: 6)
-            Button(L("أنشئ حسابك", "Create account"), action: onJoin)
-                .font(.plex(.footnote, weight: .bold))
-                .padding(.horizontal, 12).frame(height: 32)
-                .background(Capsule().fill(theme.pill))
-                .foregroundStyle(theme.onAccent)
-        }
-        .padding(12)
-        .glassRounded(18)
-    }
-}
-
 
 /// أيقونات شريط الأقسام والساحات **من الموقع نفسه** (‎TAB_IC2‎): لكلٍّ وجهان — خطٌّ وهو غير مختار، وملءٌ وهو مختار
 struct SiteIcon: View {
@@ -488,72 +369,12 @@ extension View {
     }
 }
 
-/// حقل كتابةٍ محاذاته **مفروضةٌ صراحةً**: يمينًا بالعربي ويسارًا بالإنجليزي، للنصّ والعبارة الدالّة معًا —
-/// لا «طبيعيّ» يتبع لغة الجهاز ولا ترجمةٌ من SwiftUI قد تُخطئ
-struct AlignedTextField: UIViewRepresentable {
-    let placeholder: String
-    @Binding var text: String
-    var font: UIFont
-    var textColor: UIColor
-    var placeholderColor: UIColor
-    var capitalization: UITextAutocapitalizationType = .none
-    var onSubmit: () -> Void = {}
-
-    func makeUIView(context: Context) -> UITextField {
-        let f = UITextField()
-        f.delegate = context.coordinator
-        f.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .editingChanged)
-        f.autocorrectionType = .no
-        f.returnKeyType = .search
-        f.clearButtonMode = .never
-        f.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        f.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        return f
-    }
-
-    func updateUIView(_ f: UITextField, context: Context) {
-        context.coordinator.parent = self
-        let ar = L10n.current == .ar
-        f.semanticContentAttribute = ar ? .forceRightToLeft : .forceLeftToRight
-        f.textAlignment = ar ? .right : .left
-        f.font = font
-        f.textColor = textColor
-        f.autocapitalizationType = capitalization
-        let para = NSMutableParagraphStyle()
-        para.alignment = ar ? .right : .left
-        para.baseWritingDirection = ar ? .rightToLeft : .leftToRight
-        f.attributedPlaceholder = NSAttributedString(string: placeholder, attributes: [
-            .font: font, .foregroundColor: placeholderColor, .paragraphStyle: para,
-        ])
-        if f.text != text { f.text = text }
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
-
-    final class Coordinator: NSObject, UITextFieldDelegate {
-        var parent: AlignedTextField
-        init(_ p: AlignedTextField) { parent = p }
-        @objc func changed(_ f: UITextField) { parent.text = f.text ?? "" }
-        func textFieldShouldReturn(_ f: UITextField) -> Bool { parent.onSubmit(); f.resignFirstResponder(); return true }
-    }
-}
-
-
 /// نصوصٌ بخطّ المساهمات (IBM Plex) داخل ورقةٍ أو قائمة — تقرؤه الشرائح
 private struct UsePostFontKey: EnvironmentKey { static let defaultValue = false }
 extension EnvironmentValues {
     var usePostFont: Bool {
         get { self[UsePostFontKey.self] }
         set { self[UsePostFontKey.self] = newValue }
-    }
-}
-
-private struct ChipSkinOverrideKey: EnvironmentKey { static let defaultValue: ChipSkin? = nil }
-extension EnvironmentValues {
-    /// معاينة جلدٍ بعينه (أزرار التجربة تعرض كلٌّ جلدَه)
-    var chipSkinOverride: ChipSkin? {
-        get { self[ChipSkinOverrideKey.self] }
-        set { self[ChipSkinOverrideKey.self] = newValue }
     }
 }
 

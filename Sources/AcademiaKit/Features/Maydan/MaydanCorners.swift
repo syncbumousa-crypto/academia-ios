@@ -136,10 +136,12 @@ private struct BeadShape: Shape {
         let R: CGFloat = 16, arm: CGFloat = 6.6
         let arc = R * .pi / 2, whole = 2 * arm + arc
         for i in 0..<5 where only == nil ? i != 2 : i == only {
-            let raw = min(1, max(0, 1.45 * u - 0.45 * abs(Double(i) - 2) / 2))
-            let e = raw < 0.5 ? 4 * raw * raw * raw : 1 - pow(-2 * raw + 2, 3) / 2
-            let t = CGFloat(e), mid = i == 2
-            let s = whole * CGFloat(i) / 4
+            let late: Double = 0.225 * abs(Double(i) - 2)
+            let raw: Double = min(1, max(0, 1.45 * u - late))
+            let e: Double
+            if raw < 0.5 { e = 4 * raw * raw * raw } else { let k: Double = 2 - 2 * raw; e = 1 - k * k * k / 2 }
+            let t: CGFloat = CGFloat(e), mid = i == 2
+            let s: CGFloat = whole * CGFloat(i) / 4
             // الموضعُ والعموديُّ على الحدّ (إلى الخارج)
             var c = CGPoint.zero, nx: CGFloat = 0, ny: CGFloat = 0
             if s <= arm { c = CGPoint(x: r.minX, y: r.minY + R + arm - s); nx = -1 }
@@ -151,8 +153,10 @@ private struct BeadShape: Shape {
             }
             let shift: CGFloat = mid ? 1.2 * t : 0
             c.x += nx * shift; c.y += ny * shift
-            let w = 4.6 + (2 - 4.6) * t + 2 * grow
-            let l = 4.6 + ((mid ? 9.18 : 5.38) - 4.6) * t + 2 * grow
+            let halo: CGFloat = 4.6 + grow + grow
+            let tall: CGFloat = mid ? 4.58 : 0.78
+            let w: CGFloat = halo - 2.6 * t
+            let l: CGFloat = halo + tall * t
             let bar = Path(roundedRect: CGRect(x: -w / 2, y: -l / 2, width: w, height: l), cornerRadius: w / 2)
             // طولُ الشرطة مع العموديّ
             let ang = atan2(Double(ny), Double(nx)) + .pi / 2

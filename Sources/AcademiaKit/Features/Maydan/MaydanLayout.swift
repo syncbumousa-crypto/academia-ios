@@ -34,7 +34,8 @@ struct PaneVec: VectorArithmetic, Sendable {
         let nl = max(0, v[I.nl]), nr = max(0, v[I.nr])
         guard br - bl > 0.5, bot - top > 0.5 else { return Path() }
         // قامةُ الشقّ تنمو مع عرضه حتى أيقونةٍ واحدة — فيخرج من الزاوية لا من الحافّة
-        let hl = min(Self.notchHeight * min(1, nl / 40), (bot - top) / 2), hr = min(Self.notchHeight * min(1, nr / 40), (bot - top) / 2)
+        let half: Double = (bot - top) / 2
+        let hl: Double = min(Self.notchHeight * min(1, nl / 40), half), hr: Double = min(Self.notchHeight * min(1, nr / 40), half)
         let q: [(Double, Double, Double)] = [
             (bl, top, 16), (br, top, 16), (br, bb, 16), (sr, bb, 14),
             (sr, bot - hr, 16), (sr - nr, bot - hr, 12), (sr - nr, bot, 16),
@@ -44,31 +45,39 @@ struct PaneVec: VectorArithmetic, Sendable {
         return Self.rounded(q)
     }
 
+    /// زاوية: موضعُها ونصفُ قطرها
+    typealias Corner = (Double, Double, Double)
+    private static func span(_ a: Corner, _ b: Corner) -> Double {
+        let dx: Double = abs(a.0 - b.0), dy: Double = abs(a.1 - b.1)
+        return dx + dy
+    }
+
     /// مضلّعٌ بزوايا مدوّرة، محدّبةً كانت أو مقعّرة؛ ونصفُ القطر ينكمش بقدر ما يتّسع له ضلعاه
-    static func rounded(_ q: [(Double, Double, Double)]) -> Path {
+    static func rounded(_ q: [Corner]) -> Path {
         // النقاطُ المتطابقة تُطوى: لا زاويةَ بين ضلعين أحدُهما بلا طول
-        var pts: [(Double, Double, Double)] = []
+        var pts: [Corner] = []
         for p in q {
-            if let l = pts.last, abs(l.0 - p.0) + abs(l.1 - p.1) < 0.05 { continue }
+            if let l = pts.last, span(l, p) < 0.05 { continue }
             pts.append(p)
         }
-        if let a = pts.first, let b = pts.last, pts.count > 1, abs(a.0 - b.0) + abs(a.1 - b.1) < 0.05 { pts.removeLast() }
+        if pts.count > 1, span(pts[0], pts[pts.count - 1]) < 0.05 { pts.removeLast() }
         let n = pts.count
         guard n >= 3 else { return Path() }
-        var len = [Double](repeating: 0, count: n)
-        for i in 0..<n { let j = (i + 1) % n; len[i] = abs(pts[j].0 - pts[i].0) + abs(pts[j].1 - pts[i].1) }
-        var rad = [Double](repeating: 0, count: n)
+        var len = [Double](repeating: 0, count: n), want = len
         for i in 0..<n {
-            let h = (i + n - 1) % n, j = (i + 1) % n
+            let a = pts[(i + n - 1) % n], b = pts[i], c = pts[(i + 1) % n]
+            len[i] = span(b, c)
             // زاويةٌ على استقامة: بلا قوس
-            let cross = (pts[i].0 - pts[h].0) * (pts[j].1 - pts[i].1) - (pts[i].1 - pts[h].1) * (pts[j].0 - pts[i].0)
-            rad[i] = abs(cross) < 0.01 ? 0 : pts[i].2
+            let one: Double = (b.0 - a.0) * (c.1 - b.1)
+            let two: Double = (b.1 - a.1) * (c.0 - b.0)
+            want[i] = abs(one - two) < 0.01 ? 0 : b.2
         }
-        let want = rad
+        var rad = want
         for i in 0..<n {
             let h = (i + n - 1) % n, j = (i + 1) % n
-            let fa = want[h] + want[i] > 0 ? min(1, len[h] / (want[h] + want[i])) : 1
-            let fb = want[i] + want[j] > 0 ? min(1, len[i] / (want[i] + want[j])) : 1
+            let before: Double = want[h] + want[i], after: Double = want[i] + want[j]
+            let fa: Double = before > 0 ? min(1, len[h] / before) : 1
+            let fb: Double = after > 0 ? min(1, len[i] / after) : 1
             rad[i] = want[i] * min(fa, fb)
         }
         var p = Path()
@@ -166,19 +175,21 @@ struct BoardLayout {
         }
 
         // ارتفاعُ كلّ صفّ
-        var hs: [CGFloat] = rows.map { r in
-            let notch = r.contains { starts[$0] != nil || ends[$0] != nil }
-            if let own = r.first.flatMap({ state.rowHeights[$0] }) { return min(max(own, 170), 900) }
-            let ns = r.map { natural($0) }
-            guard ns.allSatisfy({ $0 != nil }) else { return limit + (r.contains(.summary) ? bandHeight - 57 : 0) }
-            let n = ns.compactMap { $0 }.max() ?? limit
-            return min(limit, max(170, n + (notch ? 30 : 0)))
+        var hs: [CGFloat] = []
+        for r in rows {
+            if let f = r.first, let own = state.rowHeights[f] { hs.append(min(max(own, 170), 900)); continue }
+            let ns: [CGFloat] = r.compactMap { natural($0) }
+            guard ns.count == r.count else { hs.append(r.contains(.summary) ? limit + bandHeight - 57 : limit); continue }
+            let notch: Bool = r.contains { starts[$0] != nil || ends[$0] != nil }
+            let own: CGFloat = (ns.max() ?? limit) + (notch ? 30 : 0)
+            hs.append(min(limit, max(170, own)))
         }
         if let fill, !hs.isEmpty {
-            let free = fill - gap * CGFloat(hs.count - 1)
-            let sum = hs.reduce(0, +)
+            let free: CGFloat = fill - gap * CGFloat(hs.count - 1)
+            let sum: CGFloat = hs.reduce(0, +)
             // الصفوفُ تتقاسم الشاشة، ولا يقلّ صفٌّ عن ٢٦٠ — فتُمرَّر اللوحةُ حينها
-            hs = hs.map { max(hs.count > 1 ? 260 : 0, $0 / sum * free) }
+            let least: CGFloat = hs.count > 1 ? 260 : 0
+            hs = hs.map { h -> CGFloat in max(least, h / sum * free) }
         }
 
         // من البداية إلى النهاية: ‎s‎ بُعدٌ عن حافّة البداية

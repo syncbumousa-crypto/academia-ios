@@ -187,7 +187,9 @@ struct StatsView: View {
     private func streak(_ act: [String: [Int]]) -> Int {
         var n = 0
         var d = Date()
-        while let v = act[Activity.day(d)], (v.first ?? 0) + (v.dropFirst().first ?? 0) > 0 {
+        while let v: [Int] = act[Activity.day(d)] {
+            let answers: Int = v.first ?? 0, seconds: Int = v.count > 1 ? v[1] : 0
+            guard answers + seconds > 0 else { break }
             n += 1
             d = Calendar.current.date(byAdding: .day, value: -1, to: d) ?? d
         }
@@ -198,6 +200,14 @@ struct StatsView: View {
 struct YearHeatmap: View {
     @Environment(\.theme) private var theme
     let activity: [String: [Int]]
+
+    /// درجةُ اليوم من ٠ إلى ٤ نسبةً إلى أنشط أيّامه
+    private func level(_ day: Date, _ top: Int) -> Int {
+        let v: Int = activity[Activity.day(day)]?.first ?? 0
+        if v == 0 { return 0 }
+        let part: Double = Double(v) / Double(top) * 3.99
+        return min(4, 1 + Int(part))
+    }
 
     var body: some View {
         let weeks = 53
@@ -216,10 +226,9 @@ struct YearHeatmap: View {
                     ForEach(0..<weeks, id: \.self) { w in
                         VStack(spacing: 3) {
                             ForEach(0..<7, id: \.self) { d in
-                                let day = cal.date(byAdding: .day, value: w * 7 + d, to: first) ?? today
-                                let v = activity[Activity.day(day)]?.first ?? 0
-                                let lvl = v == 0 ? 0 : min(4, 1 + Int(Double(v) / Double(maxV) * 3.99))
-                                RoundedRectangle(cornerRadius: 2.5).fill(day > today ? Color.clear : theme.heat(lvl)).frame(width: 11, height: 11)
+                                let day: Date = cal.date(byAdding: .day, value: w * 7 + d, to: first) ?? today
+                                let tint: Color = day > today ? Color.clear : theme.heat(level(day, maxV))
+                                RoundedRectangle(cornerRadius: 2.5).fill(tint).frame(width: 11, height: 11)
                             }
                         }
                     }

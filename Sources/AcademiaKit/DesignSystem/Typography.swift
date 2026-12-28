@@ -190,11 +190,6 @@ extension Font {
     static func digits(size: CGFloat) -> Font { .custom("CaffieLofie", size: size) }
 }
 
-/// سلّم المسافات (شبكة الموقع الكثيفة بخطوة ٢) والأنصاف
-enum Space_ {
-    static let xxs: CGFloat = 2, xs: CGFloat = 4, s: CGFloat = 6, m: CGFloat = 8, l: CGFloat = 12, xl: CGFloat = 16, xxl: CGFloat = 24, xxxl: CGFloat = 32
-}
-
 enum Radius {
     static var chip: CGFloat { Live.num("radius.chip", 8) }
     static var row: CGFloat { Live.num("radius.row", 14) }

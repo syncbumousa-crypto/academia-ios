@@ -44,7 +44,8 @@ struct BoardPlan {
                     var k = 0
                     for i in 1..<max(1, cols) where ys[i] < ys[k] - 1 { k = i }
                     let h = height(x.0)
-                    rel[x.0] = CGRect(x: -CGFloat(k + 1) * Self.wide - CGFloat(k) * Self.gapX, y: ys[k], width: Self.wide, height: h)
+                    let left: CGFloat = CGFloat(k + 1) * Self.wide + CGFloat(k) * Self.gapX
+                    rel[x.0] = CGRect(x: -left, y: ys[k], width: Self.wide, height: h)
                     ys[k] += h + Self.gapY
                     loose.insert(x.0)
                 }

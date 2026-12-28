@@ -147,9 +147,4 @@ actor APIClient {
         c?.queryItems = [URLQueryItem(name: "u", value: url.absoluteString)]
         return c?.url
     }
-
-    /// صور البطائق تُخبز ثلاثًا: `original/` ⇐ `light/` أو `dark/` حسب الجلد
-    static func cardImageVariant(_ html: String, dark: Bool) -> String {
-        html.replacingOccurrences(of: "assets/cards/original/", with: "assets/cards/\(dark ? "dark" : "light")/")
-    }
 }

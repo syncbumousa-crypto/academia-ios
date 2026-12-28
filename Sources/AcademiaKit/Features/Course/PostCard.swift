@@ -818,8 +818,6 @@ struct ClampedText: View {
 
     /// القصّ بمقياس الكمبيوتر لا الجهاز: كمّيّة الكلام الظاهرة هي نفسها في الآيفون والآيباد والموقع —
     /// ما يسعه سطران في عمود القراءة على الكمبيوتر (‎.post-ytmain‎: عرض ٨٢٠ وخطّ ١٧) — ثمّ يلتفّ على عرض الجهاز كيف شاء
-    private static var refWidth: CGFloat { Live.num("clamp.width", 820) }
-    private static var refSize: CGFloat { Live.num("clamp.size", 17) }
     private var uiFont: UIFont {
         UIFont(name: Typeface.plex.body(.regular), size: size) ?? .systemFont(ofSize: size)
     }
@@ -959,7 +957,7 @@ struct DoctorFiltersSheet: View {
                 HStack {
                     Text(L("الفلاتر", "Filters")).font(.postText(size: 20, weight: .bold)).foregroundStyle(theme.ink)
                     Spacer()
-                    ClearButton(skin: .rose, enabled: sort != .best || !query.isEmpty || term != nil || doctor != nil) {
+                    ClearButton(enabled: sort != .best || !query.isEmpty || term != nil || doctor != nil) {
                         sort = .best; query = ""; term = nil; doctor = nil
                     }
                 }

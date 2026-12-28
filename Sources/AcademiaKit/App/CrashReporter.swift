@@ -93,40 +93,6 @@ enum CrashReporter {
     }
 }
 
-/// شاشة التقرير: تظهر مرة بعد الطيحة، بنسخٍ ومشاركة
-struct CrashReportSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    let report: String
-    @State private var copied = false
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("التطبيق طاح في المرّة الماضية. انسخ هذا وأرسله لي:")
-                        .font(.headline)
-                    Text(report)
-                        .font(.system(.caption, design: .monospaced))
-                        .textSelection(.enabled)
-                        .environment(\.layoutDirection, .leftToRight)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(10)
-                        .background(RoundedRectangle(cornerRadius: 10).fill(Color.gray.opacity(0.15)))
-                }
-                .padding()
-            }
-            .navigationTitle("تقرير الطيحة")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("إغلاق") { CrashReporter.clearReport(); dismiss() } }
-                ToolbarItem(placement: .primaryAction) {
-                    Button(copied ? "نُسخ ✓" : "انسخ") { UIPasteboard.general.string = report; copied = true }
-                }
-            }
-        }
-    }
-}
-
 /// شاشة البوّابة: التقرير بملء الشاشة، وزرّ نسخ، و«متابعة» تفتح التطبيق
 struct CrashGate: View {
     let report: String

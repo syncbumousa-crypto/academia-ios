@@ -525,24 +525,35 @@ private struct PaperEdges: View {
     static func step(_ n: Int, _ side: CGFloat) -> CGFloat { min(4, 36 / CGFloat(max(1, n - 1))) * min(1, side / 300) }
 
     var body: some View {
-        let n = count, s = side, dy = Self.step(n, s)
-        let paper = PaperFace.paper(theme.isDark), edge = PaperFace.edge(theme.isDark)
-        let room: CGFloat = 26
-        let stride = max(1, Int((Double(n - 1) / 10).rounded(.up)))
-        Canvas { ctx, sz in
-            guard n > 1 else { return }
-            for i in Swift.stride(from: n - 1, through: 1, by: -1) where i <= 10 || i == n - 1 || i % stride == 0 {
-                var c = ctx
-                c.translateBy(x: sz.width / 2 + Self.drift(i), y: sz.height / 2 + CGFloat(i) * dy)
-                c.rotate(by: .degrees(Self.lean(i)))
-                let p = PaperShape(tab: PaperFace.tab).path(in: CGRect(x: -s / 2, y: -s / 2, width: s, height: s))
-                c.fill(p, with: .color(paper))
-                c.fill(p, with: .color(.black.opacity(min(0.3, Double(i) * 0.014))))
-                c.stroke(p, with: .color(edge), lineWidth: 0.8)
-            }
+        // حول الورقة متّسعٌ لميل ما تحتها وإزاحته. والمقاسات بأنواعها الصريحة: كانت أبطأَ سطرٍ على المترجم في التطبيق كلّه
+        let lift: CGFloat = side * PaperShape.rise
+        let wide: CGFloat = side + 52
+        let tall: CGFloat = side + lift + lift + 88
+        let shade: Color = Color.black.opacity(theme.isDark ? 0.42 : 0.18)
+        Canvas { ctx, size in edges(ctx, size) }
+            .frame(width: wide, height: tall)
+            .shadow(color: shade, radius: 14, y: 10)
+    }
+
+    private func edges(_ ctx: GraphicsContext, _ size: CGSize) {
+        let n = count
+        guard n > 1 else { return }
+        let paper: Color = PaperFace.paper(theme.isDark), edge: Color = PaperFace.edge(theme.isDark)
+        let dy: CGFloat = Self.step(n, side), half: CGFloat = side / 2
+        let sheet: Path = PaperShape(tab: PaperFace.tab).path(in: CGRect(x: -half, y: -half, width: side, height: side))
+        let tenth: Double = Double(n - 1) / 10
+        let every: Int = max(1, Int(tenth.rounded(.up)))
+        for i in stride(from: n - 1, through: 1, by: -1) where i <= 10 || i == n - 1 || i % every == 0 {
+            let x: CGFloat = size.width / 2 + Self.drift(i)
+            let y: CGFloat = size.height / 2 + CGFloat(i) * dy
+            let dim: Double = min(0.3, Double(i) * 0.014)
+            var c = ctx
+            c.translateBy(x: x, y: y)
+            c.rotate(by: .degrees(Self.lean(i)))
+            c.fill(sheet, with: .color(paper))
+            c.fill(sheet, with: .color(Color.black.opacity(dim)))
+            c.stroke(sheet, with: .color(edge), lineWidth: 0.8)
         }
-        .frame(width: s + 2 * room, height: s * (1 + 2 * PaperShape.rise) + 2 * 44)
-        .shadow(color: .black.opacity(theme.isDark ? 0.42 : 0.18), radius: 14, y: 10)
     }
 }
 
@@ -553,17 +564,22 @@ private struct FlipPaper<Front: View, Back: View>: View {
     let front: Front
     let back: Back
     var body: some View {
-        let t = turn * .pi / 180
-        let face = cos(t) >= 0
-        let dim = 0.55 * (1 - cos((face ? t : t - .pi) + (sin(t) < 0 ? -0.35 : 0.35))) - 0.033
+        let t: Double = turn * Double.pi / 180
+        let face: Bool = cos(t) >= 0
+        let up: Double = abs(sin(t))
+        // العتمةُ تميل مع جهة القلب
+        let flat: Double = face ? t : t - Double.pi
+        let slant: Double = sin(t) < 0 ? -0.35 : 0.35
+        let dim: Double = 0.55 * (1 - cos(flat + slant)) - 0.033
+        let grow: CGFloat = CGFloat(1 + 0.03 * up), rise: CGFloat = CGFloat(-9 * up)
         ZStack {
             front.opacity(face ? 1 : 0).allowsHitTesting(face)
             back.scaleEffect(x: -1).opacity(face ? 0 : 1).allowsHitTesting(!face)
         }
         .overlay(PaperShape(tab: PaperFace.tab).fill(Color(hex: 0x121828).opacity(min(0.6, max(0, dim)))).allowsHitTesting(false))
         .rotation3DEffect(.degrees(turn), axis: (x: 0, y: 1, z: 0), perspective: side / 1300)
-        .scaleEffect(1 + 0.03 * abs(sin(t)))
-        .offset(y: -9 * abs(sin(t)))
+        .scaleEffect(grow)
+        .offset(y: rise)
     }
 }
 extension FlipPaper: Animatable { var animatableData: Double { get { turn } set { turn = newValue } } }

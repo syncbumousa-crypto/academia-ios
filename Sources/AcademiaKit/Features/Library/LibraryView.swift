@@ -30,12 +30,7 @@ struct LibraryView: View {
     @State private var upRun: CGFloat = 0
     @State private var tabBarMid: CGFloat = 0
     @State private var fabMid: CGFloat = 0
-    /// خطُّ البيت وحده (حافّة الشاشة الآمنة بلا شريط)
-    static var homeInset: CGFloat {
-        (UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow?.safeAreaInsets.bottom) ?? 0
-    }
     @State private var fab: ContributeFab?
-    @AppStorage("activeSkin") private var activeSkinRaw = ActiveSkin.tint.rawValue
 
     var body: some View {
         let store = model.catalog(community)
@@ -296,131 +291,37 @@ struct LibraryView: View {
         .animation(.spring(response: 0.42, dampingFraction: 0.82), value: filter.query.isEmpty)
     }
 
-    /// الفلاتر المختارة تحت كبسولة البحث — بأحد أشكالٍ تُجرَّب من تحت الكتب
-    private func activeItems(_ store: CatalogStore) -> [(label: String, kind: String, remove: () -> Void)] {
-        var out: [(label: String, kind: String, remove: () -> Void)] = []
-        for h in filter.hours.sorted() { out.append(("\(h) " + L("ساعات", "hours"), L("الساعات", "Hours"), { filter.hours.remove(h) })) }
-        if let l = filter.level { out.append((l.label.now, L("البرنامج", "Programme"), { filter.level = nil; filter.major = nil })) }
-        if let m = filter.major { out.append((store.tag(m)?.name ?? m, L("التخصص", "Major"), { filter.major = nil })) }
-        for k in filter.kinds { out.append((k.label.now, L("النوعية", "Type"), { filter.kinds.remove(k) })) }
-        if let a = filter.activity { out.append((a.label.now, L("النشاط", "Activity"), { filter.activity = nil })) }
+    /// الفلاتر المختارة تحت كبسولة البحث
+    private func activeItems(_ store: CatalogStore) -> [(label: String, remove: () -> Void)] {
+        var out: [(label: String, remove: () -> Void)] = []
+        for h in filter.hours.sorted() { out.append(("\(h) " + L("ساعات", "hours"), { filter.hours.remove(h) })) }
+        if let l = filter.level { out.append((l.label.now, { filter.level = nil; filter.major = nil })) }
+        if let m = filter.major { out.append((store.tag(m)?.name ?? m, { filter.major = nil })) }
+        for k in filter.kinds { out.append((k.label.now, { filter.kinds.remove(k) })) }
+        if let a = filter.activity { out.append((a.label.now, { filter.activity = nil })) }
         return out
     }
 
-    private func clearAll() { let q = filter.query; withAnimation(Motion.micro) { filter = CourseFilter(); filter.query = q } }
-
-    @ViewBuilder private func activeFilters(_ store: CatalogStore) -> some View {
+    /// كبسولات زجاجٍ بنصٍّ باهت
+    private func activeFilters(_ store: CatalogStore) -> some View {
         let items = activeItems(store)
-        let skin: ActiveSkin = .glass      // مقرَّر: كبسولات زجاج بنصٍّ باهت
-        switch skin {
-        case .tint, .glass, .outline:
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(Array(items.enumerated()), id: \.offset) { _, it in pill(it.label, skin: skin, remove: it.remove) }
-                }
-                .padding(.horizontal, 18).padding(.vertical, 4)
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(items.indices, id: \.self) { i in pill(items[i].label, remove: items[i].remove) }
             }
-        case .labeled:
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(Array(items.enumerated()), id: \.offset) { _, it in
-                        Button { withAnimation(Motion.micro) { it.remove() } } label: {
-                            HStack(spacing: 5) {
-                                Text(it.kind).font(.postText(size: 11, weight: .semibold)).opacity(0.7)
-                                Text(it.label).font(.postText(size: 12, weight: .bold))
-                                Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).opacity(0.7)
-                            }
-                            .foregroundStyle(Color(hex: 0x14233f))
-                            .padding(.horizontal, 10).frame(height: 28)
-                            .background(Capsule().fill(Color(hex: 0xe1c172)))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, 18)
-            }
-        case .inline:
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(Array(items.enumerated()), id: \.offset) { k, it in
-                        if k > 0 { Text(verbatim: "·").foregroundStyle(theme.inkSoft) }
-                        Button { withAnimation(Motion.micro) { it.remove() } } label: {
-                            HStack(spacing: 3) {
-                                Text(it.label).font(.postText(size: 13, weight: .bold)).foregroundStyle(theme.ink)
-                                Image(systemName: "xmark.circle.fill").font(.system(size: 11)).foregroundStyle(theme.inkSoft)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    Button(L("مسح الكل", "Clear all"), action: clearAll)
-                        .font(.postText(size: 12, weight: .bold)).foregroundStyle(theme.isDark ? theme.accentA : theme.gold)
-                        .padding(.leading, 6)
-                }
-                .padding(.horizontal, 22)
-            }
-        case .grouped:
-            HStack(spacing: 0) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 0) {
-                        ForEach(Array(items.enumerated()), id: \.offset) { k, it in
-                            if k > 0 { Capsule().fill(theme.border).frame(width: 1, height: 16) }
-                            Button { withAnimation(Motion.micro) { it.remove() } } label: {
-                                HStack(spacing: 4) {
-                                    Text(it.label).font(.postText(size: 12, weight: .bold))
-                                    Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).opacity(0.6)
-                                }
-                                .foregroundStyle(theme.ink).padding(.horizontal, 10).frame(height: 32)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-                Button(action: clearAll) {
-                    Image(systemName: "xmark.circle.fill").font(.system(size: 16)).foregroundStyle(theme.inkSoft).frame(width: 34, height: 32)
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.horizontal, 6)
-            .modifier(FloatingGlassCapsule())
-            .padding(.horizontal, 22)
-        case .summary:
-            HStack(spacing: 8) {
-                Button { showFilter = true } label: {
-                    HStack(spacing: 6) {
-                        Image("ic-sort", bundle: .app).renderingMode(.template).resizable().frame(width: 12, height: 12)
-                        Text(L("\(items.count) فلاتر مفعّلة", "\(items.count) filters on")).font(.postText(size: 12, weight: .bold))
-                    }
-                    .foregroundStyle(theme.onAccent)
-                    .padding(.horizontal, 12).frame(height: 28)
-                    .background(Capsule().fill(theme.pill))
-                }
-                .buttonStyle(.plain)
-                Text(items.map(\.label).joined(separator: " · ")).font(.postText(size: 12)).foregroundStyle(theme.inkSoft).lineLimit(1)
-                Spacer(minLength: 0)
-                Button(L("مسح", "Clear"), action: clearAll).font(.postText(size: 12, weight: .bold)).foregroundStyle(theme.inkSoft)
-            }
-            .padding(.horizontal, 22)
+            .padding(.horizontal, 18).padding(.vertical, 4)
         }
     }
 
-    private func pill(_ t: String, skin: ActiveSkin, remove: @escaping () -> Void) -> some View {
+    private func pill(_ t: String, remove: @escaping () -> Void) -> some View {
         Button { withAnimation(Motion.micro) { remove() } } label: {
             HStack(spacing: 4) { Text(t); Image(systemName: "xmark").font(.system(size: 9, weight: .bold)) }
                 .font(.postText(size: 12, weight: .bold))
                 .padding(.horizontal, 10).frame(height: 28)
-                .foregroundStyle(skin == .outline ? (theme.isDark ? Color(hex: 0xe1c172) : theme.gold) : (skin == .glass ? theme.inkSoft.opacity(0.85) : theme.ink))
-                .background {
-                    switch skin {
-                    case .glass: Capsule().fill(.ultraThinMaterial).overlay(Capsule().fill(theme.surface.opacity(0.4)))
-                    case .outline: Capsule().fill(.clear)
-                    default: Capsule().fill(theme.tint.opacity(0.18))
-                    }
-                }
-                .overlay {
-                    if skin == .outline { Capsule().strokeBorder(theme.isDark ? Color(hex: 0xe1c172) : theme.gold, lineWidth: 1.2) }
-                    if skin == .glass { Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 1) }
-                }
-                .shadow(color: skin == .glass ? .black.opacity(0.25) : .clear, radius: 6, y: 3)
+                .foregroundStyle(theme.inkSoft.opacity(0.85))
+                .background(Capsule().fill(.ultraThinMaterial).overlay(Capsule().fill(theme.surface.opacity(0.4))))
+                .overlay(Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 1))
+                .shadow(color: .black.opacity(0.25), radius: 6, y: 3)
         }
         .buttonStyle(.plain)
     }
@@ -444,7 +345,7 @@ struct FilterSheet: View {
                     HStack {
                         Text(L("الفلاتر", "Filters")).font(.postText(size: 20, weight: .bold)).foregroundStyle(theme.ink)
                         Spacer()
-                        ClearButton(skin: .rose, enabled: filter.activeCount > 0) {
+                        ClearButton(enabled: filter.activeCount > 0) {
                             let q = filter.query; filter = CourseFilter(); filter.query = q
                         }
                     }
@@ -554,101 +455,19 @@ struct FilterSheet: View {
     }
 }
 
-/// جلود ورقة التصنيفات — كلّها زجاجٌ مضبَّبٌ على صبغة المجتمع (بتروليّ المسلخ)، تُجرَّب من أعلى الورقة
-enum FilterSkin: String, CaseIterable, Identifiable {
-    case soft, deep, fade, frost, ink, inkDeep, inkDeepest, glow
-    var id: String { rawValue }
-    var title: L10n.Pair {
-        switch self {
-        case .soft: .init("بتروليّ خفيف", "Soft petrol")
-        case .deep: .init("بتروليّ عميق", "Deep petrol")
-        case .fade: .init("متدرّج", "Fading")
-        case .frost: .init("ثلجيّ بتروليّ", "Petrol frost")
-        case .ink: .init("ليليّ", "Night")
-        case .inkDeep: .init("ليليّ أغمق", "Deeper night")
-        case .inkDeepest: .init("ليليّ حالك", "Darkest night")
-        case .glow: .init("بتوهّج ذهبي", "Gold glow")
-        }
-    }
-}
-
-/// أرض ورقة التصنيفات: زجاجٌ مضبَّب بصبغة المجتمع — يُرى ما خلفه غائمًا
+/// أرض ورقة التصنيفات: زجاجٌ مضبَّب بصبغة المجتمع («ليليّ حالك») — يُرى ما خلفه غائمًا
 struct FilterSheetGround: View {
     @Environment(\.theme) private var theme
-    @AppStorage("filterSkin2") private var raw = FilterSkin.soft.rawValue
     var body: some View {
-        let skin: FilterSkin = .inkDeepest     // مقرَّر: «ليليّ حالك»
-        let t = theme.tint, dark = theme.isDark
+        let dark = theme.isDark
         ZStack {
-            switch skin {
-            case .soft:
-                Rectangle().fill(.ultraThinMaterial)
-                LinearGradient(colors: [t.opacity(dark ? 0.42 : 0.16), t.opacity(dark ? 0.30 : 0.10)], startPoint: .top, endPoint: .bottom)
-                theme.bg.opacity(dark ? 0.28 : 0.12)
-            case .deep:
-                Rectangle().fill(.thinMaterial)
-                t.opacity(dark ? 0.62 : 0.28)
-            case .fade:
-                Rectangle().fill(.ultraThinMaterial)
-                LinearGradient(colors: [t.opacity(dark ? 0.7 : 0.32), t.opacity(0.04)], startPoint: .top, endPoint: .bottom)
-            case .frost:
-                Rectangle().fill(.regularMaterial)
-                t.opacity(dark ? 0.28 : 0.12)
-                Color.white.opacity(dark ? 0.04 : 0.18)
-            case .ink:
-                Rectangle().fill(.ultraThinMaterial)
-                Color(hex: 0x10242b).opacity(dark ? 0.38 : 0.0)
-                t.opacity(dark ? 0.14 : 0.16)
-            case .inkDeep:
-                Rectangle().fill(.ultraThinMaterial)
-                Color(hex: 0x10242b).opacity(dark ? 0.58 : 0.22)
-                t.opacity(dark ? 0.12 : 0.14)
-            case .inkDeepest:
-                Rectangle().fill(.ultraThinMaterial)
-                Color(hex: 0x0a1a1f).opacity(dark ? 0.74 : 0.36)
-                t.opacity(dark ? 0.10 : 0.12)
-            case .glow:
-                Rectangle().fill(.ultraThinMaterial)
-                t.opacity(dark ? 0.4 : 0.15)
-                RadialGradient(colors: [theme.gold.opacity(dark ? 0.22 : 0.18), .clear], center: .top, startRadius: 10, endRadius: 360)
-            }
+            Rectangle().fill(.ultraThinMaterial)
+            Color(hex: 0x0a1a1f).opacity(dark ? 0.74 : 0.36)
+            theme.tint.opacity(dark ? 0.10 : 0.12)
         }
         .ignoresSafeArea()
     }
 }
-
-/// أزرار تجربة جلد الشريحة المختارة (أعلى الورقة)
-private struct FilterSkinPicker: View {
-    @AppStorage("chipSkin") private var raw = ChipSkin.gold.rawValue
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(L("ثيم الزرّ المختار — جرّب", "Selected chip theme — try one")).font(.postText(size: 12, weight: .bold)).opacity(0.7)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(ChipSkin.allCases) { k in
-                        // كلّ زرٍّ يعرض جلده هو مختارًا — فيُرى الشكل قبل اختياره
-                        ChipPreview(skin: k, on: raw == k.rawValue) { withAnimation(.smooth(duration: 0.3)) { raw = k.rawValue } }
-                    }
-                }
-                .padding(.horizontal, 20)
-            }
-            .padding(.horizontal, -20)
-        }
-    }
-}
-
-private struct ChipPreview: View {
-    @Environment(\.theme) private var theme
-    let skin: ChipSkin
-    let on: Bool
-    let action: () -> Void
-    var body: some View {
-        Chip(title: skin.title.now, selected: true, action: action)
-            .environment(\.chipSkinOverride, skin)
-            .overlay(Capsule().strokeBorder(on ? theme.ink.opacity(0.7) : .clear, lineWidth: 1.5).padding(-3))
-    }
-}
-
 
 /// شرائح تلتفّ على أسطر
 struct FlowChips: View {
@@ -740,95 +559,20 @@ struct DrawnGlassCapsule: ViewModifier {
 }
 
 
-/// أشكال الفلاتر المختارة تحت كبسولة البحث — تُجرَّب من تحت الكتب
-enum ActiveSkin: String, CaseIterable, Identifiable {
-    case tint, glass, outline, labeled, inline, grouped, summary
-    var id: String { rawValue }
-    var title: L10n.Pair {
-        switch self {
-        case .tint: .init("كبسولات ملوّنة", "Tinted pills")
-        case .glass: .init("كبسولات زجاج", "Glass pills")
-        case .outline: .init("إطار ذهبي", "Gold outline")
-        case .labeled: .init("بعناوينها", "Labeled")
-        case .inline: .init("نصّ متّصل", "Inline text")
-        case .grouped: .init("كبسولة واحدة", "One capsule")
-        case .summary: .init("ملخّص", "Summary")
-        }
-    }
-}
-
-struct ActiveSkinPicker: View {
-    @Environment(\.theme) private var theme
-    @AppStorage("activeSkin") private var raw = ActiveSkin.tint.rawValue
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(L("شكل الفلاتر المختارة تحت البحث — جرّب (اختر فلاتر أوّلًا)", "Active filters style — try one (pick filters first)"))
-                .font(.plex(.caption, weight: .bold)).foregroundStyle(theme.inkSoft).padding(.horizontal, 20)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(ActiveSkin.allCases) { k in
-                        Chip(title: k.title.now, selected: raw == k.rawValue) { withAnimation(.smooth(duration: 0.3)) { raw = k.rawValue } }
-                    }
-                }
-                .padding(.horizontal, 16)
-            }
-        }
-        .padding(.vertical, 6)
-    }
-}
-
-
-/// أشكال زرّ «مسح» في ورقة الفلاتر — تُجرَّب من تحت العنوان
-enum ClearSkin: String, CaseIterable, Identifiable {
-    case goldText, softGold, glass, outline, iconText, rose, quiet
-    var id: String { rawValue }
-    var title: L10n.Pair {
-        switch self {
-        case .goldText: .init("نصّ ذهبي", "Gold text")
-        case .softGold: .init("ذهبي ناعم", "Soft gold")
-        case .glass: .init("زجاج", "Glass")
-        case .outline: .init("إطار", "Outline")
-        case .iconText: .init("بأيقونة", "With icon")
-        case .rose: .init("ورديّ", "Rose")
-        case .quiet: .init("هادئ", "Quiet")
-        }
-    }
-}
-
+/// «مسح» في ورقة الفلاتر
 struct ClearButton: View {
-    @Environment(\.theme) private var theme
-    let skin: ClearSkin
     let enabled: Bool
     let action: () -> Void
     var body: some View {
-        let gold = theme.isDark ? Color(hex: 0xe1c172) : theme.gold
         let rose = Color(hex: 0xd9707f)
         Button(action: action) {
             HStack(spacing: 5) {
-                if skin == .iconText { Image(systemName: "arrow.counterclockwise").font(.system(size: 11, weight: .bold)) }
-                if skin == .rose { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)) }
+                Image(systemName: "xmark").font(.system(size: 10, weight: .bold))
                 Text(L("مسح", "Clear")).font(.postText(size: 14, weight: .semibold))
             }
-            .foregroundStyle({
-                switch skin {
-                case .goldText, .softGold, .outline, .iconText: return gold
-                case .glass: return theme.ink
-                case .rose: return rose
-                case .quiet: return theme.inkSoft
-                }
-            }())
-            .padding(.horizontal, skin == .goldText || skin == .quiet ? 2 : 13)
-            .frame(height: 30)
-            .background {
-                switch skin {
-                case .softGold: Capsule().fill(gold.opacity(0.18))
-                case .glass: Capsule().fill(.ultraThinMaterial).overlay(Capsule().strokeBorder(.white.opacity(0.2), lineWidth: 1))
-                case .outline: Capsule().strokeBorder(gold.opacity(0.7), lineWidth: 1.2)
-                case .iconText: Capsule().fill(gold.opacity(0.12))
-                case .rose: Capsule().fill(rose.opacity(0.16))
-                default: EmptyView()
-                }
-            }
+            .foregroundStyle(rose)
+            .padding(.horizontal, 13).frame(height: 30)
+            .background(Capsule().fill(rose.opacity(0.16)))
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
@@ -946,22 +690,6 @@ enum TabBarProbe {
         guard d > 10, d < 120, abs(d - minFromBottom) > 1 else { return }
         minFromBottom = d
         UserDefaults.standard.set(Double(d), forKey: "tabbar.minFromBottom2")
-    }
-    /// إطارُ الكبسولة الظاهرة فعلًا (أصغرُ طبقةٍ عريضة ظاهرة بارتفاع زرّ) — إن كان الشريط مصغَّرًا
-    @MainActor static func pillFrame() -> CGRect? {
-        guard isMinimized() == true, let w = window(), let bar = tabBar(w) else { return nil }
-        var best: CGRect?
-        func walk(_ v: UIView, _ depth: Int) {
-            for s in v.subviews where !s.isHidden && s.alpha > 0.01 {
-                let f = s.convert(s.bounds, to: nil)
-                if f.height >= 36 && f.height <= 80 && f.width >= 36 && f.width < bar.bounds.width * 0.5 {
-                    if best == nil || f.width > best!.width { best = f }
-                }
-                if depth < 4 { walk(s, depth + 1) }
-            }
-        }
-        walk(bar, 0)
-        return best
     }
     @MainActor static func tabBar(_ v: UIView) -> UITabBar? {
         if let t = v as? UITabBar, !t.isHidden, t.window != nil { return t }

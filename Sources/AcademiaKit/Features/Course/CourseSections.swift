@@ -16,13 +16,10 @@ struct CourseSections: View {
 
     /// لا حالةَ فارغة: كلّ مادّةٍ تُفتح على «المادة»، وضغطُ القسم المختار لا يغلقه
     @State private var selected: CourseTab? = .info
-    @AppStorage("hintSkin") private var hintSkinRaw = HintSkin.box.rawValue
     @State private var docQuery = ""
     @State private var docTerm: String? = nil
     @State private var docKey: String? = nil
     @State private var showDocFilters = false
-    /// الشكل مقرَّر: الشريط الزجاجيّ للآيفون، والألسنة (كالموقع) للآيباد
-    private var tabsStyle: TabsStyle { hSize == .regular ? .tongues : .glassBar }
     @State private var lab = false
     @State private var showGroups = false
     @State private var sort: CourseStore.Sort = .best
@@ -34,11 +31,6 @@ struct CourseSections: View {
     @State private var hover: CourseTab?
     @State private var stretch: CGFloat = 0
     @State private var tabFrames: [CourseTab: CGRect] = [:]
-    /// اقتراحات «السائل» تُجرَّب من الشريط فوق الأقسام
-    @AppStorage("liquidTabs") private var liquidRaw = LiquidTabs.glass.rawValue
-    private var liquid: LiquidTabs { .magnify }   // المختار: عدسة مكبّرة
-    /// اقتراحات إضاءة «الميدان» حين يُلمس
-    private var maydanLit: MaydanLit { .lift }   // المختار: ارتفاعٌ بلا ضوء
 
     private var isLab: Bool { labChoice?.wrappedValue ?? lab }
     private var store: CourseStore { CourseStoreCache.shared.store(community, course.key(lab: isLab)) }
@@ -55,22 +47,16 @@ struct CourseSections: View {
                 .pickerStyle(.segmented)
                 .frame(width: 200)
             }
-            // الشريط والخطّ تحته قطعةٌ واحدة: «الميدان» يقف على الخطّ متّصلًا به
+            // الآيباد: ألسنةٌ كالموقع، والشريطُ والخطّ تحته قطعةٌ واحدة («الميدان» يقف على الخطّ متّصلًا به). والآيفون: شريطٌ زجاجيّ
             Group {
-                switch tabsStyle {
-                case .tongues:
+                if wide {
                     VStack(spacing: 0) {
-                        strip
+                        row
                         Rectangle().fill(theme.border).frame(height: 1)
                     }
-                case .pills: pillsStrip
-                case .glassBar: glassBarStrip
-                case .underline: underlineStrip
-                case .grid: gridStrip
-                case .orbs: orbsStrip
-                }
+                } else { glassBarStrip }
             }
-            .animation(.smooth(duration: 0.3), value: tabsStyle)
+            .animation(.smooth(duration: 0.3), value: wide)
             content
         }
         // عرضُ الأقسام عرضُ الصفحة دائمًا: ما اتّسع في قسمٍ (اسمُه في الشريط أو مساهمةٌ فيه) لا يوسّع الصفحة ولا شريط البحث معها
@@ -102,18 +88,6 @@ struct CourseSections: View {
 
     // MARK: الشريط
 
-    /// على الآيباد (والشاشات العريضة): الأقسام تأخذ راحتها وتتوزّع على عرض الصفحة كلّه كالموقع على الحاسب؛
-    /// وعلى الآيفون: شريطٌ يُمرَّر أفقيًّا بعرضٍ واحد لكلّ قسم
-    private var strip: some View {
-        Group {
-            if wide {
-                row(spread: true)
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) { row(spread: false) }
-            }
-        }
-    }
-
     private var wide: Bool { hSize == .regular }
 
     /// زرّ الترتيب: أيقونةٌ وحدها في دائرة، لصق عدد المساهمات
@@ -126,8 +100,6 @@ struct CourseSections: View {
 
     /// الأقسام من «المادة» إلى «المصادر» بهويّةٍ محايدة (حبر الصفحة) كالموقع — و«الميدان» وحده بألوان ساحاته
     private func tabColor(_ t: CourseTab) -> Color { t == .maydan ? Theme.color(t) : theme.ink }
-
-    // MARK: أشكالٌ أخرى للدخول إلى الأقسام (للتجربة)
 
     /// الانتقال السائل: العدسة تتمطّط لحظة انطلاقها ثمّ تنكمش في مكانها الجديد بارتدادةٍ خفيفة
     private func pick(_ t: CourseTab) {
@@ -163,41 +135,6 @@ struct CourseSections: View {
         Color.clear.onGeometryChange(for: CGRect.self) { $0.frame(in: .named(space)) } action: { tabFrames[t] = $0 }
     }
 
-    /// العدسة الزجاجيّة: صبغةٌ بحافّةٍ مضيئة من أعلاها وظلٍّ خفيف — تتمطّط مع الانتقال وتنتفخ تحت الإصبع
-    @ViewBuilder private func lens(_ t: CourseTab) -> some View {
-        let sx = 1 + stretch * 0.22, sy = (1 - stretch * 0.12) * (hover != nil ? 1.08 : 1)
-        switch liquid {
-        case .glass:
-            // زجاج أبل الحقيقيّ (iOS 26): العدسة نفسها زجاجٌ يكسر ما خلفه
-            Capsule().fill(Color.clear)
-                .liquidGlass(Capsule(), interactive: false, tint: tabColor(t).opacity(0.3)) { $0.background(Capsule().fill(.ultraThinMaterial)).background(Capsule().fill(tabColor(t).opacity(0.22))) }
-                .overlay(Capsule().strokeBorder(.white.opacity(theme.isDark ? 0.18 : 0.5), lineWidth: 0.8))
-                .scaleEffect(x: sx, y: sy)
-        case .shine:
-            Capsule().fill(tabColor(t).opacity(0.2))
-                .overlay(LiquidRim(shape: Capsule(), dark: theme.isDark, strong: true))
-                .overlay(alignment: .top) { Specular().frame(height: 9).padding(.horizontal, 10).padding(.top, 2) }
-                .shadow(color: .black.opacity(0.14), radius: 5, y: 2)
-                .scaleEffect(x: sx, y: sy)
-        case .magnify:
-            Capsule().fill(.ultraThinMaterial)
-                .overlay(Capsule().fill(tabColor(t).opacity(0.16)))
-                .overlay(LiquidRim(shape: Capsule(), dark: theme.isDark, strong: false))
-                .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
-                .scaleEffect(x: sx * 1.06, y: sy * 1.12)
-        case .drops, .classic:
-            classicLens(t)
-        }
-    }
-
-    private func classicLens(_ t: CourseTab) -> some View {
-        Capsule()
-            .fill(tabColor(t).opacity(hover != nil ? 0.3 : 0.22))
-            .overlay(Capsule().strokeBorder(LinearGradient(colors: [.white.opacity(theme.isDark ? 0.28 : 0.75), .white.opacity(0.04)],
-                                                           startPoint: .top, endPoint: .bottom), lineWidth: 1))
-            .shadow(color: .black.opacity(hover != nil ? 0.22 : 0.08), radius: hover != nil ? 8 : 3, y: 2)
-            .scaleEffect(x: 1 + stretch * 0.22, y: (1 - stretch * 0.12) * (hover != nil ? 1.08 : 1))
-    }
     private func icon(_ t: CourseTab, on: Bool, size: CGFloat) -> some View {
         Group {
             if t == .maydan { Image(systemName: on ? "square.grid.2x2.fill" : "square.grid.2x2").font(.system(size: size * 0.85, weight: .semibold)) }
@@ -214,32 +151,7 @@ struct CourseSections: View {
         .accessibilityLabel(L("المجموعات", "Groups"))
     }
 
-    /// ١ · كبسولات: أيقونةٌ واسم، والمختار ممتلئٌ بلونه
-    private var pillsStrip: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                groupsDoor
-                ForEach(tabs) { t in
-                    let on = selected == t, n = store.faces(t, me: me).count
-                    Button { pick(t) } label: {
-                        HStack(spacing: 6) {
-                            icon(t, on: on, size: 17)
-                            Text(t.title(community).now).font(.plex(.footnote, weight: .bold)).foregroundStyle(on ? theme.ink : theme.inkSoft)
-                            if n > 0 { Text(verbatim: "\(n)").font(.plex(size: 10, weight: .bold)).monospacedDigit()
-                                .padding(.horizontal, 5).frame(height: 16).background(Capsule().fill(tabColor(t).opacity(0.25))) }
-                        }
-                        .padding(.horizontal, 14).frame(height: 40)
-                        .background(Capsule().fill(on ? tabColor(t).opacity(0.22) : theme.ink.opacity(0.06)))
-                        .overlay(Capsule().strokeBorder(on ? tabColor(t).opacity(0.6) : .clear, lineWidth: 1.2))
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 16).padding(.vertical, 4)
-        }
-    }
-
-    /// ٢ · شريطٌ زجاجيّ: أيقوناتٌ في كبسولة، والمختار تنزلق خلفه حبّةٌ ويظهر اسمه. و«الميدان» رزمةُ بطاقاتٍ تنفرد حين يُختار،
+    /// الآيفون: شريطٌ زجاجيّ: أيقوناتٌ في كبسولة، والمختار تنزلق خلفه حبّةٌ ويظهر اسمه. و«الميدان» رزمةُ بطاقاتٍ تنفرد حين يُختار،
     /// واسمُه وبطاقةُ «دورات» جزءٌ منها (‎MaydanMark‎)
     private var glassBarStrip: some View {
         HStack(spacing: 10) {
@@ -284,159 +196,49 @@ struct CourseSections: View {
         withAnimation(a) { selected = t }
     }
 
-    /// ٣ · خطٌّ سفليّ: أسماءٌ بأيقوناتٍ صغيرة، وخطٌّ ملوّنٌ ينزلق تحت المختار
-    private var underlineStrip: some View {
-        VStack(spacing: 0) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 18) {
-                    groupsDoor
-                    ForEach(tabs) { t in
-                        let on = selected == t
-                        Button { pick(t) } label: {
-                            VStack(spacing: 6) {
-                                HStack(spacing: 5) {
-                                    icon(t, on: on, size: 15)
-                                    Text(t.title(community).now).font(.plex(.subheadline, weight: on ? .bold : .semibold))
-                                        .foregroundStyle(on ? theme.ink : theme.inkSoft)
-                                }
-                                ZStack {
-                                    Capsule().fill(.clear).frame(height: 3)
-                                    if on { Capsule().fill(tabColor(t)).frame(height: 3).matchedGeometryEffect(id: "ul2", in: ns) }
-                                }
-                            }
-                            .padding(.top, 8)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, 18)
-            }
-            Rectangle().fill(theme.border).frame(height: 1)
-        }
-    }
-
-    /// ٤ · شبكة: بطاقاتٌ ثلاثٌ في الصفّ، كلٌّ بأيقونته واسمه ووجوهه — كلّها ظاهرة بلا تمرير
-    private var gridStrip: some View {
-        VStack(spacing: 10) {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
-                ForEach(tabs) { t in
-                    let on = selected == t, faces = store.faces(t, me: me)
-                    Button { pick(t) } label: {
-                        VStack(spacing: 5) {
-                            icon(t, on: on, size: 22)
-                            Text(t.title(community).now).font(.plex(.caption, weight: .bold)).foregroundStyle(on ? theme.ink : theme.inkSoft).lineLimit(1).minimumScaleFactor(0.8)
-                            Group { if faces.isEmpty { Color.clear } else { FacesStack(faces: faces, size: 16) } }.frame(height: 18)
-                        }
-                        .frame(maxWidth: .infinity).padding(.vertical, 10)
-                        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(on ? tabColor(t).opacity(0.2) : theme.ink.opacity(0.05)))
-                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(on ? tabColor(t).opacity(0.55) : .clear, lineWidth: 1.2))
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
+    /// الآيباد: الأقسام تأخذ راحتها وتتوزّع على عرض الصفحة كلّه كالموقع على الحاسب
+    private var row: some View {
+        HStack(alignment: .bottom, spacing: 12) {
             Button { showGroups = true } label: {
-                HStack(spacing: 6) { SiteIcon(name: "groups", size: 15); Text(L("المجموعات", "Groups")).font(.plex(.caption, weight: .bold)) }
-                    .foregroundStyle(theme.tintText).padding(.horizontal, 14).frame(height: 32).glassCapsule()
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.horizontal, 14)
-    }
-
-    /// ٥ · دوائر: أيقوناتٌ في دوائر ملوّنة كقصص التطبيقات، والاسم تحتها، والمختار بحلقته
-    private var orbsStrip: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(alignment: .top, spacing: 14) {
-                ForEach(tabs) { t in
-                    let on = selected == t, n = store.faces(t, me: me).count
-                    Button { pick(t) } label: {
-                        VStack(spacing: 6) {
-                            ZStack(alignment: .topTrailing) {
-                                icon(t, on: on, size: 22)
-                                    .frame(width: 56, height: 56)
-                                    .background(Circle().fill(tabColor(t).opacity(on ? 0.28 : 0.14)))
-                                    .overlay(Circle().strokeBorder(tabColor(t).opacity(on ? 0.9 : 0), lineWidth: 2).padding(-4))
-                                if n > 0 { Text(verbatim: "\(n)").font(.plex(size: 10, weight: .bold)).monospacedDigit().foregroundStyle(theme.onAccent)
-                                    .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18).background(Capsule().fill(theme.pill)).offset(x: 4, y: -4) }
-                            }
-                            Text(t.title(community).now).font(.plex(.caption2, weight: .bold)).foregroundStyle(on ? theme.ink : theme.inkSoft)
-                                .lineLimit(1).fixedSize()
-                        }
-                    }
-                    .buttonStyle(.plain)
-                }
-                VStack(spacing: 6) {
-                    groupsDoor.frame(width: 56, height: 56)
-                    Text(L("المجموعات", "Groups")).font(.plex(.caption2, weight: .bold)).foregroundStyle(theme.inkSoft)
-                }
-            }
-            .padding(.horizontal, 18).padding(.vertical, 8)
-        }
-    }
-
-    private func row(spread: Bool) -> some View {
-        HStack(alignment: .bottom, spacing: spread ? 12 : 8) {
-            Button { showGroups = true } label: {
-                SiteIcon(name: "groups", size: spread ? 22 : 19)
+                SiteIcon(name: "groups", size: 22)
                     .foregroundStyle(theme.tintText)
-                    .frame(width: spread ? 52 : 40, height: spread ? 52 : 40)
+                    .frame(width: 52, height: 52)
                     .glass(Circle())
             }
             .buttonStyle(.plain)
-            .padding(.bottom, spread ? 22 : 24)
+            .padding(.bottom, 22)
             .accessibilityLabel(L("المجموعات", "Groups"))
 
-            ForEach(tabs) { t in tabButton(t, spread: spread) }
+            ForEach(tabs) { t in tabButton(t) }
         }
         .coordinateSpace(name: "tongues")
         .onChange(of: selected) { _, _ in hover = nil }
         .simultaneousGesture(liquidDrag("tongues"))
         .sensoryFeedback(.selection, trigger: hover)
         .sensoryFeedback(.impact(weight: .light), trigger: selected)
-        .padding(.horizontal, spread ? 24 : 16)
+        .padding(.horizontal, 24)
         .padding(.top, 10)
     }
 
-    private func tabButton(_ t: CourseTab, spread: Bool = false) -> some View {
+    private func tabButton(_ t: CourseTab) -> some View {
         let on = selected == t
-        let lit = (hover ?? selected) == t       // اللسان المضيء: تحت الإصبع إن وُجد، وإلا المختار
-        let faces = store.faces(t, me: me)
+        let lit = (hover ?? selected) == t       // المضيء: تحت الإصبع إن وُجد، وإلا المختار
         let field = t == .maydan
-        return Button {
-            pick(t)
-        } label: {
-            // الأيقونة فوق الاسم والوجوه تحتهما (كأقسام الموقع)؛ و«الميدان» إطارُ ساحاته واسمه محفورٌ في حافّته
-            VStack(spacing: 3) {
-                if field {
-                    MaydanGlyph(active: on)
-                } else {
-                    SiteIcon(name: t.siteIcon, filled: on, size: spread ? 24 : 22)
-                        .foregroundStyle(tabColor(t))
-                        .frame(height: 26)
-                    Text(t.title(community).now).font(.plex(spread ? .footnote : .caption, weight: on ? .bold : .semibold))
-                        .foregroundStyle(on ? theme.ink : theme.inkSoft).lineLimit(1).minimumScaleFactor(0.8)
+        return Button { pick(t) } label: {
+            tabFace(t, on: on)
+                .padding(.horizontal, field ? 14 : 6)
+                .frame(maxWidth: field ? nil : .infinity)
+                .frame(height: Live.num("tabs.heightWide", 86))
+                .background(trackTab(t, "tongues"))
+                .background {
+                    tongue(t, lit: lit)
+                        .overlay(alignment: .bottom) {
+                            // الخطّ ينزلق تحت المختار (ويتبع الإصبع حين يُسحب على الأقسام)
+                            if lit { Capsule().fill(tabColor(t)).frame(height: 3).padding(.horizontal, 12)
+                                .scaleEffect(x: 1 + stretch * 0.4, y: 1 + stretch * 0.3)
+                                .matchedGeometryEffect(id: "ul", in: ns) }
+                        }
                 }
-                // وجوه المساهمين تحت كلّ قسم (ومكانها محفوظٌ وإن خلت، فتصطفّ الأقسام)
-                Group {
-                    if faces.isEmpty { Color.clear } else { FacesStack(faces: faces, size: 20) }
-                }
-                .frame(height: 22)
-            }
-            .padding(.horizontal, field ? (spread ? 14 : 8) : 6)
-            .frame(width: field || spread ? nil : Live.num("tabs.width", 92))
-            .frame(maxWidth: spread && !field ? .infinity : nil)
-            .frame(height: Live.num(spread ? "tabs.heightWide" : "tabs.height", spread ? 86 : 78))
-            .background(trackTab(t, "tongues"))
-            .background {
-                // كلّ قسمٍ لسانٌ مدوَّر الأعلى نازلٌ إلى الخطّ، و«الميدان» أبرزُها لونًا
-                tongue(t, lit: lit, field: field)
-                    .overlay(alignment: .bottom) {
-                        // الخطّ ينزلق تحت المختار (ويتبع الإصبع حين يُسحب على الأقسام)
-                        if lit { Capsule().fill(tabColor(t)).frame(height: 3).padding(.horizontal, 12)
-                            .scaleEffect(x: 1 + stretch * 0.4, y: 1 + stretch * 0.3)
-                            .matchedGeometryEffect(id: "ul", in: ns) }
-                    }
-            }
         }
         .buttonStyle(.plain)
         .overlay(alignment: dir == .rightToLeft ? .topTrailing : .topLeading) {
@@ -451,65 +253,37 @@ struct CourseSections: View {
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    /// اللسان بحسب اقتراح «السائل»
-    @ViewBuilder private func tongue(_ t: CourseTab, lit: Bool, field: Bool) -> some View {
-        let shape = UnevenRoundedRectangle(cornerRadii: .init(topLeading: 16, bottomLeading: 0, bottomTrailing: 0, topTrailing: 16), style: .continuous)
-        let fill: Color = lit ? tabColor(t).opacity(theme.isDark ? (hover == t ? 0.24 : 0.18) : (hover == t ? 0.21 : 0.16))
-                              : (field ? tabColor(t).opacity(theme.isDark ? 0.12 : 0.13) : theme.ink.opacity(0.05))
-        if !field && wide {
-            // الآيباد: الأقسام الخمسة على الخلفية مباشرةً بلا شكل — و«الميدان» وحده بلسانه
-            Color.clear
-        } else {
-        switch liquid {
-        case .classic:
-            shape.fill(fill)
-        case .glass:
-            // كلّ لسانٍ زجاجٌ حقيقيّ، والمضيء مصبوغٌ بلونه
-            shape.fill(Color.clear)
-                .liquidGlass(shape, interactive: false, tint: lit ? tabColor(t).opacity(0.28) : (field ? tabColor(t).opacity(0.14) : nil)) {
-                    $0.background(shape.fill(.ultraThinMaterial)).background(shape.fill(fill))
-                }
-                .overlay(LiquidRim(shape: shape, dark: theme.isDark, strong: lit))
-        case .shine:
-            // حوافّ لامعة: حافّةٌ مضيئة تنحدر من الزوايا العليا، ولمعةٌ على قمّة المضيء
-            shape.fill(fill)
-                .overlay(LiquidRim(shape: shape, dark: theme.isDark, strong: lit))
-                .overlay(alignment: .top) { if lit { Specular().frame(height: 12).padding(.horizontal, 14).padding(.top, 3) } }
-        case .magnify where field && maydanLit != .current:
-            // «الميدان»: زواياه الزجاجيّة باقية، وإضاءته حين يُلمس بحسب الاقتراح
-            let m = maydanLit
+    /// الأيقونة فوق الاسم والوجوه تحتهما (كأقسام الموقع)؛ و«الميدان» إطارُ ساحاته واسمه محفورٌ في حافّته
+    private func tabFace(_ t: CourseTab, on: Bool) -> some View {
+        let faces = store.faces(t, me: me)
+        return VStack(spacing: 3) {
+            if t == .maydan {
+                MaydanGlyph(active: on)
+            } else {
+                SiteIcon(name: t.siteIcon, filled: on, size: 24)
+                    .foregroundStyle(tabColor(t))
+                    .frame(height: 26)
+                Text(t.title(community).now).font(.plex(.footnote, weight: on ? .bold : .semibold))
+                    .foregroundStyle(on ? theme.ink : theme.inkSoft).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            // وجوه المساهمين تحت كلّ قسم (ومكانها محفوظٌ وإن خلت، فتصطفّ الأقسام)
+            Group {
+                if faces.isEmpty { Color.clear } else { FacesStack(faces: faces, size: 20) }
+            }
+            .frame(height: 22)
+        }
+    }
+
+    /// الأقسام الخمسة على الخلفية مباشرةً بلا شكل، و«الميدان» وحده بلسانه: زواياه زجاجيّة، ويرتفع حين يُلمس بلا ضوء
+    @ViewBuilder private func tongue(_ t: CourseTab, lit: Bool) -> some View {
+        if t == .maydan {
+            let shape = UnevenRoundedRectangle(cornerRadii: .init(topLeading: 16, bottomLeading: 0, bottomTrailing: 0, topTrailing: 16), style: .continuous)
             shape.fill(tabColor(t).opacity(theme.isDark ? 0.12 : 0.13))
-                .overlay(shape.fill(tabColor(t).opacity(lit && m == .calm ? 0.07 : 0)))
-                .overlay(shape.fill(LinearGradient(colors: [.white.opacity(lit && m == .sheen ? (theme.isDark ? 0.07 : 0.16) : 0), .clear],
-                                                   startPoint: .top, endPoint: .bottom)))
-                .overlay(LiquidRim(shape: shape, dark: theme.isDark, strong: lit && (m == .rim || m == .calm)))
-                .overlay(shape.strokeBorder(tabColor(t).opacity(lit && m == .rim ? 0.45 : 0), lineWidth: 1))
-                .scaleEffect(lit && m == .lift ? 1.03 : 1, anchor: .bottom)
-                .shadow(color: .black.opacity(lit && m == .lift ? 0.16 : 0), radius: 6, y: -1)
+                .overlay(LiquidRim(shape: shape, dark: theme.isDark, strong: false))
+                .scaleEffect(lit ? 1.03 : 1, anchor: .bottom)
+                .shadow(color: .black.opacity(lit ? 0.16 : 0), radius: 6, y: -1)
                 .animation(.easeOut(duration: 0.25), value: lit)
-        case .magnify:
-            // عدسة مكبّرة: المضيء يرتفع ضبابًا زجاجيًّا بظلّ، وأيقونته تكبر
-            // ويضيء: نورٌ ينبع من داخله (توهّجٌ من أعلاه يذوب نحو الخطّ) وهالةٌ خفيفة حوله
-            shape.fill(lit ? AnyShapeStyle(.ultraThinMaterial) : AnyShapeStyle(fill))
-                .overlay(shape.fill(lit ? tabColor(t).opacity(0.12) : .clear))
-                .overlay(shape.fill(LinearGradient(colors: [.white.opacity(lit ? (theme.isDark ? 0.16 : 0.4) : 0), .clear],
-                                                   startPoint: .top, endPoint: .bottom)))
-                .overlay(LiquidRim(shape: shape, dark: theme.isDark, strong: lit))
-                .shadow(color: (theme.isDark ? Color.white : tabColor(t)).opacity(lit ? 0.18 : 0), radius: 14)
-                .shadow(color: .black.opacity(lit ? 0.22 : 0), radius: 10, y: -2)
-                .scaleEffect(lit ? 1.04 : 1, anchor: .bottom)
-                .animation(.easeOut(duration: 0.28), value: lit)
-        case .drops:
-            // قطرات: لسانٌ مدوّرٌ كلّه يطفو فوق الخطّ قليلًا
-            RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.clear)
-                .liquidGlass(RoundedRectangle(cornerRadius: 18, style: .continuous), interactive: false, tint: lit ? tabColor(t).opacity(0.3) : nil) {
-                    $0.background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.ultraThinMaterial))
-                }
-                .overlay(LiquidRim(shape: RoundedRectangle(cornerRadius: 18, style: .continuous), dark: theme.isDark, strong: lit))
-                .padding(.bottom, 6)
-                .scaleEffect(lit ? 1 + stretch * 0.06 : 0.96)
-        }
-        }
+        } else { Color.clear }
     }
 
     static func symbol(_ t: CourseTab, filled: Bool) -> String {
@@ -595,74 +369,10 @@ struct CourseSections: View {
         }
     }
 
-    // MARK: ما يظهر قبل اختيار قسم — مفاهيم تُجرَّب من تحت الكتب
-
-    @ViewBuilder private var idleState: some View {
-        switch HintSkin.autoOpen {
-        case .box:
-            PickHint(text: L("اختر قسمًا من فوق لتظهر مساهماته", "Pick a section above to see its contributions"))
-                .padding(.top, 8)
-        case .text:
-            HStack(spacing: 6) {
-                Image(systemName: "arrow.up").font(.system(size: 11, weight: .bold))
-                Text(L("اختر قسمًا لتظهر مساهماته", "Pick a section to see its contributions")).font(.postText(size: 13, weight: .medium))
-            }
-            .foregroundStyle(theme.inkSoft)
-            .frame(maxWidth: .infinity).padding(.top, 28)
-        case .arrow:
-            BouncingArrow().frame(maxWidth: .infinity).padding(.top, 22)
-        case .quiet:
-            Color.clear.frame(height: 40)
-        case .index:
-            // فهرس: كلّ قسمٍ سطرٌ بأيقونته واسمه وعدد مساهماته — ضغطُه يفتحه
-            VStack(spacing: 0) {
-                ForEach(tabs) { t in
-                    let n = t == .maydan ? 0 : store.posts(for: t, me: me).count
-                    Button { pick(t) } label: {
-                        HStack(spacing: 12) {
-                            icon(t, on: false, size: 18).frame(width: 26)
-                            Text(t.title(community).now).font(.postText(size: 15, weight: .semibold)).foregroundStyle(theme.ink)
-                            Spacer()
-                            if n > 0 { Text(ArabicPlural.contributions(n)).font(.postText(size: 12)).foregroundStyle(theme.inkSoft) }
-                            Image(systemName: dir == .rightToLeft ? "chevron.left" : "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(theme.inkSoft)
-                        }
-                        .padding(.horizontal, 20).frame(height: 50).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    if t != tabs.last { Rectangle().fill(theme.border).frame(height: 1).padding(.horizontal, 20) }
-                }
-            }
-            .padding(.top, 6)
-        case .latest:
-            // آخر ما أُضيف في المادة كلّها — وضغطُ أحدها يفتح قسمه
-            let latest = store.posts.filter { $0.st == nil || $0.st == "pub" }.sorted { ($0.ts ?? 0) > ($1.ts ?? 0) }.prefix(4)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(L("آخر ما أُضيف", "Latest added")).font(.postText(size: 13, weight: .bold)).foregroundStyle(theme.inkSoft)
-                    .padding(.horizontal, 20).padding(.top, 10)
-                ForEach(Array(latest), id: \.id) { p in
-                    let t = tabs.first { tab in tab.sections.contains { $0.rawValue == p.sec } }
-                    Button { if let t { pick(t) } } label: {
-                        HStack(spacing: 10) {
-                            PostAvatar(post: p, size: 32)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(p.authorName).font(.display(size: 14, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1)
-                                HStack(spacing: 4) {
-                                    if let t { Text(t.title(community).now) }
-                                    if let d = p.date { Text(verbatim: "·"); Text(verbatim: SiteDate.ago(d)) }
-                                }
-                                .font(.postText(size: 11)).foregroundStyle(theme.inkSoft)
-                            }
-                            Spacer()
-                        }
-                        .padding(.horizontal, 20).padding(.vertical, 6).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-        case .autoOpen:
-            Color.clear.frame(height: 1)
-                .onAppear { if selected == nil { withAnimation(Motion.morph) { selected = .info } } }
-        }
+    /// قبل اختيار قسم: تُفتح «المادة» وحدَها
+    private var idleState: some View {
+        Color.clear.frame(height: 1)
+            .onAppear { if selected == nil { withAnimation(Motion.morph) { selected = .info } } }
     }
 
     private func sortBar(_ tab: CourseTab, count: Int) -> some View {
@@ -872,312 +582,30 @@ struct ContributeFabKey: PreferenceKey {
     static func reduce(value: inout ContributeFab?, nextValue: () -> ContributeFab?) { value = nextValue() ?? value }
 }
 
-/// جلود زرّ الإضافة — تُجرَّب من تحت الكتب
-enum FabSkin: String, CaseIterable, Identifiable {
-    case liquidGold, glass, glassGold, glassCommunity, glassSmoke, glassClear, glassFrost, ink, ring, community, soft
-    var id: String { rawValue }
-    var isGlass: Bool { [.glass, .glassGold, .glassCommunity, .glassSmoke, .glassClear, .glassFrost].contains(self) }
-    var title: L10n.Pair {
-        switch self {
-        case .liquidGold: .init("ذهب سائل", "Liquid gold")
-        case .glass: .init("زجاج", "Glass")
-        case .glassGold: .init("زجاج ذهبي", "Gold glass")
-        case .glassCommunity: .init("زجاج المجتمع", "Community glass")
-        case .glassSmoke: .init("زجاج مدخّن", "Smoked glass")
-        case .glassClear: .init("زجاج صافٍ", "Clear glass")
-        case .glassFrost: .init("زجاج ثلجي", "Frosted glass")
-        case .ink: .init("حبر", "Ink")
-        case .ring: .init("حلقة", "Ring")
-        case .community: .init("لون المجتمع", "Community")
-        case .soft: .init("ناعم", "Soft")
-        }
-    }
-}
-
 /// دائرةٌ فيها «+» في الزاوية السفلى من جهة النهاية (يسارًا بالعربي، يمينًا بالإنجليزي)
 struct ContributeFabButton: View {
     @Environment(\.theme) private var theme
-    @AppStorage("fabSkin") private var raw = FabSkin.liquidGold.rawValue
     let fab: ContributeFab
     var body: some View {
         let d = Live.num("fab.size", 46)
-        let skin: FabSkin = .glass      // مقرَّر: الزجاج، ورمزه زجاجٌ أيضًا
-        let gold: AnyShapeStyle = theme.isDark ? AnyShapeStyle(theme.pill) : AnyShapeStyle(Theme.sunPlus)
-        if skin == .glass {
-            // مقرَّر: كثوب أيقونة «اكتشف» في شريط أبل — زجاج النظام نفسه بلا صبغة ولا حافّةٍ مرسومة،
-            // ورمزٌ أبيضُ معبّأ (دائرةٌ بيضاء يُقصّ منها «+») كرمز القسم المختار
-            Button(action: fab.action) {
-                Image(systemName: fab.disabled ? "checkmark.circle.fill" : "plus.circle.fill")
-                    .font(.system(size: d * Live.dbl("fab.glyph", 0.48), weight: .medium))
-                    .foregroundStyle(theme.isDark ? Color.white : theme.ink)
-                    .frame(width: d, height: d)
-                    .background {
-                        Color.clear.liquidGlass(Circle(), interactive: false) { v in
-                            v.background(Circle().fill(.regularMaterial))
-                        }
-                    }
-                    .contentShape(Circle())
-            }
-            .pressable()
-            .disabled(fab.disabled)
-            .accessibilityLabel(L("ساهم", "Contribute"))
-            .accessibilityHint(fab.disabled ? L("لديك مساهمة بالفعل", "You already have a contribution") : "")
-        } else {
+        // كثوب أيقونة «اكتشف» في شريط أبل — زجاج النظام نفسه بلا صبغة ولا حافّةٍ مرسومة،
+        // ورمزٌ أبيضُ معبّأ (دائرةٌ بيضاء يُقصّ منها «+») كرمز القسم المختار
         Button(action: fab.action) {
-            glyph(skin, d: d)
+            Image(systemName: fab.disabled ? "checkmark.circle.fill" : "plus.circle.fill")
+                .font(.system(size: d * Live.dbl("fab.glyph", 0.48), weight: .medium))
+                .foregroundStyle(theme.isDark ? Color.white : theme.ink)
                 .frame(width: d, height: d)
                 .background {
-                    switch skin {
-                    case .liquidGold:
-                        ZStack {
-                            Circle().fill(gold)
-                            Circle().fill(LinearGradient(colors: [.white.opacity(0.55), .clear], startPoint: .top, endPoint: .center))
-                                .padding(d * 0.06).blendMode(.softLight)
-                            Ellipse().fill(.white.opacity(0.35)).frame(width: d * 0.5, height: d * 0.18).blur(radius: 1.5).offset(y: -d * 0.3)
-                        }
-                    case .glass:
-                        Color.clear.liquidGlass(Circle(), interactive: false, tint: theme.floatTint) { v in
-                            v.background {
-                                ZStack {
-                                    Circle().fill(.ultraThinMaterial)
-                                    Circle().fill(theme.surface.opacity(theme.isDark ? 0.55 : 0.65))
-                                }
-                            }
-                        }
-                    case .glassGold:
-                        ZStack {
-                            Circle().fill(.ultraThinMaterial)
-                            Circle().fill(LinearGradient(colors: [Color(hex: 0xf3dfa6).opacity(0.55), Color(hex: 0xc9a25c).opacity(0.45)], startPoint: .top, endPoint: .bottom))
-                        }
-                    case .glassCommunity:
-                        ZStack {
-                            Circle().fill(.ultraThinMaterial)
-                            Circle().fill(LinearGradient(colors: [theme.mark.opacity(0.5), theme.mark.opacity(0.22)], startPoint: .top, endPoint: .bottom))
-                        }
-                    case .glassSmoke:
-                        ZStack {
-                            Circle().fill(.ultraThinMaterial)
-                            Circle().fill(Color.black.opacity(theme.isDark ? 0.45 : 0.3))
-                        }
-                    case .glassClear:
-                        ZStack {
-                            Circle().fill(.ultraThinMaterial).opacity(0.6)
-                            Circle().fill(RadialGradient(colors: [.white.opacity(0.0), .white.opacity(0.18)], center: .center, startRadius: d * 0.2, endRadius: d * 0.55))
-                        }
-                    case .glassFrost:
-                        ZStack {
-                            Circle().fill(.thickMaterial)
-                            Circle().fill(Color.white.opacity(theme.isDark ? 0.12 : 0.4))
-                        }
-                    case .ink:
-                        Circle().fill(theme.ink)
-                    case .ring:
-                        Circle().fill(theme.bg).overlay(Circle().strokeBorder(gold, lineWidth: 2.5))
-                    case .community:
-                        Circle().fill(LinearGradient(colors: [theme.mark, theme.mark.mix(with: .black, by: 0.35)], startPoint: .top, endPoint: .bottom))
-                    case .soft:
-                        Circle().fill(theme.gold.opacity(theme.isDark ? 0.26 : 0.2))
-                            .background(Circle().fill(theme.bg))
+                    Color.clear.liquidGlass(Circle(), interactive: false) { v in
+                        v.background(Circle().fill(.regularMaterial))
                     }
                 }
-                .overlay {
-                    if skin == .liquidGold || skin.isGlass || skin == .community {
-                        Circle().strokeBorder(LinearGradient(colors: [.white.opacity(0.75), .white.opacity(0.08), .white.opacity(0.3)],
-                                                             startPoint: .top, endPoint: .bottom), lineWidth: 1)
-                    }
-                }
-                .shadow(color: .black.opacity(skin == .soft ? 0.12 : 0.28), radius: 10, y: 5)
+                .contentShape(Circle())
         }
         .pressable()
         .disabled(fab.disabled)
         .accessibilityLabel(L("ساهم", "Contribute"))
         .accessibilityHint(fab.disabled ? L("لديك مساهمة بالفعل", "You already have a contribution") : "")
-        }
-    }
-
-    /// الرمز: وفي جلد الزجاج زجاجٌ هو أيضًا — بلّورٌ أبيض متدرّج، بحافّةٍ مضيئةٍ من أعلاه وظلٍّ رقيقٍ تحته
-    @ViewBuilder private func glyph(_ skin: FabSkin, d: CGFloat) -> some View {
-        let sym = Image(systemName: fab.disabled ? "checkmark" : "plus")
-        if skin.isGlass {
-            let tint: Color = skin == .glassGold ? Color(hex: 0xfff3cf) : (skin == .glassFrost && !theme.isDark ? Color(hex: 0x2c5e65) : .white)
-            ZStack {
-                sym.font(.system(size: d * 0.46, weight: .heavy))
-                    .foregroundStyle(.black.opacity(theme.isDark ? 0.35 : 0.18))
-                    .offset(y: 1).blur(radius: 1.2)
-                sym.font(.system(size: d * 0.46, weight: .heavy))
-                    .foregroundStyle(LinearGradient(colors: [tint.opacity(0.95), tint.opacity(0.5), tint.opacity(0.75)],
-                                                    startPoint: .top, endPoint: .bottom))
-                sym.font(.system(size: d * 0.46, weight: .heavy))
-                    .foregroundStyle(.ultraThinMaterial)
-                    .opacity(0.55)
-                sym.font(.system(size: d * 0.46, weight: .heavy))
-                    .foregroundStyle(LinearGradient(colors: [.white, .clear], startPoint: .top, endPoint: .center))
-                    .blendMode(.overlay)
-            }
-            .compositingGroup()
-        } else {
-            sym.font(.system(size: d * 0.4, weight: .bold)).foregroundStyle(fg(skin))
-        }
-    }
-
-    private func fg(_ s: FabSkin) -> Color {
-        switch s {
-        case .liquidGold: theme.onAccent
-        case .glass, .glassGold, .glassCommunity, .glassSmoke, .glassClear, .glassFrost, .ring, .soft: theme.isDark ? theme.accentA : theme.gold
-        case .ink: theme.bg
-        case .community: .white
-        }
-    }
-}
-
-/// اختيار جلد زرّ الإضافة (تحت الكتب)
-struct FabSkinPicker: View {
-    @Environment(\.theme) private var theme
-    @AppStorage("fabSkin") private var raw = FabSkin.liquidGold.rawValue
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(L("جلد زرّ الإضافة — جرّب (اختر قسمًا ليظهر الزر)", "Add button skin — try one (pick a section to see it)"))
-                .font(.plex(.caption, weight: .bold)).foregroundStyle(theme.inkSoft).padding(.horizontal, 20)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(FabSkin.allCases) { k in
-                        Chip(title: k.title.now, selected: raw == k.rawValue) { withAnimation(.smooth(duration: 0.3)) { raw = k.rawValue } }
-                    }
-                }
-                .padding(.horizontal, 16)
-            }
-        }
-        .padding(.vertical, 6)
-    }
-}
-
-
-/// أشكال الدخول إلى الأقسام — تُجرَّب من تحت الكتب
-enum TabsStyle: String, CaseIterable, Identifiable {
-    case tongues, pills, glassBar, underline, grid, orbs
-    var id: String { rawValue }
-    var title: L10n.Pair {
-        switch self {
-        case .tongues: .init("ألسنة (كالموقع)", "Tongues (site)")
-        case .pills: .init("كبسولات", "Pills")
-        case .glassBar: .init("شريط زجاجي", "Glass bar")
-        case .underline: .init("خط سفلي", "Underline")
-        case .grid: .init("شبكة", "Grid")
-        case .orbs: .init("دوائر", "Orbs")
-        }
-    }
-}
-
-/// اختيار شكل الأقسام (تحت الكتب)
-struct TabsStylePicker: View {
-    @Environment(\.theme) private var theme
-    @AppStorage("tabsStyle") private var raw = TabsStyle.tongues.rawValue
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(L("شكل الأقسام — جرّب", "Sections style — try one")).font(.plex(.caption, weight: .bold)).foregroundStyle(theme.inkSoft)
-                .padding(.horizontal, 20)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(TabsStyle.allCases) { k in
-                        Chip(title: k.title.now, selected: raw == k.rawValue) { withAnimation(.smooth(duration: 0.3)) { raw = k.rawValue } }
-                    }
-                }
-                .padding(.horizontal, 16)
-            }
-        }
-        .padding(.vertical, 6)
-    }
-}
-
-
-/// مفاهيم ما يظهر قبل اختيار قسم
-enum HintSkin: String, CaseIterable, Identifiable {
-    case box, text, arrow, quiet, index, latest, autoOpen
-    var id: String { rawValue }
-    var title: L10n.Pair {
-        switch self {
-        case .box: .init("المربع الحالي", "Current box")
-        case .text: .init("نص هادئ", "Quiet text")
-        case .arrow: .init("سهم يقفز", "Bouncing arrow")
-        case .quiet: .init("لا شيء", "Nothing")
-        case .index: .init("فهرس الأقسام", "Section index")
-        case .latest: .init("آخر ما أُضيف", "Latest added")
-        case .autoOpen: .init("يفتح المادة تلقائيًا", "Open «Course» automatically")
-        }
-    }
-}
-
-struct HintSkinPicker: View {
-    @Environment(\.theme) private var theme
-    @AppStorage("hintSkin") private var raw = HintSkin.box.rawValue
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(L("قبل اختيار قسم — جرّب", "Before a section is picked — try one")).font(.plex(.caption, weight: .bold)).foregroundStyle(theme.inkSoft)
-                .padding(.horizontal, 20)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(HintSkin.allCases) { k in
-                        Chip(title: k.title.now, selected: raw == k.rawValue) { withAnimation(.smooth(duration: 0.3)) { raw = k.rawValue } }
-                    }
-                }
-                .padding(.horizontal, 16)
-            }
-        }
-        .padding(.vertical, 6)
-    }
-}
-
-/// سهمٌ صغيرٌ يقفز نحو الأقسام، بلا كلام
-struct BouncingArrow: View {
-    @Environment(\.theme) private var theme
-    @State private var up = false
-    var body: some View {
-        Image(systemName: "chevron.up").font(.system(size: 18, weight: .bold)).foregroundStyle(theme.inkSoft.opacity(0.7))
-            .offset(y: up ? -8 : 0)
-            .onAppear { withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) { up = true } }
-            .accessibilityLabel(L("اختر قسمًا من فوق", "Pick a section above"))
-    }
-}
-
-
-// MARK: اقتراحات «السائل» للأقسام
-
-enum LiquidTabs: String, CaseIterable, Identifiable {
-    case classic, glass, shine, magnify, drops
-    var id: String { rawValue }
-    var label: String {
-        switch self {
-        case .classic: L("الحالي", "Current")
-        case .glass: L("زجاج أبل", "Apple glass")
-        case .shine: L("حوافّ لامعة", "Shiny rims")
-        case .magnify: L("عدسة مكبّرة", "Magnifier")
-        case .drops: L("قطرات", "Drops")
-        }
-    }
-}
-
-/// شريطٌ فوق الأقسام لتجربة الاقتراحات
-struct LiquidTabsPicker: View {
-    @Environment(\.theme) private var theme
-    @Binding var raw: String
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                Text(L("السائل:", "Liquid:")).font(.plex(.caption, weight: .bold)).foregroundStyle(theme.inkSoft)
-                ForEach(LiquidTabs.allCases) { o in
-                    let on = raw == o.rawValue
-                    Button { withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) { raw = o.rawValue } } label: {
-                        Text(o.label).font(.plex(.caption, weight: on ? .bold : .medium))
-                            .foregroundStyle(on ? theme.ink : theme.inkSoft)
-                            .padding(.horizontal, 11).frame(height: 28)
-                            .background(Capsule().fill(theme.ink.opacity(on ? 0.14 : 0.05)))
-                            .overlay(Capsule().strokeBorder(theme.ink.opacity(on ? 0.3 : 0.08), lineWidth: 0.8))
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 16)
-        }
     }
 }
 
@@ -1196,58 +624,5 @@ struct LiquidRim<S: InsettableShape>: View {
             ], startPoint: .top, endPoint: .bottom),
             lineWidth: strong ? 1.2 : 0.8)
         .allowsHitTesting(false)
-    }
-}
-
-/// لمعةٌ منحنية على قمّة الزجاج (انعكاس الضوء)
-struct Specular: View {
-    var body: some View {
-        Capsule()
-            .fill(LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0)], startPoint: .top, endPoint: .bottom))
-            .blur(radius: 1.5)
-            .blendMode(.plusLighter)
-            .allowsHitTesting(false)
-    }
-}
-
-
-// MARK: اقتراحات إضاءة «الميدان»
-
-enum MaydanLit: String, CaseIterable, Identifiable {
-    case current, calm, line, sheen, rim, lift
-    var id: String { rawValue }
-    var label: String {
-        switch self {
-        case .current: L("الحالي", "Current")
-        case .calm: L("هادئ", "Calm")
-        case .line: L("الخط فقط", "Line only")
-        case .sheen: L("لمعة خفيفة", "Soft sheen")
-        case .rim: L("حافّة ملوّنة", "Tinted rim")
-        case .lift: L("ارتفاع بلا ضوء", "Lift, no glow")
-        }
-    }
-}
-
-struct MaydanLitPicker: View {
-    @Environment(\.theme) private var theme
-    @Binding var raw: String
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                Text(L("إضاءة الميدان:", "Maydan glow:")).font(.plex(.caption, weight: .bold)).foregroundStyle(theme.inkSoft)
-                ForEach(MaydanLit.allCases) { o in
-                    let on = raw == o.rawValue
-                    Button { withAnimation(.easeOut(duration: 0.25)) { raw = o.rawValue } } label: {
-                        Text(o.label).font(.plex(.caption, weight: on ? .bold : .medium))
-                            .foregroundStyle(on ? theme.ink : theme.inkSoft)
-                            .padding(.horizontal, 11).frame(height: 28)
-                            .background(Capsule().fill(theme.ink.opacity(on ? 0.14 : 0.05)))
-                            .overlay(Capsule().strokeBorder(theme.ink.opacity(on ? 0.3 : 0.08), lineWidth: 0.8))
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 16)
-        }
     }
 }

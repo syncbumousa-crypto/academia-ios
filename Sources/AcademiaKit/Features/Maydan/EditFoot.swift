@@ -131,9 +131,10 @@ struct EditFoot: View {
             }
             if draft.canUndo || draft.canRedo {
                 split
+                let back: CGFloat = L10n.current == .ar ? -1 : 1
                 HStack(spacing: 0) {
-                    ToolButton(glyph: "undo", title: L("تراجع", "Undo"), off: !draft.canUndo) { draft.undo() }.scaleEffect(x: L10n.current == .ar ? -1 : 1)
-                    ToolButton(glyph: "undo", title: L("إعادة", "Redo"), off: !draft.canRedo) { draft.redo() }.scaleEffect(x: L10n.current == .ar ? 1 : -1)
+                    ToolButton(glyph: "undo", title: L("تراجع", "Undo"), off: !draft.canUndo) { draft.undo() }.scaleEffect(x: back)
+                    ToolButton(glyph: "undo", title: L("إعادة", "Redo"), off: !draft.canRedo) { draft.redo() }.scaleEffect(x: -back)
                 }
                 .padding(2).toolCapsule()
             }

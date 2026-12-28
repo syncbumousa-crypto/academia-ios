@@ -102,12 +102,6 @@ struct MessagesResponse: Codable, Sendable {
     var more: JSONValue?
 }
 
-struct GroupSync: Codable, Sendable {
-    var now: FlexInt
-    var groups: [ChatGroup]?
-    var chg: [String: FlexInt]?
-}
-
 // MARK: - مستندات المستخدم (udoc) — تزامن تفاؤلي بـ`base`
 
 struct UDocResponse: Codable, Sendable {

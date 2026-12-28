@@ -479,24 +479,21 @@ struct BookSkeletonReel: View {
     @Environment(\.horizontalSizeClass) private var hSize
     var body: some View {
         let k: Double = hSize == .compact ? Live.dbl("reel.compact", 0.8) : 1
-        let w = Live.num("book.width", 104) * k
-        let sign: Double = dir == .rightToLeft ? -1 : 1
+        let w: CGFloat = Live.num("book.width", 104) * CGFloat(k)
+        let gap: Double = Live.dbl("reel.gap", 160) * k * (dir == .rightToLeft ? -1 : 1)
         ZStack {
-            ForEach([2, 1, 0], id: \.self) { k in
-                ForEach(k == 0 ? [0] : [-k, k], id: \.self) { d in
-                    VStack(spacing: 9) {
-                        BookSkeleton(width: w, tilt: d == 0 ? Live.dbl("reel.heroTilt", 9) : Live.dbl("book.tilt", 26))
-                    }
-                    .frame(width: 132 * k)
+            // الأبعد أوّلًا، والبطلُ فوقها — في مواضع الكتب نفسها، فلا تقفز حين تصل
+            ForEach([-2, 2, -1, 1, 0], id: \.self) { (d: Int) in
+                let far: Double = Double(abs(d)) * 0.22
+                BookSkeleton(width: w, tilt: d == 0 ? Live.dbl("reel.heroTilt", 9) : Live.dbl("book.tilt", 26))
                     .environment(\.layoutDirection, dir)
-                    .scaleEffect(CGFloat(1.2 - Double(abs(d)) * 0.22))
-                    .offset(x: CGFloat(Double(d) * Live.dbl("reel.gap", 160) * k * sign))
-                }
+                    .scaleEffect(CGFloat(1.2 - far))
+                    .offset(x: CGFloat(Double(d) * gap))
             }
         }
         .frame(maxWidth: .infinity)
         .environment(\.layoutDirection, .leftToRight)
-        .frame(height: Live.num("reel.height", 296) * k)
+        .frame(height: Live.num("reel.height", 296) * CGFloat(k))
         .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.12),
                                      .init(color: .black, location: 0.88), .init(color: .clear, location: 1)],
                              startPoint: .leading, endPoint: .trailing))

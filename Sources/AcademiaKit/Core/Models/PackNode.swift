@@ -353,7 +353,6 @@ struct ReferenceFile: Identifiable, Hashable, Sendable {
     var isProtected: Bool { kind == "book" }
 
     var url: URL? { hash.flatMap { URL(string: APIClient.storagePublic + $0) } }
-    var thumbURL: URL? { hash.flatMap { URL(string: APIClient.storagePublic + "pv/\($0).webp") } }
 }
 
 /// تظليلٌ على صفحةٍ من المرجع، قد يكون مربوطًا بمفهوم: الأشرطةُ كسورٌ من الصفحة (يسار · يمين · أعلى · أسفل)
@@ -457,15 +456,6 @@ struct PackData: Hashable, Sendable {
 
     var isEmpty: Bool { summary.isEmpty && bank.isEmpty && videos.isEmpty && references.isEmpty }
 
-    /// في البيانات الحقيقية ملخصاتٌ من أسئلة وبنوكٌ من بطائق (`qb` بعناصر `t:"c"`) — فيُعدّ النوع الآخر إن خلا الأصل
-    var summaryCount: Int { let c = summary.cards.count; return c > 0 ? c : summary.questions.count }
-    var bankCount: Int { let q = bank.questions.count; return q > 0 ? q : bank.cards.count }
-
-    /// هل تُذاكَر هذه العقد بطائقَ (لا أسئلة)؟ الملخص بطائقُ ما لم يخلُ منها، والبنك أسئلةٌ ما لم يخلُ منها
-    static func studiesAsCards(_ nodes: [PackNode], summary: Bool) -> Bool {
-        let hasCards = !nodes.cards.isEmpty, hasQuestions = !nodes.questions.isEmpty
-        return summary ? (hasCards || !hasQuestions) : (!hasQuestions && hasCards)
-    }
 }
 
 enum PackArea: String, CaseIterable, Identifiable, Hashable, Sendable {
@@ -519,10 +509,4 @@ enum Cloze {
         out += ns.substring(from: last)
         return out
     }
-}
-
-extension PackNode.Card {
-    var displayFront: String { type == .cloze ? Cloze.front(front) : front }
-    /// ظهر الفراغ: النصّ كاملًا بجوابه، ثم ما كُتب في الظهر إن وُجد
-    var displayBack: String { type == .cloze ? Cloze.back(front) + (back.isEmpty ? "" : "<hr>" + back) : back }
 }

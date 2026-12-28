@@ -11,13 +11,12 @@ struct CommunityShell: View {
     enum Tab_: Hashable { case library, nook, exams, chats, stats, account }
 
     @Environment(\.horizontalSizeClass) private var hSize
-    @AppStorage("railStyle") private var railRaw = RailStyle.apple.rawValue
 
     var body: some View {
-        let style: RailStyle = .wideSidebar      // مقرَّر للآيباد: قائمةٌ جانبيّة تنطوي عمودًا ضيّقًا
         Group {
-            if hSize == .regular && style != .apple {
-                CustomRailShell(community: community, style: style, tab: $tab, items: railItems) { t in page(t) }
+            if hSize == .regular {
+                // الآيباد: قائمةٌ جانبيّة تنطوي عمودًا ضيّقًا
+                CustomRailShell(community: community, tab: $tab, items: railItems) { t in page(t) }
             } else {
                 appleTabs
             }
@@ -93,21 +92,7 @@ struct CommunityShell: View {
     }
 }
 
-// MARK: - الشريط الجانبيّ للآيباد (تجارب أقرب للموقع)
-
-enum RailStyle: String, CaseIterable, Identifiable {
-    case apple, siteRail, wideSidebar, floatingRail, bottomDock
-    var id: String { rawValue }
-    var title: L10n.Pair {
-        switch self {
-        case .apple: .init("شريط أبل", "Apple bar")
-        case .siteRail: .init("عمود الموقع", "Site rail")
-        case .wideSidebar: .init("قائمة جانبية", "Wide sidebar")
-        case .floatingRail: .init("عمود طافٍ", "Floating rail")
-        case .bottomDock: .init("رصيف سفلي", "Bottom dock")
-        }
-    }
-}
+// MARK: - الشريط الجانبيّ للآيباد
 
 struct RailItem<V: Hashable>: Identifiable {
     var value: V
@@ -117,7 +102,7 @@ struct RailItem<V: Hashable>: Identifiable {
     var id: V { value }
 }
 
-/// الهيكل المخصّص: الصفحات كلّها حيّةٌ في مكانها (فلا تضيع حالها بالتنقّل)، والشريط بأحد الأشكال
+/// الصفحات كلّها حيّةٌ في مكانها (فلا تضيع حالها بالتنقّل)، والشريط لوحٌ فوقها
 struct CustomRailShell<V: Hashable, Page: View>: View {
     @Environment(AppModel.self) private var model
     @AppStorage("sidebarOpen") private var sidebarOpen = true
@@ -129,13 +114,39 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
     @State private var stretch: CGFloat = 0
     /// انسحاب الشريط: الصفحة تُرصّ مرّةً بعرضها الجديد، وإزاحتها تنساب من القديم إلى صفر
     let community: Community
-    let style: RailStyle
     @Binding var tab: V
     let items: [RailItem<V>]
     @ViewBuilder let page: (V) -> Page
 
     var body: some View {
-        let pages = ZStack {
+        // مفتوحةً: قائمةٌ عريضة · مطويّةً: عمودٌ ضيّقٌ كالموقع — يبدّلها زرٌّ يمين كبسولة البحث
+        // لوحٌ مفصولٌ مدوَّر الزوايا بهامشٍ عن الحوافّ (كالموقع)، لا عمودٌ يأخذ الشاشة من أعلاها لأسفلها
+        // الشريط لوحٌ فوق الصفحة، والصفحة تفسح له بهامشٍ من جهة البداية — فالنزول يُزيحه إلى خارج الشاشة
+        // انزلاقًا (كالكبسولة إلى أعلى)، والهامش يذوب معه، فلا تغطّيه الصفحة
+        let w: CGFloat = (sidebarOpen ? 230 : 70) + 12
+        // الصفحة تفسح للعمود الضيّق وحده دائمًا — والقائمة العريضة تطفو فوق العناصر، لا تقتطع من مقاس الصفحة
+        let pad: CGFloat = 70 + 12
+        // الصفحة تتمدّد وتنساب إلى مكانها بلا ثقل: يُعاد رصّها مرّةً واحدةً فورًا (لا في كلّ إطار)، ثمّ تُزاح
+        // رسوميًّا من موضعها القديم إلى الجديد — فالحركة إزاحةٌ رخيصة، والمساحة تتّسع
+        pages
+            .padding(.leading, model.railCollapsed ? 0 : pad)
+            .offset(x: model.pageShift)
+            .overlay(alignment: .leading) {
+                rail.offset(x: model.railHidden ? -(w + 40) : 0)
+                    .animation(.smooth(duration: 0.3), value: model.railHidden)
+            }
+            .animation(.spring(response: 0.4, dampingFraction: 0.86), value: sidebarOpen)
+            .onChange(of: tab) { _, _ in model.railHidden = false }
+            .onChange(of: model.railHidden) { _, h in
+                var t = Transaction(); t.disablesAnimations = true
+                withTransaction(t) { model.railCollapsed = h; model.pageShift = h ? pad : -pad }
+                DispatchQueue.main.async { withAnimation(.smooth(duration: 0.3)) { model.pageShift = 0 } }
+            }
+            .onChange(of: sidebarOpen) { _, _ in model.railHidden = false }
+    }
+
+    private var pages: some View {
+        ZStack {
             ForEach(items) { it in
                 page(it.value)
                     .opacity(tab == it.value ? 1 : 0)
@@ -143,52 +154,17 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
                     .accessibilityHidden(tab != it.value)
             }
         }
-        switch style {
-        case .siteRail:
-            HStack(spacing: 0) {
-                siteRail
-                Rectangle().fill(theme.border).frame(width: 1).ignoresSafeArea()
-                pages
-            }
-        case .wideSidebar:
-            // مفتوحةً: قائمةٌ عريضة · مطويّةً: عمودٌ ضيّقٌ كالموقع — يبدّلها زرٌّ يمين كبسولة البحث
-            // لوحٌ مفصولٌ مدوَّر الزوايا بهامشٍ عن الحوافّ (كالموقع)، لا عمودٌ يأخذ الشاشة من أعلاها لأسفلها
-            // الشريط لوحٌ فوق الصفحة، والصفحة تفسح له بهامشٍ من جهة البداية — فالنزول يُزيحه إلى خارج الشاشة
-            // انزلاقًا (كالكبسولة إلى أعلى)، والهامش يذوب معه، فلا تغطّيه الصفحة
-            let w: CGFloat = (sidebarOpen ? 230 : 70) + 12
-            // الصفحة تفسح للعمود الضيّق وحده دائمًا — والقائمة العريضة تطفو فوق العناصر، لا تقتطع من مقاس الصفحة
-            let pad: CGFloat = 70 + 12
-            // خفّة: الصفحة لا يُعاد ترتيبها مع الانسحاب (كان الهامش المتحرّك يعيد رصّ الصفحة كلّها في كلّ إطار) —
-            // هامشها ثابت، والشريط وحده يُزاح بإزاحةٍ رسوميّةٍ رخيصة
-            // الصفحة تتمدّد وتنساب إلى مكانها بلا ثقل: يُعاد رصّها مرّةً واحدةً فورًا (لا في كلّ إطار)، ثمّ تُزاح
-            // رسوميًّا من موضعها القديم إلى الجديد — فالحركة إزاحةٌ رخيصة، والمساحة تتّسع
-            pages
-                .padding(.leading, model.railCollapsed ? 0 : pad)
-                .offset(x: model.pageShift)
-                .overlay(alignment: .leading) {
-                    morphSidebar   // شريطٌ واحدٌ يتمدّد ويضيق — لا شريطان يتلاشى أحدهما في الآخر
-                        .background(alignment: .topLeading) { lens }
-                        .coordinateSpace(name: "rail")
-                        .liquidGlass(RoundedRectangle(cornerRadius: 26, style: .continuous), interactive: false, tint: theme.floatTint) { $0.background { glassPanel } }
-                        .simultaneousGesture(liquidDrag)
-                        // أعلاه على خطّ الكبسولة والدائرتين بجانبه (نفس هامشها العلويّ)
-                        .padding(.leading, 12).padding(.top, Live.num("mast.top", 18)).padding(.bottom, 12)
-                        .offset(x: model.railHidden ? -(w + 40) : 0)
-                        .animation(.smooth(duration: 0.3), value: model.railHidden)
-                }
-                .animation(.spring(response: 0.4, dampingFraction: 0.86), value: sidebarOpen)
-                .onChange(of: tab) { _, _ in model.railHidden = false }
-                .onChange(of: model.railHidden) { _, h in
-                    var t = Transaction(); t.disablesAnimations = true
-                    withTransaction(t) { model.railCollapsed = h; model.pageShift = h ? pad : -pad }
-                    DispatchQueue.main.async { withAnimation(.smooth(duration: 0.3)) { model.pageShift = 0 } }
-                }
-                .onChange(of: sidebarOpen) { _, _ in model.railHidden = false }
-        case .floatingRail:
-            pages.overlay(alignment: .leading) { floatingRail.padding(.leading, 14) }
-        case .bottomDock, .apple:
-            pages.overlay(alignment: .bottom) { bottomDock.padding(.bottom, 14) }
-        }
+    }
+
+    /// شريطٌ واحدٌ يتمدّد ويضيق — لا شريطان يتلاشى أحدهما في الآخر
+    private var rail: some View {
+        morphSidebar
+            .background(alignment: .topLeading) { lens }
+            .coordinateSpace(name: "rail")
+            .liquidGlass(RoundedRectangle(cornerRadius: 26, style: .continuous), interactive: false, tint: theme.floatTint) { $0.background { glassPanel } }
+            .simultaneousGesture(liquidDrag)
+            // أعلاه على خطّ الكبسولة والدائرتين بجانبه (نفس هامشها العلويّ)
+            .padding(.leading, 12).padding(.top, Live.num("mast.top", 18)).padding(.bottom, 12)
     }
 
     private func pick(_ v: V) { withAnimation(.spring(response: 0.38, dampingFraction: 0.72)) { tab = v } }
@@ -225,9 +201,9 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
                 .shadow(color: .black.opacity(hover != nil ? 0.2 : 0.06), radius: hover != nil ? 8 : 3, y: 2)
                 // العرض والموضع الأفقيّ من الحالة نفسها لا من القياس (القياس يقفز إلى المقاس النهائيّ فورًا):
                 // فالعدسة تتمدّد مع الشريط في نفس الحركة — البنود كلّها على بُعد ٨ من حافّتيه
-                .frame(width: style == .wideSidebar ? (sidebarOpen ? 214 : 54) : r.width, height: r.height)
+                .frame(width: sidebarOpen ? 214 : 54, height: r.height)
                 .scaleEffect(x: k, y: hover != nil ? 1.06 : 1, anchor: .center)
-                .offset(x: (style == .wideSidebar ? 8 : r.minX) + stretch * 0.08, y: r.minY)
+                .offset(x: 8 + stretch * 0.08, y: r.minY)
                 .animation(.spring(response: 0.4, dampingFraction: 0.86), value: sidebarOpen)
                 .animation(.spring(response: 0.32, dampingFraction: 0.66), value: hover)
                 .animation(.spring(response: 0.38, dampingFraction: 0.72), value: tab)
@@ -264,50 +240,6 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
             Image(systemName: on ? it.symbol + ".fill" : it.symbol).font(.system(size: size * 0.8, weight: .semibold))
                 .frame(width: size + 4, height: size + 4)
         }
-    }
-
-    /// ١ · عمود الموقع: ضيّقٌ على البداية، العلامة فوق، أيقوناتٌ بأسمائها الصغيرة، والحساب في القاع
-    private var siteRail: some View {
-        VStack(spacing: 6) {
-            SpaceSwitcher(title: community.brand.now, markSize: 28, compact: true).padding(.top, 14).padding(.bottom, 10)
-            ForEach(items.filter { !$0.isAccount }) { it in railButton(it) }
-            Spacer()
-            ForEach(items.filter(\.isAccount)) { it in railButton(it) }.padding(.bottom, 12)
-        }
-        .frame(width: 70)
-        .sensoryFeedback(.selection, trigger: hover)
-    }
-
-    private func railButton(_ it: RailItem<V>) -> some View {
-        let on = tab == it.value
-        return Button { pick(it.value) } label: {
-            // مطويًّا: الأيقونة وحدها بلا اسم
-            glyph(it, size: 20, on: on || hover == it.value)
-            .foregroundStyle(on || hover == it.value ? theme.ink : theme.inkSoft)
-            .scaleEffect(hover == it.value ? 1.12 : 1)
-            .animation(.spring(response: 0.3, dampingFraction: 0.6), value: hover == it.value)
-            .frame(width: 54, height: 48)
-            .background(track(it.value))
-            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .hoverEffect(.highlight)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(it.title)
-    }
-
-    /// ٢ · قائمةٌ جانبيّة عريضة: العلامة واسم المجتمع، وصفوفٌ بأيقونةٍ واسم، والحساب في القاع
-    private var wideSidebar: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            // مبدّل المجتمعات: السهم على يمين العلامة، ثمّ الاسم
-            SpaceSwitcher(title: community.brand.now, markSize: 26, titleSize: 18)
-                .padding(.horizontal, 14).padding(.top, 18).padding(.bottom, 14)
-            ForEach(items.filter { !$0.isAccount }) { it in sideRow(it) }
-            Spacer()
-            ForEach(items.filter(\.isAccount)) { it in sideRow(it) }.padding(.bottom, 12)
-        }
-        .padding(.horizontal, 10)
-        .frame(width: 230)
-        .sensoryFeedback(.selection, trigger: hover)
     }
 
     /// الشريط المتحوّل: الأيقونات ثابتةٌ في عمودها (مركزها على ٣٥ في الحالين)، والعرض ينساب بين ٧٠ و٢٣٠،
@@ -350,92 +282,7 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
         .buttonStyle(.plain)
         .accessibilityLabel(it.title)
     }
-
-    private func sideRow(_ it: RailItem<V>) -> some View {
-        let on = tab == it.value
-        return Button { pick(it.value) } label: {
-            HStack(spacing: 12) {
-                glyph(it, size: 18, on: on).frame(width: 26)
-                Text(it.title).font(.plex(size: 15, weight: on ? .bold : .medium))
-                Spacer()
-            }
-            .foregroundStyle(on || hover == it.value ? theme.ink : theme.inkSoft)
-            .padding(.horizontal, 12).frame(height: 44)
-            .background(track(it.value))
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .hoverEffect(.highlight)
-        }
-        .buttonStyle(.plain)
-    }
-
-    /// ٣ · عمودٌ زجاجيٌّ طافٍ على حافّة البداية، في وسطها رأسيًّا، أيقوناتٌ وحدها
-    private var floatingRail: some View {
-        VStack(spacing: 8) {
-            ForEach(items) { it in
-                let on = tab == it.value
-                Button { pick(it.value) } label: {
-                    glyph(it, size: 20, on: on)
-                        .foregroundStyle(on ? theme.ink : theme.inkSoft)
-                        .frame(width: 46, height: 46)
-                        .background(Circle().fill(on ? theme.ink.opacity(0.14) : .clear))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(it.title)
-            }
-        }
-        .padding(7)
-        .background(Capsule().fill(.ultraThinMaterial))
-        .background(Capsule().fill(theme.surface.opacity(0.55)))
-        .overlay(Capsule().strokeBorder(.white.opacity(theme.isDark ? 0.14 : 0.5), lineWidth: 1))
-        .shadow(color: .black.opacity(0.35), radius: 18, y: 8)
-    }
-
-    /// ٤ · رصيفٌ زجاجيٌّ طافٍ أسفل الوسط، أيقوناتٌ بأسمائها
-    private var bottomDock: some View {
-        HStack(spacing: 6) {
-            ForEach(items) { it in
-                let on = tab == it.value
-                Button { pick(it.value) } label: {
-                    VStack(spacing: 3) {
-                        glyph(it, size: 19, on: on)
-                        Text(it.title).font(.plex(size: 10, weight: on ? .bold : .semibold)).lineLimit(1)
-                    }
-                    .foregroundStyle(on ? theme.ink : theme.inkSoft)
-                    .frame(width: 76, height: 54)
-                    .background(Capsule().fill(on ? theme.ink.opacity(0.12) : .clear))
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(6)
-        .background(Capsule().fill(.ultraThinMaterial))
-        .background(Capsule().fill(theme.surface.opacity(0.55)))
-        .overlay(Capsule().strokeBorder(.white.opacity(theme.isDark ? 0.14 : 0.5), lineWidth: 1))
-        .shadow(color: .black.opacity(0.35), radius: 18, y: 8)
-    }
 }
-
-/// اختيار شكل الشريط الجانبيّ (يظهر على الآيباد تحت الكتب)
-struct RailStylePicker: View {
-    @Environment(\.theme) private var theme
-    @AppStorage("railStyle") private var raw = RailStyle.apple.rawValue
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(L("شكل الشريط الجانبي للآيباد — جرّب", "iPad sidebar style — try one")).font(.plex(.caption, weight: .bold)).foregroundStyle(theme.inkSoft)
-                .padding(.horizontal, 20)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(RailStyle.allCases) { k in
-                        Chip(title: k.title.now, selected: raw == k.rawValue) { withAnimation(.smooth(duration: 0.3)) { raw = k.rawValue } }
-                    }
-                }
-                .padding(.horizontal, 16)
-            }
-        }
-        .padding(.vertical, 6)
-    }
-}
-
 
 /// زرّ فتح القائمة الجانبيّة وطيّها (الآيباد): دائرةٌ زجاجيّة يمين كبسولة البحث
 struct SidebarToggle: View {
