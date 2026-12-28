@@ -1,0 +1,71 @@
+# يبني كلَّ نسخةٍ تُرفع على جهاز ماك بمترجم أبل نفسه، قبل أن تُحمَّل على الآيباد.
+# يُنزّل الملفَّ نفسَه الذي يُنزّله اختصار «تحديث أكاديميا»، ولا يأخذ من المستودع أيَّ صلاحية.
+name: Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Xcode ${{ matrix.xcode }}
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # أقدمُ مترجمٍ قد يكون في Swift Playgrounds على آيباد ٢٦، وأحدثُها
+        xcode: ["26.2", "26.6"]
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_${{ matrix.xcode }}.app/Contents/Developer
+    steps:
+      - name: Download
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 5 --retry-delay 5 -o app.zip "https://github.com/$GITHUB_REPOSITORY/raw/$GITHUB_SHA/Academia.swiftpm.zip"
+          unzip -q app.zip
+          grep stamp Academia.swiftpm/App/BuildInfo.swift
+
+      - name: Build
+        run: |
+          cd "$RUNNER_TEMP/Academia.swiftpm"
+          log="$RUNNER_TEMP/build.log"
+          swift --version 2>&1 | head -2
+          t0=$(date +%s)
+          set +e
+          xcodebuild -scheme Academia -configuration Debug -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO \
+            OTHER_SWIFT_FLAGS='$(inherited) -Xfrontend -warn-long-expression-type-checking=3000 -Xfrontend -warn-long-function-bodies=6000' \
+            build > "$log" 2>&1
+          code=$?
+          set -e
+          t1=$(date +%s)
+          python3 - "$log" "$code" "$((t1 - t0))" <<'PY'
+          import re, sys
+          log, code, secs = open(sys.argv[1], errors='replace').read(), int(sys.argv[2]), int(sys.argv[3])
+          def esc(s): return s.replace('%', '%25').replace('\r', '').replace('\n', '%0A')
+          short = lambda l: re.sub(r'^/.*?/Academia\.swiftpm/', '', l)
+          def pick(kind):
+              seen = []
+              for l in log.splitlines():
+                  if re.match(r'^(/\S.*?:\d+:\d+: |<unknown>:0: |)' + kind + ': ', l):
+                      l = short(l)
+                      if l not in seen: seen.append(l)
+              return seen
+          errors = pick('error')
+          slow = [l for l in pick('warning') if ' took ' in l]
+          if code:
+              body = '\n'.join(errors[:60]) or '\n'.join(log.splitlines()[-40:])
+              print('::error title=Build failed (%d s, %d errors)::%s' % (secs, len(errors), esc(body)))
+          else:
+              print('::notice title=Build OK (%d s)::%s' % (secs, esc('slow: %d\n' % len(slow) + '\n'.join(slow[:40]))))
+          print(log[-6000:])
+          PY
+          exit $code
