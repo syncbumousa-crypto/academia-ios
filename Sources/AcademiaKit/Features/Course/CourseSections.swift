@@ -159,7 +159,7 @@ struct CourseSections: View {
     /// واسمُه وبطاقةُ «دورات» جزءٌ منها (‎MaydanMark‎)
     private var glassBarStrip: some View {
         HStack(spacing: 10) {
-            groupsDoor
+            if GroupsSheet.shown { groupsDoor }
             HStack(spacing: 2) {
                 ForEach(tabs) { t in
                     let on = selected == t, field = t == .maydan
@@ -203,15 +203,17 @@ struct CourseSections: View {
     /// الآيباد: الأقسام تأخذ راحتها وتتوزّع على عرض الصفحة كلّه كالموقع على الحاسب
     private var row: some View {
         HStack(alignment: .bottom, spacing: 12) {
-            Button { showGroups = true } label: {
-                SiteIcon(name: "groups", size: 22)
-                    .foregroundStyle(theme.tintText)
-                    .frame(width: 52, height: 52)
-                    .glass(Circle())
+            if GroupsSheet.shown {
+                Button { showGroups = true } label: {
+                    SiteIcon(name: "groups", size: 22)
+                        .foregroundStyle(theme.tintText)
+                        .frame(width: 52, height: 52)
+                        .glass(Circle())
+                }
+                .buttonStyle(.plain)
+                .padding(.bottom, 22)
+                .accessibilityLabel(L("المجموعات", "Groups"))
             }
-            .buttonStyle(.plain)
-            .padding(.bottom, 22)
-            .accessibilityLabel(L("المجموعات", "Groups"))
 
             ForEach(tabs) { t in tabButton(t) }
         }

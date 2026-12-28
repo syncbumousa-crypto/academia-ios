@@ -31,6 +31,8 @@ struct Theme: Equatable {
     var onAccent: Color = Color(hex: 0x14233f)
     /// لون العلامة (النجمة والثعلب): ذهبيّ في داكن المجتمعات، وأبيض/أسود في الأساس
     var markColor: Color? = nil
+    /// أعلى زجاج الشريط والنوافذ في الداكن (‎.ba8‎)، وأسفلُه سطحُ المكان
+    var barHigh: Color = Color(hex: 0x466c73)
 
     var pill: LinearGradient { LinearGradient(colors: [accentA, accentB], startPoint: .top, endPoint: .bottom) }
     var mark: Color { markColor ?? (isDark ? Color(hex: 0xe1c172) : tint) }
@@ -92,7 +94,7 @@ struct Theme: Equatable {
                                placeholder: Color(hex: 0x6f6f6c), glass: Color(hex: 0x252525), glassMix: 0.63,
                                bookFrom: Color(hex: 0x3a6f76), bookTo: Color(hex: 0x22454b), bookBand: Color(hex: 0x1c3f45),
                                glowA: Color(hex: 0x3a3a38, alpha: 0.7), glowB: Color(hex: 0xffffff, alpha: 0.04), isDark: true,
-                               accentA: Color(hex: 0xe6e6e4), accentB: Color(hex: 0xe6e6e4), onAccent: Color(hex: 0x191919), markColor: .white)
+                               accentA: Color(hex: 0xe6e6e4), accentB: Color(hex: 0xe6e6e4), onAccent: Color(hex: 0x191919), markColor: .white, barHigh: Color(hex: 0x5a5a58))
 
     // MARK: المسلخ (بترولي KFUPM)
     static let maslakhLight = Theme(ink: Color(hex: 0x14233f), inkSoft: Color(hex: 0x5d6b82), tint: Color(hex: 0x2c5e65), tintSoft: Color(hex: 0xe7eff0),
@@ -116,7 +118,7 @@ struct Theme: Equatable {
                                     tintText: Color(hex: 0x82c3d8), gold: Color(hex: 0x82c3d8), bg: Color(hex: 0x0b1a22), surface: Color(hex: 0x10252f), border: Color(hex: 0x23414f),
                                     placeholder: Color(hex: 0x5f8496), glass: Color(hex: 0x0c3448), glassMix: 0.65,
                                     bookFrom: Color(hex: 0x2a9ad0), bookTo: Color(hex: 0x136f9f), bookBand: Color(hex: 0x0f6290),
-                                    glowA: Color(hex: 0x1a6d96, alpha: 0.9), glowB: Color(hex: 0x82c3d8, alpha: 0.18), isDark: true)
+                                    glowA: Color(hex: 0x1a6d96, alpha: 0.9), glowB: Color(hex: 0x82c3d8, alpha: 0.18), isDark: true, barHigh: Color(hex: 0x3f6f88))
 
     // MARK: الخلية (بنفسجيّ مانشستر وأصفره)
     static let hiveLight = Theme(ink: Color(hex: 0x2b1d38), inkSoft: Color(hex: 0x6c5a7c), tint: Color(hex: 0x660099), tintSoft: Color(hex: 0xf3ecf9),
@@ -128,7 +130,7 @@ struct Theme: Equatable {
                                 tintText: Color(hex: 0xcbb0e6), gold: Color(hex: 0xffcc33), bg: Color(hex: 0x120c17), surface: Color(hex: 0x1b1322), border: Color(hex: 0x33263e),
                                 placeholder: Color(hex: 0x8a7a99), glass: Color(hex: 0x2a1838), glassMix: 0.65,
                                 bookFrom: Color(hex: 0x6e1ca6), bookTo: Color(hex: 0x3f0566), bookBand: Color(hex: 0xffcc33),
-                                glowA: Color(hex: 0x5a1a80, alpha: 0.9), glowB: Color(hex: 0xffcc33, alpha: 0.14), isDark: true)
+                                glowA: Color(hex: 0x5a1a80, alpha: 0.9), glowB: Color(hex: 0xffcc33, alpha: 0.14), isDark: true, barHigh: Color(hex: 0x624a78))
 
     /// ألوان أقسام المادة (`TAB_C`)
     static func color(_ tab: CourseTab) -> Color {

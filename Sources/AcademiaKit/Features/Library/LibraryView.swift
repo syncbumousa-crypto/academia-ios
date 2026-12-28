@@ -3,7 +3,7 @@ import SwiftUI
 /// «المكتبة»: البحث بعدّاده، والتصنيفات، وبكرة الكتب، وتحتها مباشرةً نافذة المادة المتمركزة —
 /// تمركُز كتابٍ يحمّل مساهماته، ولا قسم مختار حتى يختاره المستخدم («اختر قسمًا من فوق…»).
 struct LibraryView: View {
-    @AppStorage("sidebarOpen") private var sidebarOpen = true
+    @AppStorage("sidebarOpen") private var sidebarOpen = false
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var hSize
     @Environment(\.theme) private var theme
@@ -23,6 +23,8 @@ struct LibraryView: View {
     @State private var lastToggle = Date.distantPast
     @FocusState private var searching: Bool
     @State private var fab: ContributeFab?
+    /// لوحةُ الإشعارات (الجوال)
+    @State private var bell = Rehearsal.part == "bell"
     /// كم تغيّر البحثُ في الجوال: تُرى نتائجُه من أوّل الصفحة
     @State private var asks = 0
     private var phone: Bool { hSize == .compact }
@@ -92,7 +94,7 @@ struct LibraryView: View {
                     }
                 }
             }
-            .phoneTop(community.brand.now)
+            .phoneTop(community.brand.now, icon: "nav-bell", label: L("الإشعارات", "Notifications"), open: $bell) { BellCard() }
             .overlay(alignment: .top) {
                 if !phone {
                     masthead(count: list.count, store: store)
@@ -109,7 +111,7 @@ struct LibraryView: View {
                     // الجوال: فوق الشريط السفليّ، ويهبط إلى سطره إذا غاب بالنزول ويرتفع معه (‎glass.css · .cm-fab‎)
                     let up: CGFloat = phone ? model.barLift + PhoneBar.height + 12 : 16
                     ContributeFabButton(fab: fab)
-                        .padding(.trailing, phone ? PhoneBar.side : Live.num("fab.edge", 9)).padding(.bottom, up)
+                        .padding(.trailing, phone ? PhoneBar.side + 4 : Live.num("fab.edge", 9)).padding(.bottom, up)
                         .offset(y: phone && model.barsGone ? PhoneBar.height + 9 : 0)
                         .animation(PhoneBar.curve, value: model.barsGone)
                         .transition(.scale(scale: 0.5).combined(with: .opacity))
@@ -137,15 +139,14 @@ struct LibraryView: View {
 
     /// ترويسة المكتبة في الآيباد: كبسولةٌ زجاجيّة واحدة — البحث بعدّاده والتصنيفات (والعلامة والاسم في رأس القائمة الجانبيّة)
     private func masthead(count: Int, store: CatalogStore) -> some View {
-        let open: CGFloat = sidebarOpen ? 160 : 0
-        let gone: CGFloat = model.railCollapsed ? 82 : 0
+        let open: CGFloat = sidebarOpen ? Rail.grow : 0
+        let gone: CGFloat = model.railCollapsed ? Rail.page : 0
         let lead: CGFloat = open + gone
         let shift: CGFloat = -model.pageShift
         return VStack(spacing: 8) {
             HStack(spacing: 10) {
                 SidebarToggle()            // جهة البداية (يمينًا بالعربي)
                 searchCapsule(count: count)
-                NotificationsButton()      // جهة النهاية (يسارًا بالعربي)
             }
             .padding(.horizontal, 14)
             // القائمة العريضة تطفو فوق الصفحة: فالزرّ والكبسولة يتنحّيان عنها إلى اليسار، والكبسولة تضيق
@@ -464,34 +465,20 @@ struct DrawnGlassCapsule: ViewModifier {
 
 // MARK: - الإشعارات
 
-/// زرٌّ دائريّ زجاجيّ بجوار كبسولة البحث، يسحب صفحة الإشعارات فوق الحاليّة. وفي الجوال أيقونةٌ في طرف سطر الاسم
+/// جرسُ أكاديميا في الآيباد: دائرةٌ زجاجيّةٌ تطلع نافذتُها منها (وفي المجتمعات مكانُه الشريطُ الجانبيّ، وفي الجوال سطرُ الاسم)
 struct NotificationsButton: View {
     @Environment(\.theme) private var theme
     @Environment(\.space) private var space
-    var plain = false
     @State private var open = false
     var body: some View {
-        Group {
-            if plain {
-                PhoneTopButton(icon: "nav-bell", label: L("الإشعارات", "Notifications")) { open = true }
-            } else {
-                Button { open = true } label: {
-                    Image(systemName: "bell").font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.ink)
-                        .frame(width: 54, height: 54)
-                        .modifier(FloatingGlassCircle())
-                }
-                .buttonStyle(.plain)
-                .pressable()
-                .accessibilityLabel(L("الإشعارات", "Notifications"))
-            }
+        Button { open = true } label: {
+            GlyphIcon("nav-bell", size: 22).foregroundStyle(theme.ink)
+                .frame(width: 54, height: 54)
+                .modifier(FloatingGlassCircle())
         }
-        .sheet(isPresented: $open) {
-            NotificationsPage()
-                .environment(\.usePostFont, true)
-                .presentationDetents([.large])
-                .presentationBackground { FilterSheetGround() }
-                .themed(space)
-        }
+        .pressable()
+        .accessibilityLabel(L("الإشعارات", "Notifications"))
+        .popover(isPresented: $open) { BellCard().frame(width: 340).padding(8).themed(space) }
     }
 }
 
@@ -521,31 +508,13 @@ struct DrawnGlassCircle: ViewModifier {
     }
 }
 
-/// صفحة الإشعارات — لا تصل الإشعارات من الخادم بعد، فتعرض حالتها الفارغة
-struct NotificationsPage: View {
-    @Environment(\.theme) private var theme
-    @Environment(\.dismiss) private var dismiss
+/// «الإشعارات»: الخادمُ لا يرسل شيئًا بعد، فيُقال ما سيصل هنا
+struct BellCard: View {
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text(L("الإشعارات", "Notifications")).font(.postText(size: 20, weight: .bold)).foregroundStyle(theme.ink)
-                Spacer()
-                Button { dismiss() } label: {
-                    Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(theme.inkSoft)
-                        .frame(width: 32, height: 32).background(Circle().fill(theme.ink.opacity(0.08)))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L("إغلاق", "Close"))
-            }
-            .padding(.horizontal, 20).padding(.top, 20)
-            Spacer()
-            VStack(spacing: 10) {
-                Image(systemName: "bell.slash").font(.system(size: 34, weight: .light)).foregroundStyle(theme.inkSoft.opacity(0.7))
-                Text(L("لا إشعارات بعد", "No notifications yet")).font(.postText(size: 16, weight: .bold)).foregroundStyle(theme.ink)
-                Text(L("هنا ستصلك الردود والإعجابات بمساهماتك وجديد موادّك", "Replies, likes on your contributions and news from your courses will land here"))
-                    .font(.postText(size: 13)).foregroundStyle(theme.inkSoft).multilineTextAlignment(.center).padding(.horizontal, 40)
-            }
-            Spacer()
+        VStack(alignment: .leading, spacing: 0) {
+            PopTitle(L("الإشعارات", "Notifications"), size: 20)
+            PopEmpty(title: L("ما عندك إشعارات للحين", "No notifications yet"),
+                     text: L("هنا توصلك الردود والإعجابات بمساهماتك، وجديد موادك.", "Replies and likes on your posts, and news from your courses, will land here."))
         }
     }
 }

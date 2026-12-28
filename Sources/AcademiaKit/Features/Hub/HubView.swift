@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// الأساس «أكاديميا» بالأبواب الأربعة نفسِها: حسابي (وفيه الركن والمساهمات والاختبارات والبستان) · استكشف · الرسائل · الأصدقاء.
+/// الأساس «أكاديميا» بالأبواب الخمسة نفسِها، وفيها ما في المجتمعات كلِّها: حسابي · الركن · استكشف · البستان · الرسائل.
 struct HubView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var hSize
@@ -8,14 +8,14 @@ struct HubView: View {
     @State private var showAccount = false
     @State private var find = FindState()
 
-    enum HubTab: String, Hashable { case account, explore, chats, friends }
+    enum HubTab: String, Hashable { case account, nook, explore, garden, chats }
     private var home: String { L("أكاديميا", "Academia") }
     private var unread: Int { model.unread.values.reduce(0, +) }
 
     var body: some View {
         Group {
             if hSize == .compact {
-                BarShell(items: barItems, tab: $tab, find: find, prompt: L("ابحث عن مجتمع", "Find a community"), filters: false) { t in page(t) }
+                BarShell(home: home, items: Self.doors(unread: unread), tab: $tab, find: find, prompt: L("ابحث عن مجتمع", "Find a community"), filters: false) { t in page(t) }
             } else {
                 appleTabs
             }
@@ -27,20 +27,21 @@ struct HubView: View {
     }
 
     /// شريطُ الجوال نفسُه الذي في المجتمعات
-    private var barItems: [BarItem<HubTab>] { Self.doors(unread: unread) }
     static func doors(unread: Int) -> [BarItem<HubTab>] {
         [.init(value: .account, title: L("حسابي", "Me"), icon: "nav-me", isAccount: true),
+         .init(value: .nook, title: L("الركن", "Nook"), icon: "nav-nk"),
          .init(value: .explore, title: L("استكشف", "Explore"), icon: "nav-ex", finds: true),
-         .init(value: .chats, title: L("الرسائل", "Messages"), icon: "nav-ms", badge: unread),
-         .init(value: .friends, title: L("الأصدقاء", "Friends"), icon: "nav-hd")]
+         .init(value: .garden, title: L("البستان", "Garden"), icon: "nav-bs"),
+         .init(value: .chats, title: L("الرسائل", "Messages"), icon: "nav-ms", badge: unread, aside: true)]
     }
 
     @ViewBuilder private func page(_ t: HubTab) -> some View {
         switch t {
         case .account: AccountTab(community: nil, showAccount: $showAccount).modifier(ContentTint())
+        case .nook: NookTab(community: nil, showAccount: $showAccount).modifier(ContentTint())
+        case .garden: GardenTab(home: home)
         case .explore: ExploreView(find: find, showAccount: $showAccount).modifier(ContentTint())
-        case .chats: ChatsView(communities: Community.allCases, home: home, showAccount: $showAccount) { tab = .explore }.modifier(ContentTint())
-        case .friends: FriendsView(home: home).modifier(ContentTint())
+        case .chats: ChatsView(communities: Community.allCases, home: home, showAccount: $showAccount).modifier(ContentTint())
         }
     }
 
@@ -49,9 +50,10 @@ struct HubView: View {
         TabView(selection: $tab) {
             // الحساب تبويبٌ مع أخواته، أيقونةً مجرّدةً بلا إطار — أوّلها فيقع يمينًا بالعربي
             Tab(value: HubTab.account) { page(.account) } label: { AccountTabLabel() }
+            Tab(L("الركن", "Nook"), systemImage: "bookmark", value: HubTab.nook) { page(.nook) }
+            Tab(L("البستان", "Garden"), systemImage: "tree", value: HubTab.garden) { page(.garden).environment(\.pageShown, tab == .garden) }
             Tab(L("استكشف", "Explore"), systemImage: "safari", value: HubTab.explore) { page(.explore) }
-            Tab(L("الرسائل", "Messages"), systemImage: "bubble.left", value: HubTab.chats) { page(.chats) }.badge(unread)
-            Tab(L("الأصدقاء", "Friends"), systemImage: "person.2", value: HubTab.friends) { page(.friends) }
+            Tab(L("الرسائل", "Messages"), systemImage: "bubble.left", value: HubTab.chats) { page(.chats).environment(\.pageShown, tab == .chats) }.badge(unread)
         }
         .tabViewStyle(.sidebarAdaptable)
         .modifier(NeutralTabs())

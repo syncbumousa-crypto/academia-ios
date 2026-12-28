@@ -1,9 +1,81 @@
 import SwiftUI
 
-/// «الركن» في الحساب: هنا تبني ترمك — تضيف موادك وتتابع غيابك ودرجاتك وتقدّمك
+/// بابُ «الركن»: موادُّ ترمك. في مجتمعه ترمُه كاملًا، وفي أكاديميا (‎nil‎) أركانُ المجتمعات كلِّها. وللزائر دعوةٌ إلى الدخول
+struct NookTab: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    @Environment(\.horizontalSizeClass) private var hSize
+    let community: Community?
+    @Binding var showAccount: Bool
+    @State private var path: [Course] = []
+    @State private var term: String?
+
+    private var all: [Community] { community.map { [$0] } ?? Community.allCases }
+    /// جنبه الشريطُ الجانبيّ ودائرتُه
+    private var desk: Bool { hSize != .compact && community != nil }
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            ZStack {
+                ScreenBackground()
+                ScrollView {
+                    Group {
+                        if !model.session.isSignedIn { members }
+                        else if let c = community { NookBoard(community: c, selectedTerm: $term) { path.append($0) } }
+                        else { GlobalNookBoard() }
+                    }
+                    // الآيباد كالكمبيوتر: الأترامُ على سطر دائرة القائمة وبعدها، والموادُّ بعرض الصفحة تحتها
+                    .padding(.leading, desk ? 66 : 0).padding(.trailing, desk ? 8 : 0).padding(.top, desk ? Rail.top + 2 : 0)
+                    .padding(.bottom, hSize == .compact ? PhoneBar.tail : 40)
+                    .returnsToTop()
+                }
+                .scrollIndicators(.hidden)
+                .refreshable { await pull() }
+                .barsFollowScroll()
+            }
+            .phoneTop(community?.brand.now ?? L("أكاديميا", "Academia"))
+            .overlay(alignment: .top) { if desk { PadTop { EmptyView() } } }
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: Course.self) { c in
+                if let community { CourseView(community: community, course: c, showAccount: $showAccount) }
+            }
+        }
+        .modifier(ClearsSidebar())
+        .task(id: model.session.uid) { await pull() }
+    }
+
+    private func pull() async {
+        guard model.session.isSignedIn, !Rehearsal.member else { return }
+        for c in all {
+            await model.nook(c).pull()
+            if community == nil { await model.catalog(c).refresh() }
+        }
+    }
+
+    private var members: some View {
+        VStack(spacing: 12) {
+            GlyphIcon("nav-nk", size: 34).foregroundStyle(theme.gold)
+            Text(L("الركن للأعضاء", "The nook is for members")).font(.postText(size: 18, weight: .bold)).foregroundStyle(theme.ink)
+            Text(L("هنا تبني ترمك: تضيف موادك وتتابع غيابك ودرجاتك وتقدّمك. ويحتاج حساب عشان يبقى لك.",
+                   "Here you build your term: add your courses and follow your absences, grades and progress. It needs an account to stay yours."))
+                .font(.postText(size: 14, weight: .medium)).lineSpacing(4).foregroundStyle(theme.inkSoft).multilineTextAlignment(.center)
+            Button { showAccount = true } label: {
+                Text(L("تسجيل الدخول", "Sign in")).font(.postText(size: 15, weight: .bold)).foregroundStyle(theme.onAccent)
+                    .padding(.horizontal, 22).frame(height: 44).background(Capsule().fill(theme.pill))
+            }
+            .buttonStyle(PressScale())
+            .padding(.top, 6)
+        }
+        .padding(.horizontal, 36).padding(.top, 90)
+        .frame(maxWidth: 460).frame(maxWidth: .infinity)
+    }
+}
+
+/// «الركن» في مجتمعه: هنا تبني ترمك — تضيف موادك وتتابع غيابك ودرجاتك وتقدّمك
 struct NookBoard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
+    @Environment(\.horizontalSizeClass) private var hSize
     let community: Community
     @Binding var selectedTerm: String?
     let open: (Course) -> Void
@@ -25,7 +97,7 @@ struct NookBoard: View {
                           action: (L("+ إضافة ترم", "+ Add term"), { addingTerm = true }))
             }
         }
-        .padding(.top, 16)
+        .padding(.top, hSize == .compact ? 16 : 0)
         .alert(L("ترم جديد", "New term"), isPresented: $addingTerm) {
             TextField(L("اسم الترم…", "Term name…"), text: $newTermName).fieldAlignment()
             Button(L("أضف", "Add")) {
@@ -120,16 +192,19 @@ struct NookBoard: View {
                     .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [5, 5])).foregroundStyle(theme.border))
                     .padding(.horizontal, 16)
             } else {
-                ForEach(term.codes, id: \.self) { code in
-                    let course = cat.course(code) ?? Course(code: code, ar: code)
-                    CockpitCard(community: community, course: course, coverURL: cat.coverURL(code)) { open(course) }
-                        .contextMenu {
-                            Button(role: .destructive) { Task { await nook.apply(.removeCourse(term.name, code)) } } label: {
-                                Label(L("أزل من الترم", "Remove from term"), systemImage: "minus.circle")
+                // واحدةٌ في الصفّ في الجوال، وفي الآيباد ما وسع
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 340), spacing: 14, alignment: .top)], spacing: 14) {
+                    ForEach(term.codes, id: \.self) { code in
+                        let course = cat.course(code) ?? Course(code: code, ar: code)
+                        CockpitCard(community: community, course: course, coverURL: cat.coverURL(code)) { open(course) }
+                            .contextMenu {
+                                Button(role: .destructive) { Task { await nook.apply(.removeCourse(term.name, code)) } } label: {
+                                    Label(L("أزل من الترم", "Remove from term"), systemImage: "minus.circle")
+                                }
                             }
-                        }
-                        .padding(.horizontal, 16)
+                    }
                 }
+                .padding(.horizontal, 16)
             }
             if let e = nook.error { Text(e).font(.plex(.footnote)).foregroundStyle(Theme.danger).padding(.horizontal, 18) }
         }
@@ -195,7 +270,7 @@ struct CockpitCard: View {
     private func counter(_ title: String, _ v: Binding<Int>) -> some View {
         HStack(spacing: 4) {
             Button { v.wrappedValue = max(0, v.wrappedValue - 1) } label: { Image(systemName: "chevron.down") }
-            Text("\(title) \(v.wrappedValue)").font(.plex(.caption, weight: .bold)).monospacedDigit()
+            Text("\(title) \(v.wrappedValue)").font(.plex(.caption, weight: .bold)).monospacedDigit().lineLimit(1).fixedSize()
             Button { v.wrappedValue += 1 } label: { Image(systemName: "chevron.up") }
         }
         .font(.system(size: 11, weight: .bold))

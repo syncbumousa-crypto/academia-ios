@@ -45,8 +45,13 @@ final class MineStore {
 
     init(community: Community) { self.community = community }
 
+    /// ميدانُ الركن في مفتاحٍ وحدَه (‎app.js · NK_SFX‎) وليس مساهمة
+    private static let nook = "::ركن"
+
     var out: [Item] { (items ?? []).filter(\.isOut) }
     var kept: [Item] { (items ?? []).filter { !$0.isOut } }
+    /// إعجاباتُ المنشور منها
+    var likes: Int { out.reduce(0) { $0 + Int($1.likes?.value ?? 0) } }
     var seconds: Int { days.values.reduce(0, +) }
 
     /// لصاحبه وحدَه: خرج أو دخل غيرُه فلا يبقى منه شيء
@@ -62,7 +67,7 @@ final class MineStore {
         struct R: Decodable { let posts: [Item] }
         do {
             let r: R = try await APIClient.shared.json(.init(path: "/posts", query: [.init(name: "mine", value: "1")], community: community))
-            items = r.posts.filter { !$0.course.isEmpty }
+            items = r.posts.filter { !$0.course.isEmpty && $0.code?.hasSuffix(Self.nook) != true }
             failed = false
         } catch { failed = true }
     }

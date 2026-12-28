@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// بابٌ في شريط الجوال
+/// بابٌ في الشريط
 struct BarItem<V: Hashable>: Identifiable {
     let value: V
     let title: String
@@ -13,21 +13,37 @@ struct BarItem<V: Hashable>: Identifiable {
     var finds = false
     /// كم ينتظره خلفه
     var badge = 0
+    /// مكانُه آخرَ الصفحات: يُنتقل إليه ومنه انزلاقًا
+    var aside = false
     var id: V { value }
 }
 
-/// (‎.nb‎) الشارةُ على كتف الأيقونة اليمين في اللغتين: حافّتُها ثابتةٌ وتكبر إلى الداخل
+/// كم لم يُقرأ: حبّةٌ ذهبيّة (‎.b8 em‎)
+struct CountPill: View {
+    let n: Int
+    var size: CGFloat = 17
+    var body: some View {
+        Text(verbatim: n > 99 ? "+99" : "\(n)").font(.postText(size: size - 6.5, weight: .bold)).monospacedDigit().foregroundStyle(Color(hex: 0x17262a))
+            .lineLimit(1).fixedSize()
+            .padding(.horizontal, 4).frame(minWidth: size, minHeight: size)
+            .background(Capsule().fill(Color(hex: 0xf2cc62)))
+    }
+}
+
+/// الحبّةُ على كتف الأيقونة: حافّتُها ثابتةٌ وتكبر إلى الداخل، وحولَها طوقٌ بلون ما تحتها.
+/// في شريط الجوال يمينًا في اللغتين، و‎far‎ على طرف الأيقونة الآخر (الشريطُ الجانبيّ)
 struct CountBadge: ViewModifier {
     @Environment(\.layoutDirection) private var dir
+    @Environment(\.theme) private var theme
     let n: Int
+    var far = false
     func body(content: Content) -> some View {
-        let rtl = dir == .rightToLeft
-        content.overlay(alignment: rtl ? .topLeading : .topTrailing) {
+        let lead = !far && dir == .rightToLeft
+        content.overlay(alignment: lead ? .topLeading : .topTrailing) {
             if n > 0 {
-                Text(verbatim: n > 99 ? "+99" : "\(n)").font(.postText(size: 10.5, weight: .bold)).monospacedDigit().foregroundStyle(.white)
-                    .lineLimit(1).fixedSize()
-                    .padding(.horizontal, 4).frame(minWidth: 17, minHeight: 17).background(Capsule().fill(Color(hex: 0xec6a63)))
-                    .offset(x: rtl ? -7 : 7, y: -8.5)
+                CountPill(n: n)
+                    .background(Capsule().inset(by: -2).fill(theme.isDark ? theme.surface : .white))
+                    .offset(x: lead ? -7 : 7, y: -6)
                     .transition(.scale.combined(with: .opacity))
             }
         }
@@ -53,20 +69,20 @@ final class FindState {
 
 /// مقاساتُ الشريط والاسم في الجوال — يعرفها الشريطُ والصفحاتُ التي تحته
 enum PhoneBar {
-    /// ارتفاعُ الشريط، وبُعدُه عن حافّتي الشاشة وأسفلها
-    static let height: CGFloat = 53, side: CGFloat = 26, bottom: CGFloat = 26
+    /// ارتفاعُ الشريط، وبُعدُه عن حافّتي الشاشة وأسفلها (‎.ba8‎)
+    static let height: CGFloat = 60, side: CGFloat = 12, bottom: CGFloat = 26
     /// ارتفاعُ سطر الاسم فوق
-    static let top: CGFloat = 46
+    static let top: CGFloat = 50
     /// ما يُترك تحت آخر الصفحة ليُقرأ فوق الشريط
-    static let tail: CGFloat = 86
+    static let tail: CGFloat = 94
     /// حركةُ الموقع: ‎cubic-bezier(.32,.72,0,1)‎
-    static let curve = Animation.timingCurve(0.32, 0.72, 0, 1, duration: 0.42)
+    static let curve = Animation.timingCurve(0.32, 0.72, 0, 1, duration: 0.44)
     /// من أسفل المنطقة الآمنة إلى أسفل الشريط: فوق خطّ البيت يهبط فيها قليلًا، وبلا خطٍّ يرتفع عن الحافّة
-    static func lift(_ safe: CGFloat) -> CGFloat { safe > 0 ? bottom - safe : 14 }
+    static func lift(_ safe: CGFloat) -> CGFloat { safe > 0 ? bottom - safe : 12 }
 }
 
-/// شريطُ الجوال: كبسولةٌ تطفو فوق الصفحة. المختارُ يتّسع لاسمه والباقون يقتسمون ما بقي، و«استكشف» فيه العدسة:
-/// يأخذ الشريطَ كلَّه فيصير حقلَ البحث، ومعه الفلترُ و✕ (كما في ‎mobile-mk.js · layout‎)
+/// شريطُ الجوال: كبسولةُ زجاجٍ تطفو فوق الصفحة وتُرى من ورائها. المختارُ يتّسع لاسمه والباقون يقتسمون ما بقي، والكبسولةُ الخفيفةُ
+/// تنزلق إليه وتتّسع بقدر الاسم. و«استكشف» فيه العدسة: يأخذ الشريطَ كلَّه فيصير حقلَ البحث، ومعه الفلترُ و✕
 struct FloatingBar<V: Hashable>: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
@@ -80,7 +96,8 @@ struct FloatingBar<V: Hashable>: View {
     @FocusState.Binding var typing: Bool
     @State private var words: [V: CGFloat] = [:]
 
-    private let inset: CGFloat = 7.5, tall: CGFloat = 38
+    /// حشوُ الشريط من جانبيه، وارتفاعُ البنود، وقدُّ صندوق الأيقونة، وأين يبدأ الاسمُ بعدها
+    private let inset: CGFloat = 7, tall: CGFloat = 44, box: CGFloat = 26, lead: CGFloat = 13, name: CGFloat = 47
 
     var body: some View {
         GeometryReader { g in
@@ -96,7 +113,8 @@ struct FloatingBar<V: Hashable>: View {
                     .animation(find.on ? .easeOut(duration: 0.2).delay(0.12) : nil, value: find.on)
             }
             .frame(height: tall)
-            .padding(inset)
+            .padding(.horizontal, inset)
+            .frame(height: PhoneBar.height)
             .animation(PhoneBar.curve, value: tab)
             .animation(PhoneBar.curve, value: find.on)
         }
@@ -113,9 +131,9 @@ struct FloatingBar<V: Hashable>: View {
     private func widths(_ w: CGFloat) -> [CGFloat] {
         if find.on { return items.map { $0.value == tab ? w : 0 } }
         guard let sel = items.first(where: { $0.value == tab }), items.count > 1 else { return items.map { _ in w } }
-        let word: CGFloat = words[sel.value] ?? 49
-        let tail: CGFloat = sel.finds ? 49 : 15
-        let act: CGFloat = min(w, 35 + word + tail)
+        let word: CGFloat = words[sel.value] ?? 48
+        let tail: CGFloat = sel.finds ? 52 : 17
+        let act: CGFloat = min(w, name + word + tail)
         let rest: CGFloat = (w - act) / CGFloat(items.count - 1)
         return items.map { $0.value == tab ? act : rest }
     }
@@ -130,32 +148,31 @@ struct FloatingBar<V: Hashable>: View {
         .hidden()
     }
 
-    private func word(_ it: BarItem<V>) -> some View { Text(it.title).font(.postText(size: 13.5, weight: .bold)).lineLimit(1).fixedSize() }
+    private func word(_ it: BarItem<V>) -> some View { Text(it.title).font(.postText(size: 16, weight: .semibold)).lineLimit(1).fixedSize() }
 
     // MARK: الأبواب
 
     private func cell(_ it: BarItem<V>, _ w: CGFloat) -> some View {
         let on = it.value == tab
         let gone = find.on && !on
-        let centre: CGFloat = max(0, (w - 20) / 2)
+        let centre: CGFloat = max(0, (w - box) / 2)
         return Button { tap(it) } label: {
             ZStack(alignment: .leading) {
-                icon(it, on).modifier(CountBadge(n: on ? 0 : it.badge)).padding(.leading, on ? 9 : centre)
+                icon(it, on).frame(width: box, height: box).modifier(CountBadge(n: it.badge)).padding(.leading, on ? lead : centre)
                 if on {
-                    word(it).padding(.leading, 35).opacity(find.on ? 0 : 1)
-                        .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.25).delay(0.08)), removal: .identity))
+                    word(it).padding(.leading, name).opacity(find.on ? 0 : 1)
+                        .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.26).delay(0.12)), removal: .identity))
                 }
                 if on && it.finds {
-                    GlyphIcon("nav-lens", size: 17.5).foregroundStyle(theme.ink)
-                        .frame(width: 30, height: 30)
+                    GlyphIcon("nav-lens", size: 20).foregroundStyle(theme.ink)
+                        .frame(width: 36, height: 36)
                         .background(Circle().fill(well))
-                        .padding(.leading, max(0, w - 34)).opacity(find.on ? 0 : 1)
-                        .transition(.opacity)
+                        .padding(.leading, max(0, w - 40)).opacity(find.on ? 0 : 1)
+                        .transition(.scale(scale: 0.5).combined(with: .opacity))
                 }
             }
             .frame(width: w, height: tall, alignment: .leading)
-            .foregroundStyle(on ? lit : theme.inkSoft)
-            .clipped()
+            .foregroundStyle(on ? lit : rest)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -171,15 +188,14 @@ struct FloatingBar<V: Hashable>: View {
 
     @ViewBuilder private func icon(_ it: BarItem<V>, _ on: Bool) -> some View {
         if it.isAccount, model.session.isSignedIn, let img = AccountAvatar.shared.image {
-            Image(uiImage: img).resizable().scaledToFill().frame(width: 20, height: 20).clipShape(Circle())
-                .grayscale(on ? 0 : 1).opacity(on ? 1 : 0.85)
-                .overlay(Circle().inset(by: -1.5).stroke(lineWidth: 1.5))
+            Image(uiImage: img).resizable().scaledToFill().frame(width: box, height: box).clipShape(Circle())
+                .overlay(Circle().inset(by: -1).stroke(lineWidth: 2).opacity(on ? 1 : 0))
         } else if it.isAccount {
-            GlyphIcon(it.icon, size: 20)
+            GlyphIcon(it.icon, size: 23)
         } else {
             ZStack {
-                GlyphIcon(it.icon, size: 20).opacity(on ? 0 : 1)
-                GlyphIcon(it.icon + "-on", size: 20).opacity(on ? 1 : 0).scaleEffect(on ? 1 : 0.6)
+                GlyphIcon(it.icon, size: 23).opacity(on ? 0 : 1)
+                GlyphIcon(it.icon + "-on", size: 23).opacity(on ? 1 : 0).scaleEffect(on ? 1 : 0.6)
             }
         }
     }
@@ -209,17 +225,17 @@ struct FloatingBar<V: Hashable>: View {
                 .frame(maxWidth: .infinity)
                 .accessibilityLabel(prompt)
             if asked {
-                Text(verbatim: "\(find.count)").font(.postText(size: 12.5, weight: .medium)).monospacedDigit().foregroundStyle(theme.inkSoft)
+                Text(verbatim: "\(find.count)").font(.postText(size: 13, weight: .medium)).monospacedDigit().foregroundStyle(theme.inkSoft)
                     .padding(.horizontal, 4)
             }
             if filters {
                 Button { find.showFilter = true } label: {
-                    GlyphIcon("nav-flt", size: 19).foregroundStyle(n > 0 ? lit : theme.ink)
-                        .frame(width: 36, height: tall)
+                    GlyphIcon("nav-flt", size: 21).foregroundStyle(n > 0 ? lit : theme.ink)
+                        .frame(width: 40, height: tall)
                         .overlay(alignment: .topTrailing) {
                             if n > 0 {
                                 Text(verbatim: "\(n)").font(.postText(size: 10, weight: .bold)).foregroundStyle(theme.bg)
-                                    .frame(minWidth: 15, minHeight: 15).background(Capsule().fill(lit)).padding(.top, 3)
+                                    .frame(minWidth: 16, minHeight: 16).background(Capsule().fill(lit)).padding(.top, 4)
                             }
                         }
                         .contentShape(Rectangle())
@@ -227,113 +243,78 @@ struct FloatingBar<V: Hashable>: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(L("الفلاتر", "Filters"))
             }
+            // مكانَ العدسة نفسِه
             Button { typing = false; find.close() } label: {
-                GlyphIcon("nav-x", size: 14).foregroundStyle(theme.ink)
-                    .frame(width: 30, height: 30).background(Circle().fill(well))
-                    .frame(width: 34, height: tall).contentShape(Rectangle())
+                GlyphIcon("nav-x", size: 16).foregroundStyle(theme.ink)
+                    .frame(width: 36, height: 36).background(Circle().fill(well))
+                    .frame(width: 40, height: tall).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(L("إغلاق البحث", "Close search"))
         }
-        .padding(.leading, 38).padding(.trailing, 2)
+        .padding(.leading, name).padding(.trailing, 2)
     }
 
     // MARK: الألوان
 
     /// لوحُ المختار
-    private var plate: Color { theme.isDark ? Color.white.opacity(0.15) : theme.ink.opacity(0.1) }
+    private var plate: Color { theme.isDark ? Color.white.opacity(0.15) : theme.ink.opacity(0.09) }
     /// جوفُ العدسة و✕
-    private var well: Color { theme.isDark ? Color(hex: 0x081013).opacity(0.45) : Color.black.opacity(0.07) }
-    /// المختار: كريميٌّ ذهبيٌّ في الداكن، وفي الفاتح ذهبُ المسلخ الغامق أو لونُ مجتمعه
-    private var lit: Color { theme.isDark ? theme.accentA : space == .community(.maslakh) ? Color(hex: 0x8a6a1e) : theme.tintText }
+    private var well: Color { theme.isDark ? Color(hex: 0x091115).opacity(0.5) : Color.black.opacity(0.07) }
+    /// غيرُ المختار: يُقرأ فوق ما يمرّ من وراء الزجاج
+    private var rest: Color { theme.isDark ? theme.ink.opacity(0.76) : theme.ink.opacity(0.7) }
+    private var lit: Color { theme.lit(space) }
 }
 
-/// ثوبُ الشريط (وكبسولةِ الكتابة في المحادثة): زجاجُ النظام بلون السطح وحرفٌ رفيعٌ حوله
+extension Theme {
+    /// المختارُ في الشريط وفوق: كريميٌّ ذهبيٌّ في الداكن، وفي الفاتح ذهبُ المسلخ الغامق أو لونُ مجتمعه
+    func lit(_ space: Space) -> Color { isDark ? accentA : space == .community(.maslakh) ? Color(hex: 0x8a6a1e) : tintText }
+}
+
+/// ثوبُ الشريط وكبسولةِ الكتابة: زجاجٌ صافٍ تُرى الصفحةُ من ورائه، أعلاه أفتحُ من أسفله وحولَه حرفٌ رفيع (‎.ba8‎).
+/// و‎deep‎ للنوافذ التي فيها كلام: زجاجٌ أكثف
 struct BarGlass<S: InsettableShape>: ViewModifier {
     @Environment(\.theme) private var theme
     let shape: S
+    var deep = false
     func body(content: Content) -> some View {
-        let rim: Color = theme.isDark ? Color.white.opacity(0.13) : theme.ink.opacity(0.1)
+        let dark = theme.isDark
+        let high: Color = dark ? theme.barHigh.opacity(deep ? 0.6 : 0.5) : Color.white.opacity(deep ? 0.8 : 0.55)
+        let low: Color = dark ? theme.surface.opacity(deep ? 0.75 : 0.62) : theme.glass.opacity(deep ? 0.8 : 0.7)
         content
-            .background { shape.fill(Color.white.opacity(theme.isDark ? 0.04 : 0)) }
+            .background {
+                shape.fill(LinearGradient(colors: [high, low], startPoint: .top, endPoint: .bottom))
+                    .background(shape.fill((dark ? theme.surface : Color.white).opacity(deep ? 0.6 : 0)))
+            }
             .contentShape(shape)
-            .liquidGlass(shape, interactive: false, tint: theme.floatTint) { v in
+            .liquidGlass(shape, interactive: false, clear: !deep) { v in
                 v.background {
-                    ZStack { shape.fill(.ultraThinMaterial); shape.fill(theme.floatTint) }
-                        .shadow(color: Color.black.opacity(theme.isDark ? 0.5 : 0.16), radius: 17, y: 10)
+                    shape.fill(.ultraThinMaterial)
+                        .shadow(color: Color.black.opacity(dark ? 0.5 : 0.16), radius: 17, y: 12)
                 }
             }
-            .overlay(shape.strokeBorder(rim, lineWidth: 1).allowsHitTesting(false))
-    }
-}
-
-/// صفحاتُ الأبواب وشريطُها فوقها. الصفحةُ تُبنى أوّل ما تُفتح ثمّ تبقى حيّةً في مكانها
-struct BarShell<V: Hashable, Page: View>: View {
-    @Environment(AppModel.self) private var model
-    let items: [BarItem<V>]
-    @Binding var tab: V
-    let find: FindState
-    let prompt: String
-    var filters = true
-    @ViewBuilder let page: (V) -> Page
-    @State private var seen: Set<V> = []
-    @FocusState private var typing: Bool
-
-    var body: some View {
-        ZStack {
-            ForEach(items) { it in
-                let on = it.value == tab
-                if on || seen.contains(it.value) {
-                    page(it.value).environment(\.pageShown, on)
-                        .opacity(on ? 1 : 0).allowsHitTesting(on).accessibilityHidden(!on)
-                }
+            .overlay {
+                shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(dark ? 0.26 : 0.9), rim, rim], startPoint: .top, endPoint: .bottom), lineWidth: 1)
+                    .allowsHitTesting(false)
             }
-        }
-        // خطُّ البيت وحدَه، بلا لوحة المفاتيح: منه يُحسب مكانُ الشريط و«ساهم»
-        .background {
-            Color.clear.onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { model.barLift = PhoneBar.lift($0) }
-                .ignoresSafeArea(.keyboard, edges: .bottom)
-        }
-        .overlay(alignment: .bottom) {
-            FloatingBar(items: items, tab: $tab, find: find, prompt: prompt, filters: filters, typing: $typing)
-                .frame(maxWidth: 460)
-                .padding(.horizontal, PhoneBar.side)
-                .padding(.bottom, typing ? 8 : model.barLift)
-                .offset(y: model.barsGone || model.barOff ? PhoneBar.height + PhoneBar.bottom + 30 : 0)
-                .allowsHitTesting(!model.barsGone && !model.barOff)
-                .animation(PhoneBar.curve, value: model.barsGone)
-                .animation(PhoneBar.curve, value: model.barOff)
-                // يجلس فوق لوحة المفاتيح في البحث وحدَه، وفي كتابةٍ غيره يبقى خلفها
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                .ignoresSafeArea(find.on ? [] : .keyboard, edges: .bottom)
-                .animation(PhoneBar.curve, value: find.on)
-                .animation(PhoneBar.curve, value: typing)
-                .dynamicTypeSize(...DynamicTypeSize.xLarge)
-        }
-        .onChange(of: typing) { _, t in find.typing = t }
-        .onChange(of: tab, initial: true) { was, t in
-            // كان في بابٍ لا مكانَ له هنا (نافذةُ الآيباد ضاقت): إلى «استكشف»
-            guard items.contains(where: { $0.value == t }) else { (items.first(where: \.finds) ?? items.first).map { tab = $0.value }; return }
-            seen.insert(t); model.barsGone = false
-            if was != t, find.on { typing = false; find.close() }
-        }
-        .onAppear {
-            // جاء وفي البحث شيء (نافذةُ الآيباد ضاقت): يُفتح ليُرى
-            if !find.filter.isEmpty { find.on = true }
-            if Rehearsal.page == "find" { find.on = true; typing = true }
-        }
-        .onDisappear { model.barsGone = false; model.barOff = false }
     }
+    private var rim: Color { theme.isDark ? Color(hex: 0xaad7dc).opacity(0.2) : theme.ink.opacity(0.1) }
 }
 
 // MARK: - ما تفعله الصفحات تحته
 
 private struct PageShownKey: EnvironmentKey { static let defaultValue = true }
+private struct TopSharedKey: EnvironmentKey { static let defaultValue = false }
 extension EnvironmentValues {
     /// الصفحةُ هي المفتوحةُ من أخواتها (الباقياتُ حيّاتٌ تحتها)
     var pageShown: Bool {
         get { self[PageShownKey.self] }
         set { self[PageShownKey.self] = newValue }
+    }
+    /// الصفحةُ تنزلق، والاسمُ فوق ثابتٌ في مكانه يرسمه الشريط: فلا ترسمه الصفحة
+    var topShared: Bool {
+        get { self[TopSharedKey.self] }
+        set { self[TopSharedKey.self] = newValue }
     }
 }
 
@@ -393,7 +374,7 @@ private struct TopJump: UIViewRepresentable {
     let shown: Bool
     func makeUIView(context: Context) -> UIView {
         let v = UIView(); v.tag = tick
-        if ["down", "up"].contains(Rehearsal.page) { Self.descend(v) }
+        if ["down", "up"].contains(Rehearsal.page) || Rehearsal.part == "down" { Self.descend(v) }
         return v
     }
     /// للفحص: ينزل كما ينزل القارئ، بعد أن تمتلئ الصفحة

@@ -2,7 +2,8 @@ import Foundation
 
 /// للفحص التلقائيّ على جهازٍ افتراضيّ (‎tools/ci-build.yml‎): يفتح شاشةً بعينها ليُرى أنّها لا تطيح.
 /// ‎AC_OPEN=maslakh/IAS 111/maydan/summary+bank‎ — المكانُ ثمّ المادةُ ثمّ القسمُ ثمّ ما يُفتح في المساهمات.
-/// و‎maslakh@chats‎ بابٌ من أبواب الشريط، و‎@find‎ البحث، و‎@down‎ الصفحةُ نازلة (و‎@up‎ نزلت ثمّ صعدت قليلًا)، و‎@account.garden‎ قسمٌ في الحساب (و‎.full‎ البستانُ كاملًا، و‎.light‎ بالفاتح)، و‎@chats.open‎ أوّلُ محادثة،
+/// و‎maslakh@chats‎ بابٌ من أبواب الشريط (‎account · nook · library · garden · chats‎)، و‎@find‎ البحث، و‎@down‎ الصفحةُ نازلة (و‎@up‎ نزلت ثمّ صعدت قليلًا)، و‎@slide‎ الانزلاقُ إلى الرسائل في وسطه،
+/// وبعد الباب ما يُفتح فيه: ‎@account.kept‎ غيرُ المنشور و‎.settings‎ لوحةُ الترس و‎.all‎ الإعداداتُ كلُّها، و‎@library.bell‎، و‎@chats.open‎ أوّلُ محادثة و‎.friends‎ و‎.groups‎. و‎.light‎ بالفاتح، و‎.wide‎ شريطُ الآيباد عريض،
 /// و‎+me‎ في آخره عضوٌ وهميّ (بلا رمز دخول، ولا يُكتب إلى الخادم شيء).
 /// وعلى الجهاز الحقيقيّ لا يُقرأ شيء
 enum Rehearsal {
@@ -27,7 +28,8 @@ enum Rehearsal {
     }
     static var page: String? { door.first }
     static var part: String? { door.dropFirst().first }
-    static var full: Bool { door.contains("full") }
+    /// شريطُ الآيباد عريض
+    static var wide: Bool { door.contains("wide") }
     static var light: Bool { door.contains("light") }
     static var course: String? { bit(1) }
     static var tab: CourseTab? { bit(2).flatMap { CourseTab(rawValue: $0) } }
@@ -41,7 +43,8 @@ enum Rehearsal {
     """
     static let posts = """
     [{"id":"a","code":"IAS 111","sec":"cards","st":"pub","likes":12},{"id":"b","code":"ACCT 110","sec":"videos","st":"pub","likes":3},{"id":"c","code":"ACCT 210","sec":"info","st":"pub","likes":0},
-     {"id":"d","code":"PHYS 101::معمل","sec":"srcU","st":"pub","likes":41},{"id":"e","code":"MATH 101","sec":"doc","st":"pub"},{"id":"f","code":"ACCT 301","sec":"cards","st":"priv"}]
+     {"id":"d","code":"PHYS 101::معمل","sec":"srcU","st":"pub","likes":41},{"id":"e","code":"MATH 101","sec":"doc","st":"pub"},{"id":"h","code":"MGT 301","sec":"cards","st":"pub","likes":7},{"id":"i","code":"ICS 104","sec":"cards","st":"pub"},
+     {"id":"f","code":"ACCT 301","sec":"cards","st":"priv"},{"id":"g","code":"MATH 106","sec":"srcP","st":"unlist"}]
     """
     static var chats: [ChatGroup]? {
         guard member else { return nil }

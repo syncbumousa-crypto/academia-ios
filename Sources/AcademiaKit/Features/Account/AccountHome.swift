@@ -1,30 +1,8 @@
 import SwiftUI
 
-/// أقسامُ الحساب: أيقوناتٌ تحت الاسم، والمختارُ يطلع اسمُه جنبها
-enum AccountPart: String, CaseIterable, Identifiable {
-    case nook, posts, exams, garden
-    var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .nook: L("الركن", "Nook")
-        case .posts: L("المساهمات", "Posts")
-        case .exams: L("الاختبارات", "Exams")
-        case .garden: L("البستان", "Garden")
-        }
-    }
-    var icon: String {
-        switch self {
-        case .nook: "nav-nk"
-        case .posts: "nav-gr"
-        case .exams: "nav-past"
-        case .garden: "nav-bs"
-        }
-    }
-}
-
 /// ما يُفتح من الحساب فوق صفحته
 enum AccountStop: Hashable {
-    case settings, edit, who
+    case settings, edit
     case course(Community, String, CourseTab?, lab: Bool)
 }
 
@@ -45,93 +23,80 @@ struct AccountTab: View {
     }
 }
 
-/// «حسابي» للعضو: صورتُه واسمُه وأرقامُه، وتحتها أقسامُه — الركن · المساهمات · البستان (وفي أكاديميا: الاختبارات).
-/// والصفُّ يثبت فوق والصفحةُ نازلة، فيُبدَّل من أيّ موضع
+/// «حسابي»: هويتُك ومساهماتُك. في الجوال الصورةُ والأرقامُ وتحتها شبكةُ مساهماتك وما لم يُنشر، وفي الآيباد بستانُك غلافٌ فوق
 struct AccountHome: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     @Environment(\.horizontalSizeClass) private var hSize
+    @Environment(\.pageShown) private var shown
     let community: Community?
     let home: String
     @Binding var showAccount: Bool
-    @State var part: AccountPart = Rehearsal.part.flatMap { AccountPart(rawValue: $0) } ?? .nook
-    @State private var path: [AccountStop] = []
-    @State private var term: String?
+    /// متى سُئل الخادم: يُسأل ثانيةً إذا رجع إلى صفحته بعد نصف دقيقة
+    @State private var asked = Date.distantPast
+    @State private var path: [AccountStop] = Rehearsal.part == "all" ? [.settings] : Rehearsal.part == "edit" ? [.edit] : []
+    /// «غير منشور»
+    @State private var kept = Rehearsal.part == "kept"
+    /// لوحةُ الترس (الجوال)
+    @State private var gear = Rehearsal.part == "settings"
+    @State private var faceTall: CGFloat = 280
+    @State private var over: CGFloat = 0
 
     private var all: [Community] { community.map { [$0] } ?? Community.allCases }
-    private var parts: [AccountPart] { community == nil ? AccountPart.allCases : [.nook, .posts, .garden] }
+    private var mine: [MineStore] { all.map { model.mine($0) } }
 
     var body: some View {
         NavigationStack(path: $path) {
             ZStack {
                 ScreenBackground()
-                ScrollView {
-                    LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
-                        face
-                        SwiftUI.Section { board } header: { tabs }
-                    }
-                    .padding(.bottom, PhoneBar.tail)
-                    .returnsToTop()
-                }
-                .scrollIndicators(.hidden)
-                .refreshable { await pull() }
+                if hSize == .compact { phone } else { desk }
             }
-            .safeAreaInset(edge: .top, spacing: 0) { top }
+            .phoneTop(home, icon: "nav-gear", label: L("الإعدادات", "Settings"), open: $gear) { SettingsCard { gear = false; path.append(.settings) } }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: AccountStop.self) { stop($0) }
         }
         .modifier(ClearsSidebar())
         .task(id: model.session.uid) { await pull() }
+        .onChange(of: shown) { _, s in if s, Date.now.timeIntervalSince(asked) > 30 { Task { await pull() } } }
     }
 
     private func pull() async {
         guard !Rehearsal.member else { return }
+        asked = .now
         let uid = model.session.uid
         for c in all {
             await model.mine(c).pull(uid)
             await model.nook(c).pull()
-            if community == nil { await model.study(c).pullExams(); await model.catalog(c).refresh() }
+            if community == nil { await model.catalog(c).refresh() }
         }
     }
 
-    // MARK: الرأس
-
-    @ViewBuilder private var top: some View {
-        let gear = PhoneTopButton(icon: "nav-gear", label: L("الإعدادات", "Settings")) { path.append(.settings) }
-        if hSize == .compact {
-            PhoneTop(home, lead: { gear }, trail: { NotificationsButton(plain: true) })
-        } else {
-            PadTop { GearDisc { path.append(.settings) }; NotificationsButton() }
+    @ViewBuilder private func stop(_ s: AccountStop) -> some View {
+        switch s {
+        case .settings: SettingsPage { path = [] }
+        case .edit: ProfilePage()
+        case .course(let c, let code, let tab, let lab):
+            CourseView(community: c, course: model.catalog(c).course(code) ?? Course(code: code, ar: code), start: tab, lab: lab, showAccount: $showAccount)
+                .themed(.community(c))
         }
     }
 
-    private var face: some View {
-        let mine = all.map { model.mine($0) }
-        let known = mine.contains { $0.items != nil }
-        let local = Activity.all().values.reduce(0) { $0 + ($1.count > 1 ? $1[1] : 0) }
-        let hours = (mine.reduce(0) { $0 + $1.seconds } + local) / 3600
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 16) {
-                AccountFace(size: 82)
-                HStack(spacing: 0) {
-                    AccountNumber(value: known ? "\(mine.reduce(0) { $0 + $1.out.count })" : "–", label: L("مساهمة", "posts"))
-                    AccountNumber(value: "\(hours)", label: L("ساعة", "hours"))
-                    AccountNumber(value: "0", label: L("صديق", "friends"))
-                }
-            }
-            .padding(.horizontal, 2).padding(.bottom, 10)
-            Text(model.session.user?.name ?? "").font(.postText(size: 16.5, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1)
-                .padding(.horizontal, 4)
-            Text(place).font(.postText(size: 13, weight: .medium)).foregroundStyle(theme.inkSoft).lineLimit(1)
-                .padding(.horizontal, 4).padding(.top, 2).padding(.bottom, 13)
-            HStack(spacing: 8) {
-                button(L("تعديل الملف", "Edit profile")) { path.append(.edit) }
-                button(L("من يشوف وش", "Who sees what")) { path.append(.who) }
-            }
-        }
-        .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 12)
-        .modifier(AccountColumn())
+    private func open(_ x: PostTile) { path.append(.course(x.community, x.item.course, x.item.tab, lab: x.item.isLab)) }
+
+    // MARK: الأرقام
+
+    /// ‎nil‎ ما لم يصل من الخادم
+    private var posts: Int? { mine.contains { $0.items != nil } ? mine.reduce(0) { $0 + $1.out.count } : nil }
+    private var likes: Int? { mine.contains { $0.items != nil } ? mine.reduce(0) { $0 + $1.likes } : nil }
+    /// موادُّ أترامه كلِّها
+    private var books: Int { all.reduce(0) { $0 + model.nook($1).terms.reduce(0) { $0 + $1.codes.count } } }
+    /// ساعاتُ مذاكرته، ولصاحب سجلّ البستان ساعاتُ سجلّه (‎app.js · meNums‎)
+    private var hours: Int {
+        let log = GardenLog.of(model.session.uid)
+        if log.kept { return log.hours }
+        return (mine.reduce(0) { $0 + $1.seconds } + Activity.all().values.reduce(0) { $0 + ($1.count > 1 ? $1[1] : 0) }) / 3600
     }
+    private func shown(_ n: Int?) -> String { n.map { $0.formatted(.number.locale(Locale(identifier: "en_US"))) } ?? "–" }
 
     /// الجامعةُ باسمها القصير، وفي أكاديميا بريدُه
     private var place: String {
@@ -143,95 +108,207 @@ struct AccountHome: View {
         }
     }
 
-    private func button(_ t: String, _ act: @escaping () -> Void) -> some View {
-        Button(action: act) {
-            Text(t).font(.postText(size: 14, weight: .bold)).foregroundStyle(theme.ink)
-                .frame(maxWidth: .infinity).frame(height: 40)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(theme.ink.opacity(0.07)))
-                .contentShape(Rectangle())
+    // MARK: الجوال
+
+    private var phone: some View {
+        ScrollView {
+            LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
+                face.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { faceTall = $0 }
+                // صفوفُها صفوفُ القائمة نفسها: شبكةٌ كسولةٌ داخل قائمةٍ كسولة تُخطئ في الطول فتنزاح الصفحةُ عن أوّلها
+                SwiftUI.Section { PostsGrid(stores: mine, kept: kept, open: open) } header: { tabs }
+            }
+            .padding(.bottom, PhoneBar.tail)
+            .returnsToTop()
         }
-        .buttonStyle(PressScale())
+        .scrollIndicators(.hidden)
+        .refreshable { await pull() }
+        .barsFollowScroll()
+        // كم مرّ من مكان السطرين تحت الاسم، ولا يزيد على ارتفاعه
+        .onScrollGeometryChange(for: CGFloat.self) { [faceTall] g in min(PhoneBar.top, max(0, g.contentOffset.y + g.contentInsets.top - faceTall)) } action: { _, v in over = v }
     }
 
-    // MARK: الأقسام
-
-    private var tabs: some View {
-        let at = parts.firstIndex(of: part) ?? 0
-        return HStack(spacing: 0) {
-            ForEach(parts) { p in
-                let on = p == part
-                Button { withAnimation(PhoneBar.curve) { part = p } } label: {
-                    HStack(spacing: 7) {
-                        GlyphIcon(p.icon, size: 23).foregroundStyle(on ? lit : theme.inkSoft)
-                        if on {
-                            Text(p.title).font(.postText(size: 14, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1).fixedSize()
-                                .transition(.opacity)
-                        }
-                    }
-                    .frame(maxWidth: .infinity).frame(height: 48)
-                    .contentShape(Rectangle())
+    private var face: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 14) {
+                AccountFace(size: 84, ring: 4)
+                HStack(spacing: 0) {
+                    AccountNumber(value: shown(posts), label: L("مساهمة", "posts"))
+                    AccountNumber(value: shown(likes), label: L("إعجاب", "likes"))
+                    AccountNumber(value: shown(books), label: L("في الركن", "in nook"))
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(p.title)
-                .accessibilityAddTraits(on ? .isSelected : [])
             }
+            .padding(.bottom, 13)
+            Text(model.session.user?.name ?? "").font(.postText(size: 17, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1)
+            Text(place).font(.postText(size: 14, weight: .medium)).foregroundStyle(theme.inkSoft).lineLimit(1).padding(.top, 2)
+            Button { path.append(.edit) } label: {
+                Text(L("تعديل الملف", "Edit profile")).font(.postText(size: 14.5, weight: .bold)).foregroundStyle(theme.ink)
+                    .frame(maxWidth: .infinity).frame(height: 40)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(theme.ink.opacity(0.07)))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PressScale())
+            .padding(.horizontal, -4).padding(.top, 14)
+        }
+        .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 10)
+        .modifier(AccountColumn())
+    }
+
+    /// «مساهماتي» و«غير منشور» تحتهما خطٌّ ينزلق. ويثبتان تحت الاسم والصفحةُ نازلة، فإذا غاب الاسمُ صعدا مكانَه (‎.m2-gone .m2-it‎)
+    private var tabs: some View {
+        let n = mine.reduce(0) { $0 + $1.kept.count }
+        return HStack(spacing: 0) {
+            tab(L("مساهماتي", "My posts"), nil, false)
+            tab(L("غير منشور", "Unpublished"), n > 0 ? n : nil, true)
         }
         .overlay(alignment: .bottom) { Rectangle().fill(theme.ink.opacity(0.09)).frame(height: 1) }
         .overlay(alignment: .bottomLeading) {
             GeometryReader { g in
-                let w: CGFloat = g.size.width / CGFloat(parts.count)
-                Rectangle().fill(theme.ink).frame(width: w, height: 2)
-                    .padding(.leading, w * CGFloat(at)).padding(.top, max(0, g.size.height - 2))
+                Rectangle().fill(theme.ink).frame(width: g.size.width / 2, height: 2)
+                    .padding(.leading, kept ? g.size.width / 2 : 0).padding(.top, max(0, g.size.height - 2))
             }
             .allowsHitTesting(false)
         }
         .modifier(AccountColumn())
-        .background(theme.bg)
-        .sensoryFeedback(.selection, trigger: part)
+        .background { theme.bg.padding(.top, model.barsGone && over >= PhoneBar.top ? -80 : 0) }
+        .offset(y: model.barsGone ? -over : 0)
+        .animation(PhoneBar.curve, value: model.barsGone)
+        .sensoryFeedback(.selection, trigger: kept)
     }
 
-    /// المختارُ بلون الشريط
-    private var lit: Color { theme.isDark ? theme.accentA : community == .maslakh ? Color(hex: 0x8a6a1e) : theme.tintText }
-
-    @ViewBuilder private var board: some View {
-        switch part {
-        case .nook:
-            if let c = community {
-                NookBoard(community: c, selectedTerm: $term) { path.append(.course(c, $0.code, nil, lab: false)) }.modifier(AccountColumn())
-            } else { GlobalNookBoard().modifier(AccountColumn()) }
-        // صفوفُها صفوفُ القائمة نفسها: شبكةٌ كسولةٌ داخل قائمةٍ كسولة تُخطئ في الطول فتنزاح الصفحةُ عن أوّلها
-        case .posts: PostsGrid(communities: all) { c, it in path.append(.course(c, it.course, it.tab, lab: it.isLab)) }
-        case .exams: ExamsBoard().modifier(AccountColumn())
-        case .garden: GardenBoard(community: community).modifier(AccountColumn())
+    private func tab(_ title: String, _ count: Int?, _ mark: Bool) -> some View {
+        let on = kept == mark
+        return Button { withAnimation(PhoneBar.curve) { kept = mark } } label: {
+            HStack(spacing: 7) {
+                Text(title).font(.postText(size: 15, weight: .bold))
+                if let count { Text(verbatim: "\(count)").font(.postText(size: 14, weight: .semibold)).monospacedDigit().opacity(0.8) }
+            }
+            .foregroundStyle(on ? theme.ink : theme.inkSoft)
+            .frame(maxWidth: .infinity).frame(height: 46)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    @ViewBuilder private func stop(_ s: AccountStop) -> some View {
-        switch s {
-        case .settings: SettingsPage { path = [] }
-        case .edit: ProfilePage()
-        case .who: WhoSees()
-        case .course(let c, let code, let tab, let lab):
-            CourseView(community: c, course: model.catalog(c).course(code) ?? Course(code: code, ar: code), start: tab, lab: lab, showAccount: $showAccount)
-                .themed(.community(c))
+    // MARK: الآيباد
+
+    /// أوّلُ المحتوى بعد دائرة القائمة الجانبيّة، وفي أكاديميا لا دائرةَ هناك
+    private var start: CGFloat { community == nil ? 28 : 82 }
+
+    private var desk: some View {
+        GeometryReader { g in
+            let up = g.safeAreaInsets.top
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    cover(up)
+                    VStack(alignment: .leading, spacing: 34) {
+                        shelf(L("منشور", "Published"), false)
+                        if mine.contains(where: { !$0.kept.isEmpty }) { shelf(L("غير منشور", "Unpublished"), true) }
+                    }
+                    .padding(.leading, start).padding(.trailing, 24).padding(.top, 26).padding(.bottom, 40)
+                }
+                .returnsToTop()
+            }
+            .scrollIndicators(.hidden)
+            .refreshable { await pull() }
+            .ignoresSafeArea(edges: .top)
+        }
+        .overlay(alignment: .top) { PadTop { if community == nil { GearDisc { path.append(.settings) }; NotificationsButton() } } }
+    }
+
+    /// بستانُك غلافًا، وصورتُك واسمُك وأرقامُك في جهته المعتمة
+    private func cover(_ up: CGFloat) -> some View {
+        let rtl = L10n.current == .ar
+        return GardenScene(trees: GardenLog.of(model.session.uid).latest(8), height: 236 + up, tall: 122)
+            .overlay {
+                // العتمةُ بقدر الكلام لا بقدر الشاشة: فيُقرأ في النافذة الضيّقة أيضًا. وفي الفاتح أكثف: الكلامُ غامقٌ وقد يكون المشهدُ ليلًا
+                GeometryReader { g in
+                    let dark = theme.isDark, w = max(1, g.size.width), from = start - 82
+                    let at: (CGFloat) -> CGFloat = { min(1, max(0, (from + $0) / w)) }
+                    LinearGradient(stops: [.init(color: theme.bg, location: 0), .init(color: theme.bg.opacity(dark ? 0.9 : 0.97), location: at(90)),
+                                           .init(color: theme.bg.opacity(dark ? 0.62 : 0.88), location: at(400)), .init(color: theme.bg.opacity(0), location: at(680))],
+                                   startPoint: rtl ? .trailing : .leading, endPoint: rtl ? .leading : .trailing)
+                }
+                .environment(\.layoutDirection, .leftToRight)
+            }
+            .overlay(alignment: .top) { TopVeil(height: up + 8) }
+            .overlay(alignment: .bottomLeading) {
+                HStack(spacing: 20) {
+                    AccountFace(size: 108, ring: 4)
+                    VStack(alignment: .leading, spacing: 9) {
+                        Text(model.session.user?.name ?? "").font(.display(size: 27, weight: .bold)).lineLimit(1)
+                        HStack(spacing: 18) {
+                            fact(shown(posts), L("مساهمة", "posts"))
+                            fact(shown(hours), L("ساعة", "hours"))
+                            fact(shown(likes), L("إعجاب", "likes"))
+                        }
+                        Button { path.append(.edit) } label: {
+                            Text(L("تعديل الملف", "Edit profile")).font(.postText(size: 13.5, weight: .bold))
+                                .padding(.horizontal, 16).frame(height: 34)
+                                .background(Capsule().fill(theme.isDark ? Color(hex: 0x0e181c).opacity(0.45) : Color.white.opacity(0.7)))
+                                .overlay(Capsule().strokeBorder(theme.ink.opacity(0.18), lineWidth: 1))
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(PressScale())
+                    }
+                    .foregroundStyle(theme.isDark ? Color.white : theme.ink)
+                    .shadow(color: theme.isDark ? .black.opacity(0.5) : .clear, radius: 8, y: 1)
+                }
+                .padding(.leading, start + 4).padding(.bottom, 54)
+            }
+    }
+
+    private func fact(_ v: String, _ t: String) -> some View {
+        HStack(spacing: 5) {
+            Text(verbatim: v).font(.postText(size: 15, weight: .bold)).monospacedDigit()
+            Text(t).font(.postText(size: 15, weight: .medium)).opacity(0.9)
+        }
+        .lineLimit(1).fixedSize()
+        .accessibilityElement(children: .combine)
+    }
+
+    private func shelf(_ title: String, _ hidden: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 8) {
+                Text(title).font(.postText(size: 15.5, weight: .bold)).foregroundStyle(theme.ink)
+                Text(verbatim: hidden ? "\(mine.reduce(0) { $0 + $1.kept.count })" : shown(posts)).font(.postText(size: 15.5, weight: .semibold)).monospacedDigit().foregroundStyle(theme.inkSoft)
+            }
+            PostsShelf(stores: mine, kept: hidden, open: open)
         }
     }
 }
 
-/// عمودُ الحساب: عرضُ الجوال كلُّه، وفي الآيباد عمودٌ في الوسط
-private struct AccountColumn: ViewModifier {
+/// عمودُ الحساب: عرضُ الجوال كلُّه، وفي النافذة العريضة عمودٌ في الوسط
+struct AccountColumn: ViewModifier {
     func body(content: Content) -> some View { content.frame(maxWidth: 720).frame(maxWidth: .infinity) }
 }
 
-/// صورةُ صاحب الحساب كبيرة
+/// رقمٌ وتحته اسمُه (‎.st‎)
+struct AccountNumber: View {
+    @Environment(\.theme) private var theme
+    let value: String
+    let label: String
+    var body: some View {
+        VStack(spacing: 2) {
+            Text(verbatim: value).font(.postText(size: 20, weight: .bold)).monospacedDigit().foregroundStyle(theme.ink).lineLimit(1)
+            Text(label).font(.postText(size: 14, weight: .medium)).foregroundStyle(theme.inkSoft).lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// صورةُ صاحب الحساب كبيرةً، وحولَها طوقٌ رفيعٌ من ذهب
 struct AccountFace: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
-    var size: CGFloat = 82
+    var size: CGFloat = 84
+    /// كم يبعد الطوقُ عنها
+    var ring: CGFloat = 4
     var body: some View {
         let u = model.session.user
         ZStack {
-            Circle().fill(theme.ink.opacity(0.07))
+            Circle().fill(theme.isDark ? theme.surface : theme.glass)
             if let url = APIClient.assetURL(u?.img), u?.img?.isEmpty == false {
                 RemoteImage(url: url) { Color.clear }.frame(width: size, height: size).clipShape(Circle())
             } else {
@@ -239,86 +316,117 @@ struct AccountFace: View {
             }
         }
         .frame(width: size, height: size)
+        .overlay(Circle().inset(by: -ring).stroke(theme.gold, lineWidth: 1.5))
         .accessibilityHidden(true)
     }
 }
 
 // MARK: - المساهمات
 
-/// شبكةُ مساهماته بأغلفة موادّها، وما لم يُنشر تحتها باهتًا (‎mobile-mk.js · tile‎)
-struct PostsGrid: View {
+/// مساهمةٌ في الشبكة: مجتمعُها وسطرُها
+struct PostTile: Identifiable {
+    let community: Community
+    let item: MineStore.Item
+    var id: String { community.rawValue + item.id }
+
+    @MainActor static func of(_ stores: [MineStore], kept: Bool) -> [PostTile] {
+        stores.flatMap { s in (kept ? s.kept : s.out).map { PostTile(community: s.community, item: $0) } }
+    }
+    @MainActor func name(_ model: AppModel) -> String {
+        (model.catalog(community).course(item.course)?.displayName ?? item.course) + (item.isLab ? L(" معمل", " Lab") : "")
+    }
+}
+
+/// غلافُ مادة المساهمة، وإلّا فرمزُها على لون الكتب
+private struct PostCover: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
-    let communities: [Community]
-    let open: (Community, MineStore.Item) -> Void
-
-    private struct Tile: Identifiable { let c: Community; let it: MineStore.Item; var id: String { c.rawValue + it.id } }
-    private struct Row: Identifiable { let tiles: [Tile]; var id: String { tiles[0].id } }
-
+    let tile: PostTile
+    let aspect: CGFloat
+    var lift: CGFloat = 0
     var body: some View {
-        let stores = communities.map { model.mine($0) }
-        let out = stores.flatMap { s in s.out.map { Tile(c: s.community, it: $0) } }
-        let kept = stores.flatMap { s in s.kept.map { Tile(c: s.community, it: $0) } }
-        if stores.allSatisfy({ $0.items == nil }) {
-            if stores.contains(where: \.failed) {
-                EmptyHint(symbol: "wifi.exclamationmark", title: L("ما قدرنا نجيب مساهماتك", "Couldn't load your posts"),
-                          action: (L("حاول مرة ثانية", "Try again"), { Task { for s in stores { await s.pull(model.session.uid) } } }))
-            } else { waiting }
-        } else if out.isEmpty && kept.isEmpty {
-            EmptyHint(symbol: "book", title: L("ما عندك مساهمات بعد", "No posts yet"),
-                      subtitle: L("ملخصاتك وبنوكك وشروحك تطلع هنا أول ما تنشرها", "Your summaries, banks and videos show here once published"))
-        } else {
-            grid(out, 1)
-            if !kept.isEmpty {
-                Text(L("غير منشور", "Unpublished")).font(.postText(size: 15.5, weight: .bold)).foregroundStyle(theme.ink)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 18).padding(.top, 20).padding(.bottom, 10)
-                    .modifier(AccountColumn())
-                grid(kept, 0.6)
-            }
-        }
-    }
-
-    private func grid(_ xs: [Tile], _ opacity: Double) -> some View {
-        let rows = stride(from: 0, to: xs.count, by: 3).map { Row(tiles: Array(xs[$0..<min($0 + 3, xs.count)])) }
-        return ForEach(rows) { r in
-            HStack(spacing: 2) {
-                ForEach(r.tiles) { x in Button { open(x.c, x.it) } label: { tile(x) }.buttonStyle(PressScale()) }
-                ForEach(r.tiles.count..<3, id: \.self) { _ in Color.clear.aspectRatio(0.8, contentMode: .fit) }
-            }
-            .opacity(opacity)
-            .padding(.bottom, 2)
-            .modifier(AccountColumn())
-        }
-    }
-
-    private func tile(_ x: Tile) -> some View {
-        let cat = model.catalog(x.c), code = x.it.course
+        let cat = model.catalog(tile.community), code = tile.item.course
         let word = code.split(separator: " ")
-        let url = (x.it.isLab ? cat.labCoverURL(code) : nil) ?? cat.coverURL(code)
-        let name = (cat.course(code)?.displayName ?? code) + (x.it.isLab ? L(" معمل", " Lab") : "")
-        return LinearGradient(colors: [theme.bookFrom, theme.bookTo], startPoint: .top, endPoint: .bottom)
-            .aspectRatio(0.8, contentMode: .fit)
+        let url = (tile.item.isLab ? cat.labCoverURL(code) : nil) ?? cat.coverURL(code)
+        LinearGradient(colors: [theme.bookFrom, theme.bookTo], startPoint: .top, endPoint: .bottom)
+            .aspectRatio(aspect, contentMode: .fit)
             .overlay {
                 if let url {
                     RemoteImage(url: url) { Color.clear }
                 } else {
-                    VStack(spacing: 0) {
-                        Text(verbatim: String(word.first ?? "")).font(.postText(size: 17, weight: .bold))
-                        Text(verbatim: word.dropFirst().joined(separator: " ")).font(.postText(size: 13, weight: .medium))
+                    VStack(spacing: 1) {
+                        Text(verbatim: String(word.first ?? "")).font(.postText(size: 18, weight: .bold))
+                        Text(verbatim: word.dropFirst().joined(separator: " ")).font(.postText(size: 14, weight: .semibold))
                     }
-                    .foregroundStyle(Color(hex: 0xd5e5e6)).padding(.bottom, 26)
+                    .foregroundStyle(Color(hex: 0xe6f0f1)).padding(.bottom, lift)
                 }
             }
+            .clipped()
+    }
+}
+
+/// ما يُقال بدل الشبكة إذا خلت أو لم تصل
+private struct PostsHint: View {
+    @Environment(AppModel.self) private var model
+    let stores: [MineStore]
+    let kept: Bool
+    var body: some View {
+        if stores.contains(where: \.failed) && stores.allSatisfy({ $0.items == nil }) {
+            EmptyHint(symbol: "wifi.exclamationmark", title: L("ما قدرنا نجيب مساهماتك", "Couldn't load your posts"),
+                      action: (L("حاول مرة ثانية", "Try again"), { Task { for s in stores { await s.pull(model.session.uid) } } }))
+        } else if kept {
+            EmptyHint(symbol: "lock", title: L("ما عندك شي غير منشور", "Nothing unpublished"),
+                      subtitle: L("المساهمة الخاصة أو غير المدرجة تطلع هنا، وما يشوفها غيرك في مادتها.", "Private or unlisted posts show here, and nobody else sees them in the course."))
+        } else {
+            EmptyHint(symbol: "book", title: L("ما عندك مساهمات بعد", "No posts yet"),
+                      subtitle: L("ملخصاتك وبنوكك وشروحك تطلع هنا أول ما تنشرها", "Your summaries, banks and videos show here once published"))
+        }
+    }
+}
+
+/// الجوال: أغلفةٌ متلاصقةٌ ثلاثةً في الصفّ، وعلى كلٍّ قسمُه ومادّتُه (‎mobile-mk.js · tile‎)
+struct PostsGrid: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    let stores: [MineStore]
+    let kept: Bool
+    let open: (PostTile) -> Void
+
+    private struct Row: Identifiable { let tiles: [PostTile]; var id: String { tiles[0].id } }
+    private let aspect: CGFloat = 0.79
+
+    var body: some View {
+        let xs = PostTile.of(stores, kept: kept)
+        if xs.isEmpty {
+            if stores.allSatisfy({ $0.items == nil }) && !stores.contains(where: \.failed) { waiting } else { PostsHint(stores: stores, kept: kept) }
+        } else {
+            let rows = stride(from: 0, to: xs.count, by: 3).map { Row(tiles: Array(xs[$0..<min($0 + 3, xs.count)])) }
+            ForEach(rows) { r in
+                HStack(spacing: 2) {
+                    ForEach(r.tiles) { x in Button { open(x) } label: { tile(x) }.buttonStyle(PressScale()) }
+                    ForEach(r.tiles.count..<3, id: \.self) { _ in Color.clear.aspectRatio(aspect, contentMode: .fit) }
+                }
+                .padding(.bottom, 2)
+                .modifier(AccountColumn())
+            }
+        }
+    }
+
+    private func tile(_ x: PostTile) -> some View {
+        let name = x.name(model)
+        return PostCover(tile: x, aspect: aspect, lift: 26)
+            .opacity(kept ? 0.55 : 1)
             .overlay(alignment: .bottom) {
                 HStack(alignment: .bottom, spacing: 4) {
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(x.it.title).font(.postText(size: 12.5, weight: .bold)).foregroundStyle(.white)
-                        Text(name).font(.postText(size: 10.5, weight: .medium)).foregroundStyle(Color(hex: 0xcfd9dc))
+                        Text(x.item.title).font(.postText(size: 13, weight: .bold)).foregroundStyle(.white)
+                        Text(name).font(.postText(size: 11, weight: .medium)).foregroundStyle(Color(hex: 0xcfd9dc))
                     }
-                    .lineLimit(1)
+                    .lineLimit(1).minimumScaleFactor(0.85)
                     Spacer(minLength: 0)
-                    if let n = x.it.likes?.value, n > 0 {
+                    if kept {
+                        GlyphIcon("nav-lock", size: 13).foregroundStyle(.white.opacity(0.85))
+                    } else if let n = x.item.likes?.value, n > 0 {
                         HStack(spacing: 3) { Image(systemName: "heart.fill").font(.system(size: 9)); Text(verbatim: "\(n)").font(.postText(size: 11, weight: .semibold)).monospacedDigit() }
                             .foregroundStyle(.white)
                     }
@@ -329,15 +437,78 @@ struct PostsGrid: View {
             .clipped()
             .contentShape(Rectangle())
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(x.it.title)، \(name)")
+            .accessibilityLabel("\(x.item.title)، \(name)")
     }
 
     private var waiting: some View {
         VStack(spacing: 2) {
             ForEach(0..<2, id: \.self) { _ in
-                HStack(spacing: 2) { ForEach(0..<3, id: \.self) { _ in Rectangle().fill(theme.ink.opacity(0.06)).aspectRatio(0.8, contentMode: .fit) } }
+                HStack(spacing: 2) { ForEach(0..<3, id: \.self) { _ in Rectangle().fill(theme.ink.opacity(0.06)).aspectRatio(aspect, contentMode: .fit) } }
             }
         }
         .modifier(AccountColumn())
+    }
+}
+
+/// الآيباد: أغلفةٌ مدوّرةُ الزوايا، في ركن كلٍّ أيقونةُ قسمه، وتحته اسمُ مادّته
+struct PostsShelf: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    let stores: [MineStore]
+    let kept: Bool
+    let open: (PostTile) -> Void
+
+    var body: some View {
+        let xs = PostTile.of(stores, kept: kept)
+        if xs.isEmpty {
+            if stores.allSatisfy({ $0.items == nil }) && !stores.contains(where: \.failed) { grid { waiting } } else { PostsHint(stores: stores, kept: kept) }
+        } else {
+            grid { ForEach(xs) { x in Button { open(x) } label: { tile(x) }.buttonStyle(PressScale()) } }
+        }
+    }
+
+    private func grid<C: View>(@ViewBuilder _ content: () -> C) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 100, maximum: 130), spacing: 16, alignment: .top)], alignment: .leading, spacing: 22, content: content)
+    }
+
+    private func tile(_ x: PostTile) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        let name = x.name(model)
+        return VStack(alignment: .leading, spacing: 8) {
+            PostCover(tile: x, aspect: 0.75)
+                .clipShape(shape)
+                .overlay(shape.strokeBorder(theme.ink.opacity(0.1), lineWidth: 1))
+                .overlay(alignment: .bottomTrailing) {
+                    if !kept {
+                        section(x.item.tab).frame(width: 26, height: 26)
+                            .background(Circle().fill(Color(hex: 0x101a1e)))
+                            .overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 1))
+                            .padding(6)
+                    }
+                }
+            Text(name).font(.postText(size: 13, weight: .semibold)).foregroundStyle(theme.ink).lineLimit(1)
+        }
+        .opacity(kept ? 0.62 : 1)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(x.item.title)، \(name)")
+    }
+
+    /// أيقونةُ القسم: الميدانُ مربّعاتُه الأربعة، والمصادرُ مجلّدٌ ذهبيّ، والباقي أبيض
+    @ViewBuilder private func section(_ t: CourseTab?) -> some View {
+        if t == .maydan {
+            VStack(spacing: 1.5) {
+                HStack(spacing: 1.5) { dot(.videos); dot(.references) }
+                HStack(spacing: 1.5) { dot(.summary); dot(.bank) }
+            }
+            .environment(\.layoutDirection, .leftToRight)
+        } else {
+            SiteIcon(name: (t ?? .info).siteIcon, filled: true, size: 14).foregroundStyle(Color(hex: t == .src ? 0xe1c172 : 0xdfe9ec))
+        }
+    }
+    private func dot(_ a: PackArea) -> some View { RoundedRectangle(cornerRadius: 1.5).fill(Theme.color(a)).frame(width: 5.5, height: 5.5) }
+
+    private var waiting: some View {
+        ForEach(0..<8, id: \.self) { _ in RoundedRectangle(cornerRadius: 12, style: .continuous).fill(theme.ink.opacity(0.06)).aspectRatio(0.75, contentMode: .fit) }
     }
 }

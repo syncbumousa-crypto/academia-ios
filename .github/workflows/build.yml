@@ -124,7 +124,7 @@ jobs:
     timeout-minutes: 90
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
-      SCENES: ${{ inputs.scenes || 'hub|maslakh/IAS 111/info|maslakh/IAS 111/doc|maslakh/IAS 111/maydan/videos+references+summary+bank|maslakh@account.garden+me|phone:hub|phone:maslakh@down/IAS 111/doc|phone:maslakh@find|phone:maslakh@account.garden+me|phone:maslakh@chats.open+me|phone:maslakh@friends' }}
+      SCENES: ${{ inputs.scenes || 'hub|maslakh/IAS 111/info|maslakh/IAS 111/doc|maslakh/IAS 111/maydan/videos+references+summary+bank|maslakh@account+me|maslakh@chats.open+me|maslakh@garden+me|phone:hub|phone:maslakh@down/IAS 111/doc|phone:maslakh@find|phone:maslakh@account+me|phone:maslakh@chats.open+me|phone:maslakh@garden+me' }}
     steps:
       - name: Download
         run: |
@@ -169,7 +169,7 @@ jobs:
             on=$udid; case "$open" in phone:*) on=$phone; open=${open#phone:};; esac
             lang=ar; case "$open" in en:*) lang=en; open=${open#en:};; esac
             SIMCTL_CHILD_AC_OPEN="$open" xcrun simctl launch --terminate-running-process "$on" "$id" -AppleLanguages "($lang)"
-            sleep 14; case "$open" in *@down*|*@up*|*open*|*full*|*posts*) sleep 12;; esac
+            sleep 14; case "$open" in *down*|*@up*|*open*|*garden*|*account*) sleep 12;; esac
             xcrun simctl io "$on" screenshot --type=png "$RUNNER_TEMP/shots/$name.png" 2>/dev/null
             sips -Z 1100 -s format jpeg -s formatOptions 45 "$RUNNER_TEMP/shots/$name.png" --out "$RUNNER_TEMP/shots/s.jpg" > /dev/null
             echo "PICTURE $name"; base64 -i "$RUNNER_TEMP/shots/s.jpg"; echo "END"

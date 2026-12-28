@@ -84,13 +84,16 @@ final class AppModel {
         if let s = Rehearsal.space { space = s; APIClient.readOnly = true }
         Typeface.current = Typeface.forSpace(space)
         if Rehearsal.light { appearance = .light }
+        if Rehearsal.space != nil { UserDefaults.standard.set(Rehearsal.wide, forKey: "sidebarOpen") }
         if Rehearsal.member { rehearse() }
     }
 
     private func rehearse() {
         session.pretend(Rehearsal.user)
         nook(.maslakh).pretend(Rehearsal.nook)
-        let xs = (try? JSONDecoder().decode([MineStore.Item].self, from: Data(Rehearsal.posts.utf8))) ?? []
+        var xs = (try? JSONDecoder().decode([MineStore.Item].self, from: Data(Rehearsal.posts.utf8))) ?? []
+        // للنزول في الصفحة: ما يملؤها
+        if Rehearsal.part == "down" { xs = (0..<8).flatMap { k in xs.map { var x = $0; x.id += "\(k)"; return x } } }
         for c in Community.allCases { mine(c).pretend(Rehearsal.user.id, c == .maslakh ? xs : [], seconds: c == .maslakh ? 763_200 : 0) }
     }
 

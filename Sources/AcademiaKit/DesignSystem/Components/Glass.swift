@@ -73,14 +73,14 @@ struct ScreenBackground: View {
 
 extension View {
     /// يلبس الشكل زجاج أبل السائل الحقيقيّ (‎glassEffect‎: يكسر ما خلفه كعدسة ويلمع ويتفاعل باللمس) على iOS 26،
-    /// وإلا فالبديل المرسوم
+    /// وإلا فالبديل المرسوم. و‎clear‎ الصافي: تُرى الصفحةُ من ورائه
     @ViewBuilder
-    func liquidGlass<S: Shape, F: View>(_ shape: S, interactive: Bool = true, tint: Color? = nil,
+    func liquidGlass<S: Shape, F: View>(_ shape: S, interactive: Bool = true, tint: Color? = nil, clear: Bool = false,
                                          @ViewBuilder fallback: (Self) -> F) -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
             let g: Glass = {
-                var x = Glass.regular
+                var x = clear ? Glass.clear : Glass.regular
                 if let tint { x = x.tint(tint) }
                 return interactive ? x.interactive() : x
             }()

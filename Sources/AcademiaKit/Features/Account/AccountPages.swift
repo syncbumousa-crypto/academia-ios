@@ -1,11 +1,22 @@
 import SwiftUI
 import PhotosUI
 
+/// نماذجُ الحساب بلون المكان لا برماديّ النظام
+struct SkinnedForm<C: View>: View {
+    @Environment(\.theme) private var theme
+    @ViewBuilder let content: () -> C
+    var body: some View {
+        Form { Group { content() }.listRowBackground(theme.isDark ? theme.surface : theme.ink.opacity(0.05)) }
+            .font(.plex(.body))
+            .scrollContentBackground(.hidden)
+            .background(ScreenBackground())
+    }
+}
+
 /// «تعديل الملف»: الصورةُ والاسمُ وكلمةُ المرور
 struct ProfilePage: View {
     var body: some View {
-        Form { ProfileSections() }
-            .font(.plex(.body))
+        SkinnedForm { ProfileSections() }
             .contentMargins(.bottom, PhoneBar.tail, for: .scrollContent)
             .navigationTitle(L("تعديل الملف", "Edit profile"))
             .navigationBarTitleDisplayMode(.inline)
@@ -16,14 +27,58 @@ struct ProfilePage: View {
 struct SettingsPage: View {
     let left: () -> Void
     var body: some View {
-        Form {
+        SkinnedForm {
             PreferencesSections()
             SignOutSection(done: left)
         }
-        .font(.plex(.body))
         .contentMargins(.bottom, PhoneBar.tail, for: .scrollContent)
         .navigationTitle(L("الإعدادات", "Settings"))
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// «سجل الاختبارات»: أرقامُ مذاكرتك في التطبيق وخريطةُ سنتك، وتحتها كلُّ اختبارٍ بدأته
+struct ExamsLog: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    var body: some View {
+        let act = Activity.all()
+        let answers = act.values.reduce(0) { $0 + ($1.first ?? 0) }
+        let cards = Community.allCases.reduce(0) { $0 + model.study($1).records.count }
+        let exams = Community.allCases.reduce(0) { $0 + model.study($1).exams.count }
+        ScrollView {
+            VStack(spacing: 14) {
+                VStack(spacing: 14) {
+                    HStack(spacing: 10) {
+                        cell("\(cards)", L("بطاقة ذاكرتَها", "cards studied"))
+                        cell("\(exams)", L("اختبارًا", "exams"))
+                        cell("\(answers)", L("جوابًا", "answers"))
+                    }
+                    YearHeatmap(activity: act)
+                }
+                .padding(.horizontal, 16)
+                ExamsBoard()
+            }
+            .padding(.top, 14).padding(.bottom, PhoneBar.tail)
+            .frame(maxWidth: 720).frame(maxWidth: .infinity)
+        }
+        .background(ScreenBackground())
+        .navigationTitle(L("سجل الاختبارات", "Exam history"))
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            guard model.session.isSignedIn, !Rehearsal.member else { return }
+            for c in Community.allCases { await model.study(c).pullExams(); await model.catalog(c).refresh() }
+        }
+    }
+
+    private func cell(_ v: String, _ t: String) -> some View {
+        VStack(spacing: 2) {
+            Text(verbatim: v).font(.postText(size: 19, weight: .bold)).monospacedDigit().foregroundStyle(theme.ink)
+            Text(t).font(.postText(size: 12, weight: .medium)).foregroundStyle(theme.inkSoft).lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 12).padding(.horizontal, 6)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(theme.ink.opacity(0.06)))
+        .accessibilityElement(children: .combine)
     }
 }
 

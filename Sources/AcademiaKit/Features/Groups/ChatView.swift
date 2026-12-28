@@ -5,8 +5,13 @@ struct ChatView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     @Environment(\.horizontalSizeClass) private var hSize
+    @Environment(\.pageShown) private var shown
     let community: Community
     let group: ChatGroup
+    /// لوحٌ جنب القائمة (الآيباد): رأسُه فيه، لا في شريط التنقّل
+    var panel = false
+    /// زرُّ الرجوع في اللوح إذا لم تسع الشاشةُ القائمةَ معه
+    var back: (() -> Void)?
     @State var messages: [ChatMessage] = []
     @State private var members: Int64?
     @State private var online: Int64?
@@ -38,29 +43,48 @@ struct ChatView: View {
             .onChange(of: messages.last?.id) { _, l in if let l { withAnimation { proxy.scrollTo(l, anchor: .bottom) } } }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { composer }
-        .background(theme.bg.ignoresSafeArea())
-        .navigationTitle(group.name)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .principal) { heading } }
-        .onAppear { model.barOff = true }
-        .onDisappear { model.barOff = false }
-        .task {
-            while !Task.isCancelled {
+        .modifier(ChatDress(panel: panel, title: group.name, header: { header }, heading: { heading }))
+        // بابٌ آخرُ فوقه الآن: لا يُسحب ولا يُعدّ مقروءًا
+        .task(id: shown) {
+            while shown, !Task.isCancelled {
                 await poll()
                 try? await Task.sleep(for: .seconds(4))
             }
         }
     }
 
+    /// رأسُ اللوح: غلافُ المجموعة واسمُها وكم فيها
+    private var header: some View {
+        HStack(spacing: 12) {
+            if let back {
+                Button(action: back) { Image(systemName: "chevron.backward").font(.system(size: 16, weight: .semibold)).foregroundStyle(theme.ink).frame(width: 34, height: 44).contentShape(Rectangle()) }
+                    .buttonStyle(.plain).accessibilityLabel(L("رجوع", "Back"))
+            }
+            ChatCover(community: community, group: group)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(group.name).font(.display(size: 17, weight: .bold)).foregroundStyle(theme.ink)
+                if let count { Text(count).font(.postText(size: 13, weight: .medium)).foregroundStyle(theme.inkSoft) }
+            }
+            .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16).frame(height: 78)
+        .overlay(alignment: .bottom) { Rectangle().fill(theme.border.opacity(0.7)).frame(height: 1) }
+        .accessibilityElement(children: .contain)
+    }
+
+    /// كم فيها، ومن المتّصلُ منهم
+    private var count: String? {
+        guard let n = members ?? group.n?.value, n > 0 else { return nil }
+        let on = online ?? 0
+        return L("\(n) عضو", "\(n) members") + (on > 0 ? L("، \(on) متصلين", ", \(on) online") : "")
+    }
+
     /// (‎.tt‎) اسمُها، وتحته كم فيها
     private var heading: some View {
         VStack(spacing: 0) {
             Text(group.name).font(.postText(size: 15.5, weight: .bold)).foregroundStyle(theme.ink)
-            if let n = members ?? group.n?.value, n > 0 {
-                let on = online ?? 0
-                Text(L("\(n) عضو", "\(n) members") + (on > 0 ? L("، \(on) متصلين", ", \(on) online") : ""))
-                    .font(.postText(size: 11.5, weight: .medium)).foregroundStyle(theme.inkSoft)
-            }
+            if let count { Text(count).font(.postText(size: 11.5, weight: .medium)).foregroundStyle(theme.inkSoft) }
         }
         .lineLimit(1)
         .accessibilityElement(children: .combine)
@@ -100,7 +124,7 @@ struct ChatView: View {
                 Button { replyTo = m } label: { Label(L("رد", "Reply"), systemImage: "arrowshape.turn.up.left") }
                 if let t = m.txt, !t.isEmpty { Button { UIPasteboard.general.string = t } label: { Label(L("انسخ", "Copy"), systemImage: "doc.on.doc") } }
             }
-            .frame(maxWidth: hSize == .compact ? 290 : 440, alignment: mine ? .trailing : .leading)
+            .frame(maxWidth: hSize == .compact ? 290 : 420, alignment: mine ? .trailing : .leading)
             if !mine { Spacer(minLength: 20) }
         }
         .accessibilityElement(children: .combine)
@@ -173,7 +197,7 @@ struct ChatView: View {
                 }
                 .padding(.leading, 18).padding(.trailing, 6.5).padding(.vertical, 6.5)
             }
-            .modifier(BarGlass(shape: RoundedRectangle(cornerRadius: 26.5, style: .continuous)))
+            .modifier(ComposerDress(panel: panel))
         }
         .frame(maxWidth: 732)
         .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 6)
@@ -208,5 +232,38 @@ struct ChatView: View {
         text = ""
         do { try await GroupsAPI.send(community, gid: group.id, text: String(t.prefix(4000)), reply: replyTo?.id); replyTo = nil; await poll() }
         catch { self.error = (error as? LocalizedError)?.errorDescription; text = t }
+    }
+}
+
+/// ثوبُ المحادثة: صفحةٌ لها شريطُ تنقّلٍ وتُخفي شريطَ الجوال، أو لوحٌ رأسُه فيه
+private struct ChatDress<H: View, T: View>: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    let panel: Bool
+    let title: String
+    @ViewBuilder let header: () -> H
+    @ViewBuilder let heading: () -> T
+    func body(content: Content) -> some View {
+        if panel {
+            VStack(spacing: 0) { header(); content }
+        } else {
+            content
+                .background(theme.bg.ignoresSafeArea())
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .principal) { heading() } }
+                .onAppear { model.barOff = true }
+                .onDisappear { model.barOff = false }
+        }
+    }
+}
+
+/// كبسولةُ الكتابة: زجاجُ الشريط في مكانه، وفي اللوح سطحٌ هادئٌ منه
+private struct ComposerDress: ViewModifier {
+    @Environment(\.theme) private var theme
+    let panel: Bool
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 26.5, style: .continuous)
+        if panel { content.background(shape.fill(theme.ink.opacity(0.07))) } else { content.modifier(BarGlass(shape: shape)) }
     }
 }

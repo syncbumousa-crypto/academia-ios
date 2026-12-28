@@ -16,6 +16,7 @@ struct ExploreView: View {
     @State private var mastH: CGFloat = 80
     @State private var lastToggle = Date.distantPast
     @FocusState private var searching: Bool
+    @State private var bell = Rehearsal.part == "bell"
     @Environment(\.layoutDirection) private var dir
     private var phone: Bool { hSize == .compact }
     private var query: String { find.filter.query }
@@ -103,7 +104,7 @@ struct ExploreView: View {
                 }
             }
         }
-        .phoneTop(L("أكاديميا", "Academia"))
+        .phoneTop(L("أكاديميا", "Academia"), icon: "nav-bell", label: L("الإشعارات", "Notifications"), open: $bell) { BellCard() }
         .overlay(alignment: .top) {
             if !phone {
                 HStack(spacing: 10) {
@@ -132,7 +133,7 @@ struct ExploreView: View {
         let countText = L10n.current == .ar ? "\(n) مجتمعات" : "\(n) communities"
         return HStack(spacing: 10) {
             if !searching {
-                SpaceSwitcher(title: L("أكاديميا", "Academia"), markSize: 22, titleSize: 17)
+                SpaceSwitcher(title: L("أكاديميا", "Academia"))
                     .transition(.asymmetric(
                         insertion: .scale(scale: 0.6, anchor: .leading).combined(with: .opacity).combined(with: .offset(x: dir == .rightToLeft ? 24 : -24)),
                         removal: .scale(scale: 0.5, anchor: .leading).combined(with: .opacity).combined(with: .offset(x: dir == .rightToLeft ? 30 : -30))))
