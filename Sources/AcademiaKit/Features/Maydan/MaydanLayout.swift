@@ -151,8 +151,10 @@ struct BoardLayout {
         for a in open.reversed() {
             let m = minWidth(a)
             if cur.isEmpty { cur = [a]; w = m }
-            else if w + gap + m <= width + 0.5 { cur.insert(a, at: 0); w += gap + m }
-            else { out.insert(cur, at: 0); cur = [a]; w = m }
+            else {
+                let more: CGFloat = w + gap + m
+                if more <= width + 0.5 { cur.insert(a, at: 0); w = more } else { out.insert(cur, at: 0); cur = [a]; w = m }
+            }
         }
         if !cur.isEmpty { out.insert(cur, at: 0) }
         return out
@@ -194,46 +196,50 @@ struct BoardLayout {
 
         // من البداية إلى النهاية: ‎s‎ بُعدٌ عن حافّة البداية
         func rect(_ s0: CGFloat, _ s1: CGFloat, _ y0: CGFloat, _ y1: CGFloat) -> CGRect {
-            CGRect(x: rtl ? width - s1 : s0, y: y0, width: max(0, s1 - s0), height: max(0, y1 - y0))
+            let x: CGFloat = rtl ? width - s1 : s0, w: CGFloat = s1 - s0, h: CGFloat = y1 - y0
+            return CGRect(x: x, y: y0, width: max(0, w), height: max(0, h))
         }
+        func spot(_ s: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rtl ? width - s : s, y: y) }
+        func flat(_ r: CGRect) -> Pane { Pane(vec: PaneVec(rect: r), box: r) }
         func notches(_ a: PackArea) -> (CGFloat, CGFloat) { (CGFloat(starts[a]?.count ?? 0) * Self.slot, CGFloat(ends[a]?.count ?? 0) * Self.slot) }
 
         var y: CGFloat = 0
         for (i, row) in rows.enumerated() {
-            let h = hs[i], bot = y + h
+            let bot: CGFloat = y + hs[i], low: CGFloat = bot - 19.5
+            let under: CGFloat = y + bandHeight
             let xs = Self.columns(row, width: width, state: state)
             var s: CGFloat = 0
             let tee = row.contains(.summary) && row.contains { $0 == .references || $0 == .bank }
             let sibs0: CGFloat = row.first == .videos ? xs[0] + gap : 0
             for (j, a) in row.enumerated() {
-                let w = xs[j]
+                let e: CGFloat = s + xs[j]
                 let n = notches(a)
-                let l = rtl ? n.1 : n.0, r = rtl ? n.0 : n.1
+                let l: CGFloat = rtl ? n.1 : n.0, r: CGFloat = rtl ? n.0 : n.1
                 if a == .summary {
-                    let band = rect(tee ? sibs0 : s, tee ? width : s + w, y, bot)
-                    let stem = rect(s, s + w, y + bandHeight, bot)
-                    panes[a] = Pane(vec: PaneVec(band: band, bandBottom: y + bandHeight, stem: stem.minX...stem.maxX, left: l, right: r),
-                                    box: stem, band: CGRect(x: band.minX, y: y, width: band.width, height: bandHeight), notchStart: n.0, notchEnd: n.1)
+                    let band: CGRect = rect(tee ? sibs0 : s, tee ? width : e, y, bot), stem: CGRect = rect(s, e, under, bot)
+                    let vec = PaneVec(band: band, bandBottom: under, stem: stem.minX...stem.maxX, left: l, right: r)
+                    let strip = CGRect(x: band.minX, y: y, width: band.width, height: bandHeight)
+                    panes[a] = Pane(vec: vec, box: stem, band: strip, notchStart: n.0, notchEnd: n.1)
                 } else {
-                    let top = tee && a != .videos ? y + bandHeight + Self.bandGap : y
-                    let b = rect(s, s + w, top, bot)
+                    let top: CGFloat = tee && a != .videos ? under + Self.bandGap : y
+                    let b: CGRect = rect(s, e, top, bot)
                     panes[a] = Pane(vec: PaneVec(rect: b, left: l, right: r), box: b, notchStart: n.0, notchEnd: n.1)
                 }
                 // أيقوناتُ الشقّين
                 for (k, c) in (starts[a] ?? []).enumerated() {
-                    let d = s + 21 + CGFloat(k) * Self.slot
-                    icons[c] = CGPoint(x: rtl ? width - d : d, y: bot - 19.5)
+                    let step: CGFloat = CGFloat(k) * Self.slot
+                    icons[c] = spot(s + 21 + step, low)
                 }
                 for (k, c) in (ends[a] ?? []).enumerated() {
-                    let d = s + w - 19 - CGFloat(k) * Self.slot
-                    icons[c] = CGPoint(x: rtl ? width - d : d, y: bot - 19.5)
+                    let step: CGFloat = CGFloat(k) * Self.slot
+                    icons[c] = spot(e - 19 - step, low)
                 }
                 if j > 0 {
-                    let d = s - gap / 2
-                    let t = tee && row[j - 1] != .videos ? y + bandHeight + Self.bandGap : y
-                    grips.append(Grip(kind: .column(row[j - 1], a), center: CGPoint(x: rtl ? width - d : d, y: (t + bot) / 2), length: bot - t))
+                    let t: CGFloat = tee && row[j - 1] != .videos ? under + Self.bandGap : y
+                    let mid: CGFloat = (t + bot) / 2
+                    grips.append(Grip(kind: .column(row[j - 1], a), center: spot(s - gap / 2, mid), length: bot - t))
                 }
-                s += w + gap
+                s = e + gap
             }
             if i < rows.count - 1, let f = row.first {
                 grips.append(Grip(kind: .row(f), center: CGPoint(x: width / 2, y: bot + gap / 2), length: width))
@@ -246,18 +252,21 @@ struct BoardLayout {
         for c in areas where !open.contains(c) {
             let next = open.first { $0.order > c.order }, prev = open.last { $0.order < c.order }
             if let n = next ?? prev, let p = panes[n] {
-                let whole = p.band.isNull ? p.box : p.band.union(p.box)
-                let alone = rows.first { $0.contains(n) }?.count == 1 && Self.pack((open + [c]).sorted { $0.order < $1.order }, width: width).count > rows.count
+                let whole: CGRect = p.band.isNull ? p.box : p.band.union(p.box)
+                var alone: Bool = rows.first { $0.contains(n) }?.count == 1
                 if alone {
-                    let yy = next != nil ? whole.minY : whole.maxY
-                    panes[c] = Pane(vec: PaneVec(rect: CGRect(x: 0, y: yy, width: width, height: 0)), box: CGRect(x: 0, y: yy, width: width, height: 0))
+                    let more: [PackArea] = (open + [c]).sorted { $0.order < $1.order }
+                    alone = Self.pack(more, width: width).count > rows.count
+                }
+                if alone {
+                    panes[c] = flat(CGRect(x: 0, y: next != nil ? whole.minY : whole.maxY, width: width, height: 0))
                 } else {
-                    let atStart = next != nil
-                    let x = (atStart == rtl) ? whole.maxX : whole.minX
-                    panes[c] = Pane(vec: PaneVec(rect: CGRect(x: x, y: whole.minY, width: 0, height: whole.height)), box: CGRect(x: x, y: whole.minY, width: 0, height: whole.height))
+                    let atStart: Bool = next != nil
+                    let x: CGFloat = atStart == rtl ? whole.maxX : whole.minX
+                    panes[c] = flat(CGRect(x: x, y: whole.minY, width: 0, height: whole.height))
                 }
             } else {
-                panes[c] = Pane(vec: PaneVec(rect: CGRect(x: 0, y: 0, width: width, height: 0)), box: CGRect(x: 0, y: 0, width: width, height: 0))
+                panes[c] = flat(CGRect(x: 0, y: 0, width: width, height: 0))
                 icons[c] = CGPoint(x: width / 2, y: 0)
             }
         }

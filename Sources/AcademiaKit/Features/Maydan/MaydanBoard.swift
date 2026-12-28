@@ -212,24 +212,32 @@ struct MaydanBoard: View {
         switch g.kind {
         case .row(let f):
             guard let row = lay.rows.first(where: { $0.first == f }) else { return }
-            if dragFrom == nil { dragFrom = row.compactMap { a in lay.panes[a].map { ($0.band.isNull ? $0.box : $0.band.union($0.box)).height } }.max() ?? 300 }
-            state.rowHeights[f] = max(170, min(900, (dragFrom ?? 300) + d))
+            if dragFrom == nil {
+                var tall: CGFloat = 0
+                for a in row { if let p = lay.panes[a] { tall = max(tall, p.band.isNull ? p.box.height : p.band.union(p.box).height) } }
+                dragFrom = tall > 0 ? tall : 300
+            }
+            let to: CGFloat = (dragFrom ?? 300) + d
+            state.rowHeights[f] = max(170, min(900, to))
         case .column(let a, let b):
             guard let row = lay.rows.first(where: { $0.contains(a) }) else { return }
             if a == .videos {
                 if dragFrom == nil { dragFrom = lay.panes[a]?.box.width ?? 240 }
                 state.videosTouched = true
-                state.videosWidth = max(200, min(lay.width * 0.6, (dragFrom ?? 240) + d))
+                let to: CGFloat = (dragFrom ?? 240) + d
+                state.videosWidth = max(200, min(lay.width * 0.6, to))
                 return
             }
             let rest = row.filter { $0 != .videos }
-            let free = rest.reduce(CGFloat(0)) { $0 + (lay.panes[$1]?.box.width ?? 0) }
+            var free: CGFloat = 0
+            for a in rest { free += lay.panes[a]?.box.width ?? 0 }
             guard free > 0 else { return }
             // المقبضُ بين المراجع والملخّص يغيّر المراجع، وبين الملخّص (أو المراجع) والبنك يغيّر البنك
             let target: PackArea = b == .bank && rest.contains(.summary) ? .bank : .references
             if dragFrom == nil { dragFrom = lay.panes[target]?.box.width ?? 240 }
             let sign: CGFloat = target == .bank ? -1 : 1
-            state.shares[target] = max(0.12, min(0.76, ((dragFrom ?? 240) + sign * d) / free))
+            let to: CGFloat = (dragFrom ?? 240) + sign * d
+            state.shares[target] = max(0.12, min(0.76, to / free))
         }
     }
 }

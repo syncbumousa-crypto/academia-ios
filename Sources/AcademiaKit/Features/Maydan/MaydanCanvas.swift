@@ -118,15 +118,20 @@ struct BoardPlan {
 
     /// أقربُ حافّتين متقابلتين
     static func sides(_ a: CGRect, _ b: CGRect) -> (Side, Side) {
-        let dx = b.midX - a.midX, dy = b.midY - a.midY
-        let gx = max(b.minX - a.maxX, a.minX - b.maxX), gy = max(b.minY - a.maxY, a.minY - b.maxY)
-        if gx > 0 && (gx >= gy || abs(dx) > abs(dy)) { return dx > 0 ? (.right, .left) : (.left, .right) }
+        let dx: CGFloat = b.midX - a.midX, dy: CGFloat = b.midY - a.midY
+        let gx: CGFloat = max(b.minX - a.maxX, a.minX - b.maxX), gy: CGFloat = max(b.minY - a.maxY, a.minY - b.maxY)
+        let across: Bool = gx >= gy || abs(dx) > abs(dy)
+        if gx > 0, across { return dx > 0 ? (.right, .left) : (.left, .right) }
         return dy > 0 ? (.bottom, .top) : (.top, .bottom)
     }
 
     struct Wire { let a: CGPoint, c1: CGPoint, c2: CGPoint, b: CGPoint
         var path: Path { var p = Path(); p.move(to: a); p.addCurve(to: b, control1: c1, control2: c2); return p }
-        var mid: CGPoint { CGPoint(x: (a.x + 3 * c1.x + 3 * c2.x + b.x) / 8, y: (a.y + 3 * c1.y + 3 * c2.y + b.y) / 8) }
+        var mid: CGPoint {
+            let ex: CGFloat = a.x + b.x, ey: CGFloat = a.y + b.y
+            let px: CGFloat = c1.x + c2.x, py: CGFloat = c1.y + c2.y
+            return CGPoint(x: (ex + px * 3) / 8, y: (ey + py * 3) / 8)
+        }
         func seen(_ e: BoardEye, _ box: CGSize) -> Wire { Wire(a: e.screen(a, box), c1: e.screen(c1, box), c2: e.screen(c2, box), b: e.screen(b, box)) }
         /// رأسُ السهم في منتهاه
         func tip(_ size: CGFloat) -> Path {
@@ -134,7 +139,10 @@ struct BoardPlan {
             let d = atan2(Double(b.y - q.y), Double(b.x - q.x))
             var p = Path()
             p.move(to: b)
-            for s in [-0.42, 0.42] { p.addLine(to: CGPoint(x: b.x - size * CGFloat(cos(d + s)), y: b.y - size * CGFloat(sin(d + s)))) }
+            for s: Double in [-0.42, 0.42] {
+                let dx: CGFloat = size * CGFloat(cos(d + s)), dy: CGFloat = size * CGFloat(sin(d + s))
+                p.addLine(to: CGPoint(x: b.x - dx, y: b.y - dy))
+            }
             p.closeSubpath()
             return p
         }
@@ -145,8 +153,11 @@ struct BoardPlan {
         return wire(s.0.anchor(a), s.1.anchor(b), s.0.dir, s.1.dir)
     }
     static func wire(_ a: CGPoint, _ b: CGPoint, _ da: CGPoint, _ db: CGPoint) -> Wire {
-        let k = max(14, min(140, hypot(b.x - a.x, b.y - a.y) / 2.6))
-        return Wire(a: a, c1: CGPoint(x: a.x + da.x * k, y: a.y + da.y * k), c2: CGPoint(x: b.x + db.x * k, y: b.y + db.y * k), b: b)
+        let far: CGFloat = hypot(b.x - a.x, b.y - a.y)
+        let k: CGFloat = max(14, min(140, far / 2.6))
+        let c1 = CGPoint(x: a.x + da.x * k, y: a.y + da.y * k)
+        let c2 = CGPoint(x: b.x + db.x * k, y: b.y + db.y * k)
+        return Wire(a: a, c1: c1, c2: c2, b: b)
     }
 }
 
@@ -159,10 +170,19 @@ struct BoardEye: Equatable {
     /// الدرجةُ التالية أو السابقة، كأزرار الموقع
     func step(_ up: Bool) -> CGFloat { up ? Self.steps.first { $0 > zoom + 0.001 } ?? 4 : Self.steps.last { $0 < zoom - 0.001 } ?? 0.1 }
 
-    func screen(_ p: CGPoint, _ box: CGSize) -> CGPoint { CGPoint(x: (p.x - center.x) * zoom + box.width / 2, y: (p.y - center.y) * zoom + box.height / 2) }
+    func screen(_ p: CGPoint, _ box: CGSize) -> CGPoint {
+        let x: CGFloat = (p.x - center.x) * zoom, y: CGFloat = (p.y - center.y) * zoom
+        return CGPoint(x: x + box.width / 2, y: y + box.height / 2)
+    }
     func screen(_ r: CGRect, _ box: CGSize) -> CGRect { CGRect(origin: screen(r.origin, box), size: CGSize(width: r.width * zoom, height: r.height * zoom)) }
-    func world(_ p: CGPoint, _ box: CGSize) -> CGPoint { CGPoint(x: (p.x - box.width / 2) / zoom + center.x, y: (p.y - box.height / 2) / zoom + center.y) }
-    func sight(_ box: CGSize) -> CGRect { CGRect(x: center.x - box.width / zoom / 2, y: center.y - box.height / zoom / 2, width: box.width / zoom, height: box.height / zoom) }
+    func world(_ p: CGPoint, _ box: CGSize) -> CGPoint {
+        let x: CGFloat = p.x - box.width / 2, y: CGFloat = p.y - box.height / 2
+        return CGPoint(x: x / zoom + center.x, y: y / zoom + center.y)
+    }
+    func sight(_ box: CGSize) -> CGRect {
+        let w: CGFloat = box.width / zoom, h: CGFloat = box.height / zoom
+        return CGRect(x: center.x - w / 2, y: center.y - h / 2, width: w, height: h)
+    }
 }
 
 /// النظرةُ الأولى إلى اللوحة، والنظرةُ التي تسعها كلَّها
@@ -251,12 +271,15 @@ struct ConceptBoard: View {
 
     /// كلُّ ما في اللوحة في النظر، من اليمين ومن الأعلى كما في الموقع — إلّا أن يصغر عن القراءة
     private func framing(_ p: BoardPlan, _ box: CGSize) -> BoardFrame {
-        let e = p.extent, low = notch.any ? PaneNotch.height : 0
-        let all = min(1, box.width / e.width, (box.height - low) / e.height)
-        let z = max(size.width < 420 ? 0.52 : 0.42, all)
-        let start = BoardEye(center: CGPoint(x: e.maxX - box.width / z / 2, y: e.minY + box.height / z / 2), zoom: z)
-        let w = max(0.1, all)
-        return BoardFrame(start: start, whole: BoardEye(center: CGPoint(x: e.midX, y: e.midY + low / w / 2), zoom: w))
+        let e: CGRect = p.extent
+        let low: CGFloat = notch.any ? PaneNotch.height : 0
+        let across: CGFloat = box.width / e.width, down: CGFloat = (box.height - low) / e.height
+        let all: CGFloat = min(1, min(across, down))
+        let least: CGFloat = size.width < 420 ? 0.52 : 0.42
+        let z: CGFloat = max(least, all), w: CGFloat = max(0.1, all)
+        let hw: CGFloat = box.width / z / 2, hh: CGFloat = box.height / z / 2, sink: CGFloat = low / w / 2
+        let start = BoardEye(center: CGPoint(x: e.maxX - hw, y: e.minY + hh), zoom: z)
+        return BoardFrame(start: start, whole: BoardEye(center: CGPoint(x: e.midX, y: e.midY + sink), zoom: w))
     }
 
     /// لا تضيع اللوحةُ خارج النظر — وفي التحرير فسحةٌ حولها تُوضع فيها البطائق
@@ -265,21 +288,25 @@ struct ConceptBoard: View {
         let room: CGFloat = state.editing ? 320 : 0
         // وآخرُ البطائق يُجرّ حتى يعلو الشقّين
         if notch.any { e.size.height += PaneNotch.height / v.zoom }
-        let hw = box.width / v.zoom / 2, hh = box.height / v.zoom / 2
-        func hold(_ x: CGFloat, _ lo: CGFloat, _ hi: CGFloat, _ half: CGFloat, _ rest: CGFloat) -> CGFloat {
-            if hi - lo > 2 * half { return min(max(x, lo + half - room), hi - half + room) }
+        let hw: CGFloat = box.width / v.zoom / 2, hh: CGFloat = box.height / v.zoom / 2
+        func hold(_ x: CGFloat, _ lo: CGFloat, _ hi: CGFloat, _ half: CGFloat) -> CGFloat {
+            let near: CGFloat = lo + half, far: CGFloat = hi - half
+            if far > near { return min(max(x, near - room), far + room) }
             // أصغرُ من النظر: حيث شاء القارئُ ما دام كلُّه ظاهرًا
-            return min(max(x, hi - half - room), lo + half + room)
+            return min(max(x, far - room), near + room)
         }
-        return BoardEye(center: CGPoint(x: hold(v.center.x, e.minX, e.maxX, hw, e.maxX), y: hold(v.center.y, e.minY, e.maxY, hh, e.minY)), zoom: v.zoom)
+        let x: CGFloat = hold(v.center.x, e.minX, e.maxX, hw), y: CGFloat = hold(v.center.y, e.minY, e.maxY, hh)
+        return BoardEye(center: CGPoint(x: x, y: y), zoom: v.zoom)
     }
 
     private func squeeze(_ v: MagnifyGesture.Value, _ eye: BoardEye, _ box: CGSize) {
         if pinch == nil { glide?.cancel(); glide = nil; act = nil; from = nil; pinch = eye }
         guard let p = pinch else { return }
         // ما بين الإصبعين يبقى بينهما
-        let z = min(4, max(0.1, p.zoom * v.magnification)), w = p.world(v.startLocation, box)
-        state.eyes[key] = BoardEye(center: CGPoint(x: w.x - (v.startLocation.x - box.width / 2) / z, y: w.y - (v.startLocation.y - box.height / 2) / z), zoom: z)
+        let z: CGFloat = min(4, max(0.1, p.zoom * v.magnification))
+        let w: CGPoint = p.world(v.startLocation, box)
+        let dx: CGFloat = v.startLocation.x - box.width / 2, dy: CGFloat = v.startLocation.y - box.height / 2
+        state.eyes[key] = BoardEye(center: CGPoint(x: w.x - dx / z, y: w.y - dy / z), zoom: z)
     }
 
     /// أسهمٌ طرفُها الآخرُ في مجلدٍ فوق هذا
@@ -350,10 +377,15 @@ struct ConceptBoard: View {
             if Task.isCancelled { return }
             guard let a = act, a != .pan, let e = state.eyes[key] else { return }
             let edge: CGFloat = 34
-            func push(_ x: CGFloat, _ len: CGFloat) -> CGFloat { x < edge ? -(edge - max(0, x)) / edge : x > len - edge ? (min(len, x) - len + edge) / edge : 0 }
+            func push(_ x: CGFloat, _ len: CGFloat) -> CGFloat {
+                if x < edge { let near: CGFloat = max(0, x) - edge; return near / edge }
+                if x > len - edge { let over: CGFloat = min(len, x) - len + edge; return over / edge }
+                return 0
+            }
             let v = CGSize(width: push(finger.x, box.width), height: push(finger.y, box.height))
             if v == .zero { continue }
-            state.eyes[key] = BoardEye(center: CGPoint(x: e.center.x + v.width * 9 / e.zoom, y: e.center.y + v.height * 9 / e.zoom), zoom: e.zoom)
+            let dx: CGFloat = v.width * 9 / e.zoom, dy: CGFloat = v.height * 9 / e.zoom
+            state.eyes[key] = BoardEye(center: CGPoint(x: e.center.x + dx, y: e.center.y + dy), zoom: e.zoom)
             follow(p, box)
         }
     }
@@ -472,7 +504,8 @@ private struct BoardWorld: View {
 
     /// الخطُّ بثخنٍ واحدٍ مهما كان التكبير
     private func wires(_ e: BoardEye) -> some View {
-        let quiet = !state.editing, z = e.zoom, tip = 11 * max(0.65, min(1.15, z))
+        let quiet = !state.editing, z: CGFloat = e.zoom
+        let tip: CGFloat = 11 * max(0.65, min(1.15, z))
         return Canvas { ctx, _ in
             for l in plan.links {
                 let w = BoardPlan.wire(shown(l.from), shown(l.to)).seen(e, box)
@@ -482,15 +515,18 @@ private struct BoardWorld: View {
                 ctx.fill(w.tip(tip), with: .color(c))
                 if quiet, !l.label.isEmpty {
                     let t = ctx.resolve(Text(verbatim: l.label).font(.postText(size: 12 * z, weight: .semibold)).foregroundStyle(theme.pack.name))
-                    let m = t.measure(in: CGSize(width: 180 * z, height: 60 * z))
-                    let r = CGRect(x: w.mid.x - m.width / 2 - 8 * z, y: w.mid.y - m.height / 2 - 4 * z, width: m.width + 16 * z, height: m.height + 8 * z)
-                    ctx.fill(Path(roundedRect: r, cornerRadius: r.height / 2), with: .color(theme.pack.pane))
-                    ctx.stroke(Path(roundedRect: r, cornerRadius: r.height / 2), with: .color(theme.pack.line), lineWidth: 1)
+                    let m: CGSize = t.measure(in: CGSize(width: 180 * z, height: 60 * z)), mid: CGPoint = w.mid
+                    let wide: CGFloat = m.width + 16 * z, tall: CGFloat = m.height + 8 * z
+                    let r = CGRect(x: mid.x - wide / 2, y: mid.y - tall / 2, width: wide, height: tall)
+                    let plate = Path(roundedRect: r, cornerRadius: tall / 2)
+                    ctx.fill(plate, with: .color(theme.pack.pane))
+                    ctx.stroke(plate, with: .color(theme.pack.line), lineWidth: 1)
                     ctx.draw(t, at: CGPoint(x: r.midX, y: r.midY))
                 }
             }
             for s in stubs {
-                let r = e.screen(shown(s.card), box), h = 54 * z, x = r.midX + 34 * z
+                let r: CGRect = e.screen(shown(s.card), box)
+                let h: CGFloat = 54 * z, x: CGFloat = r.midX + 34 * z
                 let top = CGPoint(x: x, y: r.minY - h), low = CGPoint(x: x, y: r.minY)
                 let w = BoardPlan.Wire(a: s.out ? low : top, c1: s.out ? low : top, c2: s.out ? low : top, b: s.out ? top : low)
                 ctx.stroke(w.path, with: .color(tone), style: StrokeStyle(lineWidth: 1.8, lineCap: .round, dash: [4, 4]))
@@ -625,12 +661,21 @@ private struct BoardCard: View {
     /// قامتُها قبل أن تُرسم: من طول كلامها
     @MainActor static func guess(_ it: Concept) -> CGFloat {
         func lines(_ html: String, _ size: CGFloat, _ per: Double) -> CGFloat {
-            let t = HTMLText.plain(html) ?? ""
-            let n = t.split(separator: "\n", omittingEmptySubsequences: false).reduce(0.0) { $0 + max(1, (Double($1.count) / per).rounded(.up)) }
-            return CGFloat(max(1, n)) * size * 1.62
+            let t: String = HTMLText.plain(html) ?? ""
+            var n: Double = 0
+            for l in t.split(separator: "\n", omittingEmptySubsequences: false) {
+                let full: Double = Double(l.count) / per
+                n += max(1, full.rounded(.up))
+            }
+            let rows = CGFloat(max(1, n))
+            return rows * size * 1.62
         }
-        let img: CGFloat = it.front.contains("<img") ? 150 : 0
-        return 20 + lines(it.front, 14, 30) + img + (it.selfAnswering || it.back.isEmpty ? 0 : 21 + lines(it.back, 13, 33) + (it.back.contains("<img") ? 150 : 0))
+        var h: CGFloat = 20 + lines(it.front, 14, 30)
+        if it.front.contains("<img") { h += 150 }
+        if it.selfAnswering || it.back.isEmpty { return h }
+        h += 21 + lines(it.back, 13, 33)
+        if it.back.contains("<img") { h += 150 }
+        return h
     }
 
     var body: some View {

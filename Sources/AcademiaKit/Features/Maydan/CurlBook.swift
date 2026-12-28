@@ -89,8 +89,9 @@ final class SheetView: UIView {
         guard let page, bounds.width > 0, bounds.height > 0 else { return bounds }
         let s = PageArt.size(page)
         guard s.width > 0, s.height > 0 else { return bounds }
-        let k = min(bounds.width / s.width, bounds.height / s.height)
-        return CGRect(x: (bounds.width - s.width * k) / 2, y: (bounds.height - s.height * k) / 2, width: s.width * k, height: s.height * k)
+        let k: CGFloat = min(bounds.width / s.width, bounds.height / s.height)
+        let w: CGFloat = s.width * k, h: CGFloat = s.height * k
+        return CGRect(x: (bounds.width - w) / 2, y: (bounds.height - h) / 2, width: w, height: h)
     }
 
     override func layoutSubviews() {
@@ -322,10 +323,13 @@ final class CurlHost: UIViewController, UIPageViewControllerDataSource, UIPageVi
         scroll.contentSize = laid
         pad.frame = desk.bounds
         let s = book.document.page(at: min(book.skip, max(0, book.document.pageCount - 1))).map(PageArt.size) ?? CGSize(width: 3, height: 4)
-        let ar = min(2.4, max(0.4, s.width / max(1, s.height))) * (book.two ? 2 : 1)
-        let w0 = laid.width - 2 * BookBody.side, h0 = laid.height - 4
-        let w = (min(w0, h0 * ar) / 2).rounded() * 2, h = (w / ar).rounded()
-        let f = CGRect(x: ((laid.width - w) / 2).rounded(), y: max(0, ((laid.height - h) / 2).rounded()), width: w, height: h)
+        let one: CGFloat = min(2.4, max(0.4, s.width / max(1, s.height)))
+        let ar: CGFloat = book.two ? one * 2 : one
+        let w0: CGFloat = laid.width - 2 * BookBody.side, h0: CGFloat = laid.height - 4
+        let half: CGFloat = min(w0, h0 * ar) / 2
+        let w: CGFloat = half.rounded() * 2, h: CGFloat = (w / ar).rounded()
+        let x: CGFloat = (laid.width - w) / 2, y: CGFloat = (laid.height - h) / 2
+        let f = CGRect(x: x.rounded(), y: max(0, y.rounded()), width: w, height: h)
         pager.view.frame = f
         body.frame = f.insetBy(dx: -BookBody.side, dy: 0)
         pager.view.layoutIfNeeded()
@@ -396,14 +400,17 @@ final class CurlHost: UIViewController, UIPageViewControllerDataSource, UIPageVi
 
     /// حوافُّ الورق بما قُرئ وما بقي، وصورُ الجيران قبل أن تُطلب
     private func settle() {
-        let whole = book.two ? min(6, CGFloat(pages) / 40) : 0, k = CGFloat(shown) / CGFloat(max(1, pages))
+        let whole: CGFloat = book.two ? min(6, CGFloat(pages) / 40) : 0
+        let k: CGFloat = CGFloat(shown) / CGFloat(max(1, pages))
         body.read = whole * k
-        body.left = whole * (1 - k)
+        body.left = whole - whole * k
         body.setNeedsDisplay()
         guard let s = sheets.first?.sheet, s.bounds.width > 4 else { return }
         let w = PageArt.step(s.pageFrame.width * s.contentScaleFactor), d = book.document
-        for v in [shown + 2, shown + 3, shown - 1, shown - 2, shown + 1] where v >= 1 && v <= pages {
-            let i = v + book.skip - 1
+        for away: Int in [2, 3, -1, -2, 1] {
+            let v: Int = shown + away
+            guard v >= 1, v <= pages else { continue }
+            let i: Int = v + book.skip - 1
             if PageArt.shared.ready(d, i, w) == nil { PageArt.shared.fetch(d, i, w) { _ in } }
         }
     }

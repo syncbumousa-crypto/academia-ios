@@ -240,7 +240,12 @@ struct MaydanHead: View {
         return sum
     }
     /// سطرٌ واحد كالكمبيوتر ما دام للعنوان ما يكفيه
-    private var single: Bool { !compact && width - 60 - 168 - 22 - 16 - 40 - framesWidth >= 100 }
+    private var single: Bool {
+        if compact { return false }
+        // الصورةُ والغلافُ والهوامشُ ثابتةُ العرض: ‎60 + 168 + 22 + 16 + 40‎
+        let room: CGFloat = width - 306 - framesWidth
+        return room >= 100
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {

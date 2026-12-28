@@ -86,7 +86,11 @@ struct MaydanMark: View {
         .clipShape(front, style: FillStyle(eoFill: true))
     }
 
-    private func height(_ i: Int) -> CGFloat { on ? 21 : 18.4 * (1 - 0.095 * CGFloat(max(0, i))) }
+    private func height(_ i: Int) -> CGFloat {
+        if on { return 21 }
+        let less: CGFloat = 0.095 * CGFloat(max(0, i))
+        return 18.4 * (1 - less)
+    }
     private func radius(_ i: Int) -> CGFloat { on ? 4.5 : (i > 0 ? 3.2 : 3.9) }
 }
 

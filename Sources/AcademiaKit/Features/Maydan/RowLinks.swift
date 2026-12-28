@@ -192,7 +192,10 @@ struct RowLinks: View {
         guard miss > 0 else { return h }
         var last: [Bool] = []
         if h.isEmpty { last = [r.last ?? (r.ok > 0)]; miss -= 1 }
-        let y = min(miss, max(0, r.ok - h.filter { $0 }.count - (last.first == true ? 1 : 0)))
+        var right: Int = r.ok
+        for x in h where x { right -= 1 }
+        if last.first == true { right -= 1 }
+        let y: Int = min(miss, max(0, right))
         return [Bool](repeating: true, count: y) + [Bool](repeating: false, count: miss - y) + last + h
     }
 

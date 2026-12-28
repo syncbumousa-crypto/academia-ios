@@ -268,7 +268,10 @@ struct GradePlan {
         guard stops.count > 1 else { return 0.0 }
         for j in 1..<stops.count {
             let a = Double(stops[j - 1]), b = Double(stops[j])
-            if x < b { return Double(j - 1) + max(0.0, (x - a) / max(1.0, b - a)) }
+            if x < b {
+                let part: Double = (x - a) / max(1.0, b - a)
+                return Double(j - 1) + max(0.0, part)
+            }
         }
         return Double(stops.count - 1)
     }

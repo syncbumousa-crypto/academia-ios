@@ -47,7 +47,11 @@ enum JSONValue: Codable, Hashable, Sendable {
         default: return nil
         }
     }
-    var int: Int? { double.map { Int($0) } }
+    /// ما جاوز ما يسعه العددُ الصحيح يقف عند حدّه، وما ليس رقمًا فلا شيء
+    var int: Int? {
+        guard let d = double, !d.isNaN else { return nil }
+        return Int(max(-9e15, min(9e15, d)))
+    }
     var bool: Bool? {
         switch self {
         case .bool(let b): return b

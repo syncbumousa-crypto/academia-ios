@@ -303,7 +303,7 @@ struct TreeTriangle: Shape {
     var animatableData: Double { get { turn } set { turn = newValue } }
     func path(in r: CGRect) -> Path {
         // مثلّثٌ يشير يسارًا، بزوايا مدوّرة
-        let k = min(r.width, r.height) / 18
+        let k: CGFloat = min(r.width, r.height) / 18
         let q: [(Double, Double, Double)] = [(-5.1, 0, 1.6), (4.6, -7.2, 1.6), (4.6, 7.2, 1.6)]
         var p = Path()
         let n = q.count
@@ -311,11 +311,11 @@ struct TreeTriangle: Shape {
         p.move(to: CGPoint(x: 4.6, y: 0))
         for i in [2, 0, 1] { p.addArc(tangent1End: pt(i), tangent2End: pt((i + 1) % n), radius: q[i].2) }
         p.closeSubpath()
-        let a = CGFloat(-turn * .pi / 2)
-        var t = CGAffineTransform(scaleX: rtl ? 1 : -1, y: 1)
-        t = CGAffineTransform(rotationAngle: a).concatenating(t)
-        t = t.concatenating(CGAffineTransform(scaleX: k, y: k)).concatenating(CGAffineTransform(translationX: r.midX, y: r.midY))
-        return p.applying(t)
+        let a: Double = -turn * Double.pi / 2
+        let side: CGFloat = rtl ? 1 : -1
+        let spin = CGAffineTransform(rotationAngle: CGFloat(a)), flip = CGAffineTransform(scaleX: side, y: 1)
+        let size = CGAffineTransform(scaleX: k, y: k), move = CGAffineTransform(translationX: r.midX, y: r.midY)
+        return p.applying(spin.concatenating(flip).concatenating(size).concatenating(move))
     }
 }
 

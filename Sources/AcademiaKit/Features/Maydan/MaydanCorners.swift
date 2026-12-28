@@ -9,15 +9,19 @@ private struct CornerLine: Shape {
     var radius: CGFloat
     var arm: CGFloat
     func path(in r: CGRect) -> Path {
-        let x = r.maxX - inset, y = r.minY + inset
+        let x: CGFloat = r.maxX - inset, y: CGFloat = r.minY + inset
+        let bx: CGFloat = x - radius, by: CGFloat = y + radius
         var p = Path()
-        p.move(to: CGPoint(x: x - radius - arm, y: y))
-        p.addLine(to: CGPoint(x: x - radius, y: y))
-        p.addArc(center: CGPoint(x: x - radius, y: y + radius), radius: radius, startAngle: .degrees(-90), endAngle: .degrees(0), clockwise: false)
-        p.addLine(to: CGPoint(x: x, y: y + radius + arm))
+        p.move(to: CGPoint(x: bx - arm, y: y))
+        p.addLine(to: CGPoint(x: bx, y: y))
+        p.addArc(center: CGPoint(x: bx, y: by), radius: radius, startAngle: .degrees(-90), endAngle: .degrees(0), clockwise: false)
+        p.addLine(to: CGPoint(x: x, y: by + arm))
         return p
     }
-    var length: CGFloat { 2 * arm + radius * .pi / 2 }
+    var length: CGFloat {
+        let bend: CGFloat = radius * CGFloat.pi / 2
+        return arm + arm + bend
+    }
 }
 
 /// شكلُ اللمس: زاويةٌ قائمة تمتدّ خارج اللوح أكثر ممّا تدخله
@@ -46,14 +50,16 @@ struct ViewArcs: View {
         let line = CornerLine(inset: 3.5, radius: 12.5, arm: 6.5)
         let whole = line.length
         let gap: CGFloat = 4.6, from: CGFloat = 2.4
-        let seg = (whole - 2 * from - gap * CGFloat(count - 1)) / CGFloat(max(1, count))
+        let gaps: CGFloat = gap * CGFloat(count - 1)
+        let room: CGFloat = whole - from - from - gaps
+        let seg: CGFloat = room / CGFloat(max(1, count))
+        let quiet: Color = dark ? Color.white.opacity(0.3) : Color(hex: 0x14233f).opacity(0.28)
         ZStack {
             line.stroke(dark ? Color.white.opacity(0.075) : Color(hex: 0x14233f).opacity(0.075), style: StrokeStyle(lineWidth: 7, lineCap: .round))
             ForEach(0..<count, id: \.self) { i in
-                let a = from + (seg + gap) * CGFloat(i)
-                line.trim(from: a / whole, to: (a + seg) / whole)
-                    .stroke(i == active ? area.tone(dark) : (dark ? Color.white.opacity(0.3) : Color(hex: 0x14233f).opacity(0.28)),
-                            style: StrokeStyle(lineWidth: 3.3, lineCap: .round))
+                let a: CGFloat = from + (seg + gap) * CGFloat(i), b: CGFloat = a + seg
+                line.trim(from: a / whole, to: b / whole)
+                    .stroke(i == active ? area.tone(dark) : quiet, style: StrokeStyle(lineWidth: 3.3, lineCap: .round))
             }
         }
         .frame(width: 40, height: 40)
@@ -113,13 +119,15 @@ struct ViewPetal: View {
 
     /// نقطةٌ على المسار يبعد وسطُه صفرًا — من الزاوية العليا اليمنى
     private func spot(_ d: CGFloat) -> CGPoint {
-        let arc = radius * .pi / 2
-        if abs(d) <= arc / 2 {
-            let t = Double((d + arc / 2) / radius) - .pi / 2
-            return CGPoint(x: -inset - radius + radius * CGFloat(cos(t)), y: inset + radius + radius * CGFloat(sin(t)))
+        let half: CGFloat = radius * CGFloat.pi / 4, side: CGFloat = inset + radius
+        if abs(d) <= half {
+            let turn: CGFloat = (d + half) / radius
+            let t: Double = Double(turn) - Double.pi / 2
+            let x: CGFloat = radius * CGFloat(cos(t)), y: CGFloat = radius * CGFloat(sin(t))
+            return CGPoint(x: x - side, y: y + side)
         }
-        let over = abs(d) - arc / 2
-        return d < 0 ? CGPoint(x: -inset - radius - over, y: inset) : CGPoint(x: -inset, y: inset + radius + over)
+        let over: CGFloat = abs(d) - half
+        return d < 0 ? CGPoint(x: -side - over, y: inset) : CGPoint(x: -inset, y: side + over)
     }
 }
 
@@ -134,22 +142,29 @@ private struct BeadShape: Shape {
     func path(in r: CGRect) -> Path {
         var p = Path()
         let R: CGFloat = 16, arm: CGFloat = 6.6
-        let arc = R * .pi / 2, whole = 2 * arm + arc
-        for i in 0..<5 where only == nil ? i != 2 : i == only {
-            let late: Double = 0.225 * abs(Double(i) - 2)
+        let arc: CGFloat = R * CGFloat.pi / 2, whole: CGFloat = arm + arm + arc
+        let bx: CGFloat = r.minX + R, by: CGFloat = r.minY + R
+        for i: Int in 0..<5 {
+            let mid: Bool = i == 2
+            if let only { if i != only { continue } } else if mid { continue }
+            let late: Double = 0.225 * Double(abs(i - 2))
             let raw: Double = min(1, max(0, 1.45 * u - late))
-            let e: Double
-            if raw < 0.5 { e = 4 * raw * raw * raw } else { let k: Double = 2 - 2 * raw; e = 1 - k * k * k / 2 }
-            let t: CGFloat = CGFloat(e), mid = i == 2
+            let k: Double = raw < 0.5 ? 2 * raw : 2 - 2 * raw, cube: Double = k * k * k / 2
+            let t: CGFloat = CGFloat(raw < 0.5 ? cube : 1 - cube)
             let s: CGFloat = whole * CGFloat(i) / 4
             // الموضعُ والعموديُّ على الحدّ (إلى الخارج)
             var c = CGPoint.zero, nx: CGFloat = 0, ny: CGFloat = 0
-            if s <= arm { c = CGPoint(x: r.minX, y: r.minY + R + arm - s); nx = -1 }
-            else if s >= arm + arc { c = CGPoint(x: r.minX + R + (s - arm - arc), y: r.minY); ny = -1 }
-            else {
-                let a = Double.pi + Double((s - arm) / R)
+            if s <= arm {
+                let rest: CGFloat = arm - s
+                c = CGPoint(x: r.minX, y: by + rest); nx = -1
+            } else if s >= arm + arc {
+                let past: CGFloat = s - arm - arc
+                c = CGPoint(x: bx + past, y: r.minY); ny = -1
+            } else {
+                let bend: CGFloat = (s - arm) / R
+                let a: Double = Double.pi + Double(bend)
                 nx = CGFloat(cos(a)); ny = CGFloat(sin(a))
-                c = CGPoint(x: r.minX + R + R * nx, y: r.minY + R + R * ny)
+                c = CGPoint(x: bx + R * nx, y: by + R * ny)
             }
             let shift: CGFloat = mid ? 1.2 * t : 0
             c.x += nx * shift; c.y += ny * shift
@@ -159,8 +174,9 @@ private struct BeadShape: Shape {
             let l: CGFloat = halo + tall * t
             let bar = Path(roundedRect: CGRect(x: -w / 2, y: -l / 2, width: w, height: l), cornerRadius: w / 2)
             // طولُ الشرطة مع العموديّ
-            let ang = atan2(Double(ny), Double(nx)) + .pi / 2
-            p.addPath(bar.applying(CGAffineTransform(rotationAngle: CGFloat(ang)).concatenating(CGAffineTransform(translationX: c.x, y: c.y))))
+            let ang: Double = atan2(Double(ny), Double(nx)) + Double.pi / 2
+            let spin = CGAffineTransform(rotationAngle: CGFloat(ang)), move = CGAffineTransform(translationX: c.x, y: c.y)
+            p.addPath(bar.applying(spin.concatenating(move)))
         }
         return p
     }

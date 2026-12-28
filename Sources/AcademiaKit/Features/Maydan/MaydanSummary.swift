@@ -24,8 +24,11 @@ struct Concept: Identifiable, Hashable {
             joined = c.joined; tint = c.tint; self.optional = c.optional; seconds = c.seconds
         case .question(let q):
             id = q.id; recordID = q.recordID; front = q.stem
-            let right = q.correct.flatMap { q.options.indices.contains($0) ? q.options[$0] : nil }
-            back = right.map { "<b>" + $0 + "</b>" + (q.explanation.map { "<br>" + $0 } ?? "") } ?? q.explanation ?? ""
+            let why: String = q.explanation ?? ""
+            if let i = q.correct, q.options.indices.contains(i) {
+                let tail: String = q.explanation == nil ? "" : "<br>" + why
+                back = "<b>" + q.options[i] + "</b>" + tail
+            } else { back = why }
             kind = q.type; pos = nil; key = q.key
         default: return nil
         }
@@ -174,9 +177,14 @@ private struct EqualShare: Layout {
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let w = widths(subviews)
-        let h = subviews.enumerated().map { $1.sizeThatFits(ProposedViewSize(width: w[$0], height: proposal.height)).height }.max() ?? 0
-        return CGSize(width: w.reduce(0, +) + spacing * CGFloat(max(0, w.count - 1)), height: max(h, proposal.height ?? 0))
+        let w: [CGFloat] = widths(subviews)
+        var tall: CGFloat = proposal.height ?? 0
+        var wide: CGFloat = spacing * CGFloat(max(0, w.count - 1))
+        for (i, s) in subviews.enumerated() {
+            wide += w[i]
+            tall = max(tall, s.sizeThatFits(ProposedViewSize(width: w[i], height: proposal.height)).height)
+        }
+        return CGSize(width: wide, height: tall)
     }
 
     func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {

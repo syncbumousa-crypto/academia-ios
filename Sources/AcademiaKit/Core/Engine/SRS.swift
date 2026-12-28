@@ -57,9 +57,11 @@ struct MemoryCycle: Codable, Hashable, Sendable {
         guard let j, j["on"]?.bool == true else { return nil }
         let more = [2, 3, 7, 13, 30, 60, 90, 120]
         let n = max(1, min(8, j["n"]?.int ?? 4)), own = j["days"]?.array ?? []
-        days = (0..<n).map { k in
-            let d = own.indices.contains(k) ? Int((own[k].double ?? 0).rounded()) : 0
-            return max(1, min(36_500, d > 0 ? d : more[k]))
+        days = (0..<n).map { (k: Int) -> Int in
+            var d = 0
+            if own.indices.contains(k), let raw = own[k].double, raw > 0 { d = Int(min(36_500, raw).rounded()) }
+            if d <= 0 { d = more[k] }
+            return max(1, min(36_500, d))
         }
         slip = j["st"]?.bool == true ? .stay : j["sb"]?.bool == false ? .start : .step
         version = j["v"]?.int ?? 1
@@ -108,8 +110,9 @@ enum AcademiaModel {
         let s = min(top, h + 1)
         var days = 1
         if s < top { days = cycle.days[s] } else {
-            let base = max(1, cycle.days[top - 1] * 2), was = r.every ?? 0
-            days = h >= top && was > 0 ? max(base, was * 2) : base
+            // يتضاعف، ولا يجاوز ما بعده مئةُ سنة
+            let base: Int = max(1, cycle.days[top - 1] * 2), was: Int = min(36_500, r.every ?? 0)
+            days = h >= top && was > 0 ? max(base, min(36_500, was * 2)) : base
         }
         n.stage = s; n.every = days; n.ease = e
         n.due = cal.date(byAdding: .day, value: days, to: today) ?? now

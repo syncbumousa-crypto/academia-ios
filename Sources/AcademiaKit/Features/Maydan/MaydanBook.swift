@@ -147,7 +147,8 @@ struct BookPane: View {
     }
 
     private func closed(_ f: ReferenceFile, hidden: Bool) -> some View {
-        let k = min(1.7, max(0.72, min((size.width - 40) / 262, (size.height - foot - 70) / 205)))
+        let across: CGFloat = (size.width - 40) / 262, down: CGFloat = (size.height - foot - 70) / 205
+        let k: CGFloat = min(1.7, max(0.72, min(across, down)))
         return Button {
             if hidden { picking = true; return }
             // حيث وُقف آخر مرّة
@@ -271,7 +272,9 @@ struct ClosedBook: View {
     private let o = CGPoint(x: 12, y: 86)
 
     private func at(_ x: CGFloat, _ y: CGFloat, _ drop: CGFloat = 0) -> CGPoint {
-        CGPoint(x: o.x + x * ex.dx + y * ey.dx, y: o.y + x * ex.dy + y * ey.dy + drop)
+        let along: CGFloat = x * ex.dx + y * ey.dx
+        let down: CGFloat = x * ex.dy + y * ey.dy + drop
+        return CGPoint(x: o.x + along, y: o.y + down)
     }
 
     private var tone: Color { Self.tone(file) }
@@ -560,11 +563,14 @@ final class InkPad: UIView {
     // بين اللوح وإحداثيّات الصفحة (أصلُها أسفلَ اليسار)
     private func onPage(_ p: CGPoint, _ page: PDFPage, _ f: CGRect) -> CGPoint {
         let b = page.bounds(for: .cropBox)
-        return CGPoint(x: b.minX + (p.x - f.minX) / f.width * b.width, y: b.maxY - (p.y - f.minY) / f.height * b.height)
+        let kx: CGFloat = (p.x - f.minX) / f.width, ky: CGFloat = (p.y - f.minY) / f.height
+        return CGPoint(x: b.minX + kx * b.width, y: b.maxY - ky * b.height)
     }
     private func onPad(_ r: CGRect, _ page: PDFPage, _ f: CGRect) -> CGRect {
         let b = page.bounds(for: .cropBox)
-        return CGRect(x: f.minX + (r.minX - b.minX) / b.width * f.width, y: f.minY + (b.maxY - r.maxY) / b.height * f.height, width: r.width / b.width * f.width, height: r.height / b.height * f.height)
+        let kx: CGFloat = f.width / b.width, ky: CGFloat = f.height / b.height
+        let x: CGFloat = f.minX + (r.minX - b.minX) * kx, y: CGFloat = f.minY + (b.maxY - r.maxY) * ky
+        return CGRect(x: x, y: y, width: r.width * kx, height: r.height * ky)
     }
 
     /// صندوقٌ من نقطة البداية إلى الإصبع، لا يخرج من صفحته

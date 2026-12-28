@@ -194,12 +194,16 @@ struct EditTree: View {
     /// عند طرفَي اللوح تُمرَّر الشجرةُ تحت الإصبع
     private func follow(_ rows: [TreeRow], _ m: TreeMetrics) {
         pull?.cancel()
-        let total = rows.reduce(head + foot + 20) { $0 + $1.top + $1.bottom }
+        var total: CGFloat = head + foot + 20
+        for r in rows { total += r.top + r.bottom }
         pull = Task { @MainActor in
             while !Task.isCancelled, let l = lift {
                 let edge: CGFloat = 40
-                let d = l.at.y < edge ? (l.at.y - edge) * 0.3 : l.at.y > size.height - edge ? (l.at.y - size.height + edge) * 0.3 : 0
-                let to = max(0, min(max(0, total - size.height), offset + d))
+                let y: CGFloat = l.at.y, low: CGFloat = size.height - edge
+                var past: CGFloat = 0
+                if y < edge { past = y - edge } else if y > low { past = y - low }
+                let most: CGFloat = max(0, total - size.height)
+                let to: CGFloat = max(0, min(most, offset + past * 0.3))
                 if abs(to - offset) > 0.4 { pos.scrollTo(y: to); offset = to; aim(rows, m) }
                 try? await Task.sleep(for: .milliseconds(16))
             }

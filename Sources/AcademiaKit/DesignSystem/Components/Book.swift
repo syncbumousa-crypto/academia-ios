@@ -281,7 +281,7 @@ private struct BadgeFace: View {
         switch kind {
         case .summer: return h * 0.33
         case .coop: return h * 0.28
-        case .grad: return h * (1 - 0.06) - w * 0.92 * 0.6   // ‎bottom: 6%‎ (الرسم يشغل أعلى ‎60%‎ من مربّعه تقريبًا)
+        case .grad: return h * 0.94 - w * 0.552   // ‎bottom: 6%‎ (الرسم يشغل أعلى ‎60%‎ من مربّعه تقريبًا: ‎0.92 × 0.6‎)
         }
     }
 }
@@ -692,8 +692,9 @@ struct CoverFlowReel: View {
         let lo = max(0, centerIdx - 4), hi = min(courses.count - 1, centerIdx + 4)
         var best = centerIdx, bestDist = Double.infinity
         for i in lo...hi {
-            let cx = mid + (Double(i) - p) * gap * sign + push(for: i, p: p) * sign
-            let dd = abs(cx - Double(x))
+            let off: Double = (Double(i) - p) * gap + push(for: i, p: p)
+            let cx: Double = mid + off * sign
+            let dd: Double = abs(cx - Double(x))
             if dd < bestDist { bestDist = dd; best = i }
         }
         // البطلُ نفسُه: لمستُه لحزمته (محاضرة/معمل) لا للرفّ

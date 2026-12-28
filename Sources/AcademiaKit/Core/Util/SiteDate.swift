@@ -38,7 +38,9 @@ enum SiteDate {
         c.timeZone = TimeZone(identifier: "Asia/Riyadh") ?? .current
         let p = c.dateComponents([.year, .month, .day, .hour, .minute], from: d)
         let h = p.hour ?? 0
-        return "\(p.day ?? 0)/\(p.month ?? 0)/\(p.year ?? 0) · \(h % 12 == 0 ? 12 : h % 12):" + String(format: "%02d", p.minute ?? 0) + (h < 12 ? L(" ص", " AM") : L(" م", " PM"))
+        let day: String = "\(p.day ?? 0)/\(p.month ?? 0)/\(p.year ?? 0)"
+        let clock: String = String(format: "%d:%02d", h % 12 == 0 ? 12 : h % 12, p.minute ?? 0)
+        return "\(day) · \(clock)\(h < 12 ? L(" ص", " AM") : L(" م", " PM"))"
     }
 
     private static func arAgo(_ n: Int) -> String {

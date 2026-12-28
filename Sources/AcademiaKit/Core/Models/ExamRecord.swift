@@ -48,7 +48,11 @@ struct ExamRecord: Codable, Identifiable, Hashable, Sendable {
     // MARK: حصادُه
 
     struct Score: Hashable { let n: Int, ok: Int, no: Int
-        var percent: Int { n == 0 ? 0 : Int((Double(ok) / Double(n) * 100).rounded()) }
+        var percent: Int {
+            if n == 0 { return 0 }
+            let part: Double = Double(ok) / Double(n) * 100
+            return Int(part.rounded())
+        }
     }
 
     /// أوّلُ إجابةٍ لكلّ سؤال: الإعادةُ تعليمٌ لا امتحان
@@ -101,9 +105,9 @@ struct ExamRecord: Codable, Identifiable, Hashable, Sendable {
         done = j["done"]?.bool ?? false
         ans = (j["ans"]?.array ?? []).compactMap { a in
             guard let x = a["id"]?.string else { return nil }
-            return Answer(id: x, cid: a["cid"]?.string ?? x, redo: a["redo"]?.bool ?? false, ok: a["ok"]?.bool ?? false, ms: Int(a["ms"]?.double ?? 0), p: a["p"]?.int)
+            return Answer(id: x, cid: a["cid"]?.string ?? x, redo: a["redo"]?.bool ?? false, ok: a["ok"]?.bool ?? false, ms: a["ms"]?.int ?? 0, p: a["p"]?.int)
         }
-        spent = Int(j["spent"]?.double ?? 0)
+        spent = j["spent"]?.int ?? 0
         at = j["at"]?.int ?? 0
         n = j["n"]?.int ?? 0
         qs = (j["qs"]?.array ?? []).compactMap(\.string)

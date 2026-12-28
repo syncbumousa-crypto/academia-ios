@@ -45,32 +45,43 @@ struct PaperGrid {
     init(_ box: CGRect, has: Set<Int>, focus: Set<Int> = [], open: Bool = false, rtl: Bool) {
         let narrow = focus.isEmpty || focus.count == 9 || open ? [] : focus
         func tracks(_ w: [CGFloat], _ len: CGFloat) -> [(CGFloat, CGFloat)] {
-            let sum = max(0.001, w.reduce(0, +))
+            let sum: CGFloat = max(0.001, w.reduce(0, +))
             var x: CGFloat = 0
-            return w.map { k in let l = len * k / sum; defer { x += l }; return (x, l) }
+            var out: [(CGFloat, CGFloat)] = []
+            for k in w { let l: CGFloat = len * k / sum; out.append((x, l)); x += l }
+            return out
         }
         func place(_ c: [(CGFloat, CGFloat)], _ r: [(CGFloat, CGFloat)], _ i: Int, _ j: Int) -> CGRect {
-            CGRect(x: box.minX + (rtl ? box.width - c[i].0 - c[i].1 : c[i].0), y: box.minY + r[j].0, width: c[i].1, height: r[j].1)
+            let at: CGFloat = c[i].0, wide: CGFloat = c[i].1
+            let x: CGFloat = rtl ? box.width - at - wide : at
+            return CGRect(x: box.minX + x, y: box.minY + r[j].0, width: wide, height: r[j].1)
+        }
+        func nine(_ w: [CGFloat], _ h: [CGFloat]) -> [CGRect] {
+            let c = tracks(w, box.width), r = tracks(h, box.height)
+            return (0..<9).map { (i: Int) -> CGRect in place(c, r, i % 3, i / 3) }
         }
         if open {
-            let c = tracks([1, 1.25, 1], box.width), r = tracks([1, 1.25, 1], box.height)
-            rects = (0..<9).map { place(c, r, $0 % 3, $0 / 3) }
+            rects = nine([1, 1.25, 1], [1, 1.25, 1])
             shown = Set(0..<9)
             return
         }
         if !narrow.isEmpty, !Self.whole(narrow) {
             // ما تباعد يُصفّ جنبًا إلى جنب بترتيبه على الشاشة
-            let o = narrow.sorted { ($0 % 3, $0 / 3) < ($1 % 3, $1 / 3) }
-            let nc = o.count <= 3 ? o.count : (o.count + 1) / 2, nr = (o.count + nc - 1) / nc
+            let o: [Int] = narrow.sorted { (a: Int, b: Int) -> Bool in a % 3 == b % 3 ? a < b : a % 3 < b % 3 }
+            let nc: Int = o.count <= 3 ? o.count : (o.count + 1) / 2
+            let nr: Int = (o.count + nc - 1) / nc
             let c = tracks([CGFloat](repeating: 1, count: nc), box.width), r = tracks([CGFloat](repeating: 1, count: nr), box.height)
-            rects = (0..<9).map { i in o.firstIndex(of: i).map { place(c, r, $0 % nc, $0 / nc) } ?? CGRect(x: box.midX, y: box.midY, width: 0, height: 0) }
+            var out = [CGRect](repeating: CGRect(x: box.midX, y: box.midY, width: 0, height: 0), count: 9)
+            for (k, i) in o.enumerated() { out[i] = place(c, r, k % nc, k / nc) }
+            rects = out
             shown = narrow
             return
         }
-        let on = narrow.isEmpty ? has.union([Self.mid]) : narrow
-        let c = tracks((0..<3).map { i in on.contains { $0 % 3 == i } ? 1 : 0 }, box.width), r = tracks((0..<3).map { j in on.contains { $0 / 3 == j } ? 1 : 0 }, box.height)
-        rects = (0..<9).map { place(c, r, $0 % 3, $0 / 3) }
-        shown = narrow.isEmpty ? has.union([Self.mid]) : narrow
+        let on: Set<Int> = narrow.isEmpty ? has.union([Self.mid]) : narrow
+        var cols: [CGFloat] = [0, 0, 0], lines: [CGFloat] = [0, 0, 0]
+        for i in on { cols[i % 3] = 1; lines[i / 3] = 1 }
+        rects = nine(cols, lines)
+        shown = on
     }
 
     /// مستطيلٌ متّصل؟ فيبقى كلٌّ في مكانه
@@ -81,9 +92,17 @@ struct PaperGrid {
     }
 
     /// ضلعُ الورقة في مربّعها — وفوقها لسانُها
-    static func paper(_ r: CGRect) -> CGFloat { max(30, min(440, (r.width - 8) * 0.8, ((r.height - 8) * 0.84 - 30) / (1 + PaperShape.rise))) }
+    static func paper(_ r: CGRect) -> CGFloat {
+        let wide: CGFloat = (r.width - 8) * 0.8
+        let room: CGFloat = (r.height - 8) * 0.84 - 30
+        let tall: CGFloat = room / (1 + PaperShape.rise)
+        return max(30, min(440, min(wide, tall)))
+    }
     /// وسطُ الورقة: يتوسّط المربّعَ مجموعُها ولسانها
-    static func centre(_ r: CGRect) -> CGPoint { CGPoint(x: r.midX, y: r.midY + paper(r) * PaperShape.rise / 2) }
+    static func centre(_ r: CGRect) -> CGPoint {
+        let lift: CGFloat = paper(r) * PaperShape.rise / 2
+        return CGPoint(x: r.midX, y: r.midY + lift)
+    }
     func cell(at p: CGPoint) -> Int? { rects.indices.first { shown.contains($0) && rects[$0].contains(p) } }
 }
 
@@ -93,8 +112,11 @@ extension MaydanState {
         let at = piles[boardKey] ?? [:]
         let mine = items.filter { (at[$0.id] ?? PaperGrid.mid) == cell }
         guard let o = pileOrder["\(boardKey)#\(cell)"], !o.isEmpty else { return mine }
-        let rank = Dictionary(o.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
-        return mine.enumerated().sorted { (rank[$0.element.id] ?? 1_000_000 + $0.offset) < (rank[$1.element.id] ?? 1_000_000 + $1.offset) }.map(\.element)
+        var rank: [String: Int] = [:]
+        for (i, id) in o.enumerated() where rank[id] == nil { rank[id] = i }
+        // وما لا رتبةَ له بعدها بترتيبه
+        let keyed: [(Int, Concept)] = mine.enumerated().map { i, c in (rank[c.id] ?? 1_000_000 + i, c) }
+        return keyed.sorted { $0.0 < $1.0 }.map(\.1)
     }
     /// العليا إلى القاع، أو من القاع إلى الأعلى
     func turnPile(_ cell: Int, _ items: [Concept], back: Bool = false) {
@@ -463,8 +485,11 @@ struct PaperPile: View {
         if holding { holding = false; release(v.velocity); return }
         guard let b = base else { return }
         base = nil
-        let at = (b / 180).rounded() * 180, want = turn + Double(v.velocity.width) * 180 / Double(side * 0.85) * 0.12
-        withAnimation(.spring(response: 0.72, dampingFraction: 0.68)) { turn = min(at + 180, max(at - 180, (want / 180).rounded() * 180)) }
+        let at: Double = (b / 180).rounded() * 180
+        let push: Double = Double(v.velocity.width) * 180 / Double(side * 0.85)
+        let far: Double = turn + push * 0.12, half: Double = far / 180
+        let want: Double = half.rounded() * 180
+        withAnimation(.spring(response: 0.72, dampingFraction: 0.68)) { turn = min(at + 180, max(at - 180, want)) }
     }
 
     private func press(_ v: DragGesture.Value?, _ ended: Bool) {
@@ -702,8 +727,9 @@ struct PaperMap: View {
 
     /// الأولُ في جهة البداية: يمينًا بالعربيّة
     private func at(_ p: CGPoint) -> Int? {
-        let c = Int(((p.x - 3) / (w + 1)).rounded(.down)), r = Int(((p.y - 5) / (h + 1)).rounded(.down))
-        return min(2, max(0, r)) * 3 + (rtl ? 2 - min(2, max(0, c)) : min(2, max(0, c)))
+        let x: CGFloat = (p.x - 3) / (w + 1), y: CGFloat = (p.y - 5) / (h + 1)
+        let c: Int = min(2, max(0, Int(x.rounded(.down)))), r: Int = min(2, max(0, Int(y.rounded(.down))))
+        return r * 3 + (rtl ? 2 - c : c)
     }
 
     private func set(_ s: Set<Int>) {

@@ -302,7 +302,11 @@ struct RichDoc: Hashable, Sendable {
                 let ns = v.split(whereSeparator: { !($0.isNumber || $0 == ".") }).compactMap { Double($0) }
                 guard ns.count >= 3 else { return nil }
                 if ns.count >= 4, ns[3] == 0 { return nil }
-                return (UInt32(min(255, ns[0])) << 16) | (UInt32(min(255, ns[1])) << 8) | UInt32(min(255, ns[2]))
+                let r = UInt32(min(255, ns[0])), g = UInt32(min(255, ns[1])), b = UInt32(min(255, ns[2]))
+                var out: UInt32 = r << 16
+                out |= g << 8
+                out |= b
+                return out
             }
             return nil
         }

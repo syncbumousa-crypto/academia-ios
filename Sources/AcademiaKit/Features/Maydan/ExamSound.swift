@@ -36,10 +36,11 @@ enum ExamSound {
 
     /// صعودٌ سريعٌ ثمّ هبوطٌ أُسّيّ: نبرةٌ تُقطع فجأةً تُسمع طقطقة
     private static func wav(_ notes: [Note]) -> Data {
-        let rate = 44_100.0
-        let end = notes.map { $0.at + $0.dur + 0.03 }.max() ?? 0.1
+        let rate: Double = 44_100
+        var end: Double = notes.isEmpty ? 0.1 : 0
+        for n in notes { end = max(end, n.at + n.dur + 0.03) }
         var pcm = [Double](repeating: 0, count: Int(end * rate))
-        let rise = 0.012, floor = 0.0001
+        let rise: Double = 0.012, floor: Double = 0.0001
         for n in notes {
             let from = Int(n.at * rate), count = Int(n.dur * rate)
             // قدرُ المتصفّح خافتٌ في مكبّر الجوّال: يُضاعَف
@@ -49,20 +50,27 @@ enum ExamSound {
                 let t: Double = Double(i) / rate
                 let x: Double = (n.hz * t).truncatingRemainder(dividingBy: 1)
                 let w: Double
+                let four: Double = 4 * x
                 switch n.wave {
                 case .sine: w = sin(2 * Double.pi * x)
                 case .square: w = x < 0.5 ? 1 : -1
-                default: w = x < 0.5 ? 4 * x - 1 : 3 - 4 * x
+                default: w = x < 0.5 ? four - 1 : 3 - four
                 }
                 let env: Double
-                if t < rise { env = floor * pow(top / floor, t / rise) } else { env = top * pow(floor / top, (t - rise) / fall) }
+                if t < rise {
+                    let part: Double = t / rise
+                    env = floor * pow(top / floor, part)
+                } else {
+                    let part: Double = (t - rise) / fall
+                    env = top * pow(floor / top, part)
+                }
                 pcm[from + i] += w * env
             }
         }
         var d = Data()
-        func put32(_ v: Int) { let x = UInt32(v); for k in 0..<4 { d.append(UInt8((x >> (8 * UInt32(k))) & 0xff)) } }
-        func put16(_ v: Int) { let x = UInt16(truncatingIfNeeded: v); d.append(UInt8(x & 0xff)); d.append(UInt8(x >> 8)) }
-        let bytes = pcm.count * 2
+        func put16(_ v: Int) { d.append(UInt8(truncatingIfNeeded: v)); d.append(UInt8(truncatingIfNeeded: v >> 8)) }
+        func put32(_ v: Int) { put16(v); put16(v >> 16) }
+        let bytes: Int = pcm.count * 2
         d.append(contentsOf: Array("RIFF".utf8)); put32(36 + bytes); d.append(contentsOf: Array("WAVEfmt ".utf8))
         put32(16); put16(1); put16(1); put32(Int(rate)); put32(Int(rate) * 2); put16(2); put16(16)
         d.append(contentsOf: Array("data".utf8)); put32(bytes)

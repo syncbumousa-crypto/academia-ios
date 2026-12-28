@@ -106,11 +106,13 @@ private struct StageArc: Shape {
         set { from = newValue.first; to = newValue.second }
     }
     func path(in r: CGRect) -> Path {
-        let rad = min(r.width, r.height) / 2
+        let rad: CGFloat = min(r.width, r.height) / 2
         guard rad > 0, to > from else { return Path() }
-        let g = Double(gap / 2 / rad)
-        var a = from * 2 * .pi - .pi / 2 + g, b = to * 2 * .pi - .pi / 2 - g
-        if b <= a { let m = (a + b) / 2; a = m - 0.01; b = m + 0.01 }
+        let turn: Double = 2 * Double.pi, quarter: Double = Double.pi / 2
+        let g: Double = Double(gap / 2 / rad)
+        var a: Double = from * turn - quarter + g
+        var b: Double = to * turn - quarter - g
+        if b <= a { let m: Double = (a + b) / 2; a = m - 0.01; b = m + 0.01 }
         var p = Path()
         p.addArc(center: CGPoint(x: r.midX, y: r.midY), radius: rad, startAngle: .radians(a), endAngle: .radians(b), clockwise: false)
         return p
@@ -331,15 +333,17 @@ struct PackScene: View {
         func shelf() {
             let xs: [CGFloat] = [30, 52, 70, 96, 112, 140, 160, 186, 204, 232, 252]
             for (i, x) in xs.enumerated() {
-                let y = CGFloat(40 + (i * 13) % 30)
-                rect(x, y, CGFloat(16 + (i * 5) % 10), 160 - y, i == 3 || i == 8 ? ac : md)
+                let yi: Int = 40 + (i * 13) % 30, wi: Int = 16 + (i * 5) % 10
+                let gold: Bool = i == 3 || i == 8
+                rect(x, CGFloat(yi), CGFloat(wi), CGFloat(160 - yi), gold ? ac : md)
             }
             rect(20, 160, 260, 6, ac)
         }
         func stack() {
             let ws: [CGFloat] = [150, 128, 160, 138, 118]
             for (i, w) in ws.enumerated() {
-                let y = CGFloat(160 - (i + 1) * 20), x = CGFloat(70 + (i * 7) % 18)
+                let yi: Int = 160 - (i + 1) * 20, xi: Int = 70 + (i * 7) % 18
+                let y = CGFloat(yi), x = CGFloat(xi)
                 rect(x, y, w, 17, i == 2 ? ac : md)
                 rect(x + 8, y + 7, 30, 3, bg, 1.5)
             }
@@ -351,8 +355,9 @@ struct PackScene: View {
             path("M150,52C120,40,80,40,50,48L50,158C80,150,120,150,150,162Z", md)
             path("M150,52C180,40,220,40,250,48L250,158C220,150,180,150,150,162Z", md)
             for i in 0..<6 {
-                rect(64, CGFloat(64 + i * 14), CGFloat(72 - (i * 9) % 26), 4, bg, 2)
-                rect(164, CGFloat(64 + i * 14), CGFloat(72 - (i * 13) % 26), 4, bg, 2)
+                let y: Int = 64 + i * 14, one: Int = 72 - (i * 9) % 26, two: Int = 72 - (i * 13) % 26
+                rect(64, CGFloat(y), CGFloat(one), 4, bg, 2)
+                rect(164, CGFloat(y), CGFloat(two), 4, bg, 2)
             }
             rect(162, 90, 60, 8, ac, 2, 0.9)
             path("M196,40L196,100L203,93L210,100L210,40Z", ac)
@@ -368,11 +373,12 @@ struct PackScene: View {
         func sheet() {
             rect(70, 26, 150, 160, md, 8)
             for r in 0..<6 {
-                let y = CGFloat(44 + r * 22)
+                let yi: Int = 44 + r * 22, y = CGFloat(yi)
                 rect(84, y, 16, 5, bg, 2)
                 for k in 0..<4 {
-                    let o = CGRect(x: CGFloat(120 + k * 22) - 6.5, y: y + 2 - 6.5, width: 13, height: 13)
-                    if (r * 3 + k) % 5 == 1 { c.fill(Path(ellipseIn: o), with: .color(ac)) }
+                    let xi: Int = 120 + k * 22, n: Int = r * 3 + k
+                    let o = CGRect(x: CGFloat(xi) - 6.5, y: y - 4.5, width: 13, height: 13)
+                    if n % 5 == 1 { c.fill(Path(ellipseIn: o), with: .color(ac)) }
                     c.stroke(Path(ellipseIn: o), with: .color(bg), lineWidth: 2)
                 }
             }
@@ -383,35 +389,46 @@ struct PackScene: View {
         }
         func box() {
             var k = c
-            k.concatenate(CGAffineTransform(a: 1, b: 0, c: CGFloat(tan(-8 * Double.pi / 180)), d: 1, tx: 0, ty: 0))
+            let slant: Double = tan(-8 * Double.pi / 180)
+            k.concatenate(CGAffineTransform(a: 1, b: 0, c: CGFloat(slant), d: 1, tx: 0, ty: 0))
             let s = Pen(c: k, bg: bg, md: md, ac: ac, ink: ink)
-            for i in 0..<6 { s.rect(CGFloat(76 + i * 22), CGFloat(70 - (i % 3) * 8), 120, 80, i == 3 ? ac : md, 6) }
+            for i in 0..<6 {
+                let x: Int = 76 + i * 22, y: Int = 70 - (i % 3) * 8
+                s.rect(CGFloat(x), CGFloat(y), 120, 80, i == 3 ? ac : md, 6)
+            }
             rect(56, 112, 190, 62, bg, 8); rect(56, 112, 190, 62, md, 8, 0.55); rect(132, 132, 38, 8, bg, 4)
         }
         func calculator() {
             rect(170, 34, 96, 134, md, 12); rect(182, 46, 72, 26, bg, 5)
-            for r in 0..<3 { for k in 0..<3 { rect(CGFloat(182 + k * 25), CGFloat(82 + r * 26), 20, 20, r == 2 && k == 2 ? ac : bg, 5) } }
+            for n in 0..<9 {
+                let x: Int = 182 + (n % 3) * 25, y: Int = 82 + (n / 3) * 26
+                rect(CGFloat(x), CGFloat(y), 20, 20, n == 8 ? ac : bg, 5)
+            }
             for i in 0..<7 {
-                rect(34, CGFloat(44 + i * 18), 110, 4, md, 2)
-                rect(124, CGFloat(42 + i * 18), 20, 8, i == 5 ? ac : md, 2)
+                let y = CGFloat(i * 18)
+                rect(34, y + 44, 110, 4, md, 2)
+                rect(124, y + 42, 20, 8, i == 5 ? ac : md, 2)
             }
         }
         func ribbons() {
             let xs: [(CGFloat, CGFloat)] = [(40, 90), (78, 130), (116, 70), (154, 150), (192, 100), (230, 120)]
             for (i, q) in xs.enumerated() {
                 var p = Path()
-                p.move(to: CGPoint(x: q.0, y: 0)); p.addLine(to: CGPoint(x: q.0 + 26, y: 0)); p.addLine(to: CGPoint(x: q.0 + 26, y: q.1))
-                p.addLine(to: CGPoint(x: q.0 + 13, y: q.1 - 12)); p.addLine(to: CGPoint(x: q.0, y: q.1)); p.closeSubpath()
+                let l: CGFloat = q.0, r: CGFloat = q.0 + 26, y: CGFloat = q.1
+                p.move(to: CGPoint(x: l, y: 0)); p.addLine(to: CGPoint(x: r, y: 0)); p.addLine(to: CGPoint(x: r, y: y))
+                p.addLine(to: CGPoint(x: l + 13, y: y - 12)); p.addLine(to: CGPoint(x: l, y: y)); p.closeSubpath()
                 c.fill(p, with: .color(i == 3 ? ac : md))
             }
         }
         func twoShelves() {
-            for sy in [88, 168] {
-                rect(24, CGFloat(sy), 252, 5, ac)
+            for sy: Int in [88, 168] {
+                let floor = CGFloat(sy)
+                rect(24, floor, 252, 5, ac)
                 var x: CGFloat = 36
-                for j in 0..<8 {
-                    let w = CGFloat(13 + (j * 7 + sy) % 9), h = CGFloat(44 + (j * 11 + sy) % 22)
-                    rect(x, CGFloat(sy) - h, w, h, (j + sy) % 7 == 3 ? ac : md, 2)
+                for j: Int in 0..<8 {
+                    let a: Int = j * 7 + sy, b: Int = j * 11 + sy, g: Int = j + sy
+                    let w = CGFloat(13 + a % 9), h = CGFloat(44 + b % 22)
+                    rect(x, floor - h, w, h, g % 7 == 3 ? ac : md, 2)
                     x += w + 4
                 }
             }
@@ -424,14 +441,18 @@ struct PackScene: View {
             dot(222, 58, 14, ac)
             for sd in [28, 216] {
                 for j in 0..<4 {
-                    let h = CGFloat(46 + (j * 9) % 20)
-                    rect(CGFloat(sd + j * 15), 170 - h, 11, h, sd == 216 && j == 2 ? ac : md, 2)
+                    let hi: Int = 46 + (j * 9) % 20, xi: Int = sd + j * 15
+                    let h = CGFloat(hi), gold: Bool = sd == 216 && j == 2
+                    rect(CGFloat(xi), 170 - h, 11, h, gold ? ac : md, 2)
                 }
             }
             rect(20, 170, 260, 6, ac)
         }
         func marker() {
-            for i in 0..<7 { rect(40, CGFloat(40 + i * 18), CGFloat(220 - (i * 31) % 70), 5, md, 2.5) }
+            for i in 0..<7 {
+                let y: Int = 40 + i * 18, w: Int = 220 - (i * 31) % 70
+                rect(40, CGFloat(y), CGFloat(w), 5, md, 2.5)
+            }
             rect(36, 74, 150, 14, ac, 3, 0.75); rect(36, 128, 96, 14, ac, 3, 0.75)
             turned(32, 210, 120) { p in
                 p.rect(196, 70, 26, 80, ac, 5); p.rect(196, 70, 26, 22, ink, 5, 0.25)

@@ -1073,7 +1073,7 @@ struct PostAvatar: View {
             Circle().fill(theme.ink.opacity(theme.isDark ? 0.10 : 0.08))
             if let ch = letter {
                 // حرفُ من لا صورة له (صور الحروف من المنتدى): دائرةٌ بلونٍ ثابتٍ للحرف وحرفٌ أبيض واقف — كالموقع
-                Circle().fill(Color(hex: PostAvatar.letterColors[Int(ch.unicodeScalars.first!.value) % PostAvatar.letterColors.count]))
+                Circle().fill(Self.tint(ch))
                 Text(verbatim: ch).font(.plex(size: size * 0.41, weight: .semibold)).foregroundStyle(.white)
             } else if let img = post.u?.img, !img.hasPrefix("data:"), let url = APIClient.assetURL(img) {
                 // صور المنتدى: المحفوظة في التطبيق أوّلًا (أُنقذت والمنتدى لا يردّ)، ثمّ نسختنا (‎/api/avatar‎)، ثمّ أصلها
@@ -1094,11 +1094,9 @@ struct PostAvatar: View {
         .contextMenu {
             if let img = post.u?.img, let url = APIClient.assetURL(img) {
                 Text(verbatim: url.absoluteString)
-                Text(verbatim: ImageLoader.cached(url) != nil ? "OK — loaded" : (ImageLoader.failures[url] ?? "no result yet"))
-                if let m = APIClient.avatarMirror(url) {
-                    Text(verbatim: "mirror: " + (ImageLoader.cached(m) != nil ? "OK — loaded" : (ImageLoader.failures[m] ?? "no result yet")))
-                }
-                Button { UIPasteboard.general.string = url.absoluteString + "\n" + (ImageLoader.failures[url] ?? "ok") + "\nmirror: " + (APIClient.avatarMirror(url).flatMap { ImageLoader.failures[$0] } ?? "ok/none") } label: { Label("نسخ التشخيص", systemImage: "doc.on.doc") }
+                Text(verbatim: Self.fate(url))
+                if let m = APIClient.avatarMirror(url) { Text(verbatim: "mirror: \(Self.fate(m))") }
+                Button { UIPasteboard.general.string = Self.report(url) } label: { Label("نسخ التشخيص", systemImage: "doc.on.doc") }
             } else {
                 Text(verbatim: "no img: " + (post.u?.img ?? "nil"))
             }
@@ -1121,6 +1119,20 @@ struct PostAvatar: View {
     }
 
     static let letterColors: [UInt32] = [0x2c5e65, 0x3f7fb8, 0x8a5bb0, 0xb9803a, 0x3f8f55, 0xb85a78, 0x5a68b8, 0x4b949a]
+    private static func tint(_ ch: String) -> Color {
+        let code: Int = Int(ch.unicodeScalars.first?.value ?? 0)
+        return Color(hex: letterColors[code % letterColors.count])
+    }
+    private static func fate(_ u: URL) -> String {
+        if ImageLoader.cached(u) != nil { return "OK — loaded" }
+        return ImageLoader.failures[u] ?? "no result yet"
+    }
+    private static func report(_ u: URL) -> String {
+        let own: String = ImageLoader.failures[u] ?? "ok"
+        var other = "ok/none"
+        if let m = APIClient.avatarMirror(u), let f = ImageLoader.failures[m] { other = f }
+        return "\(u.absoluteString)\n\(own)\nmirror: \(other)"
+    }
     /// ‎letter_avatar_proxy/vN/letter/X/‎ ⇐ الحرف
     private var letter: String? {
         guard let img = post.u?.img, let r = img.range(of: #"letter_avatar_proxy/v\d+/letter/([^/])/"#, options: .regularExpression) else { return nil }

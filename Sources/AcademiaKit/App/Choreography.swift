@@ -93,15 +93,20 @@ struct ChoreoModifier: ViewModifier {
             default: return .easeIn(duration: 0.24).delay(i * step)
             }
         case .shown:
-            let base = Live.dbl("choreo.enterBase", 0.06)
+            let base: Double = Live.dbl("choreo.enterBase", 0.06)
+            let turn: Double = base + i * step * 1.4
             switch role {
             case .name: return .easeOut(duration: 0.2)
-            case .field: return .spring(response: 0.5, dampingFraction: 0.72).delay(base + i * step * 1.4)
-            case .chips: return .spring(response: 0.42, dampingFraction: 0.66).delay(base + i * step * 1.4)
-            case .book: return .spring(response: 0.55, dampingFraction: 0.68).delay(base + 0.1 + i * 0.04)
-            case .shelf: return .spring(response: 0.6, dampingFraction: 0.74).delay(base + i * step * 1.4)
-            case .card: return .spring(response: 0.55, dampingFraction: 0.76).delay(base + 0.08 + i * 0.06)
-            default: return .spring(response: 0.5, dampingFraction: 0.82).delay(base + i * step * 1.4)
+            case .field: return .spring(response: 0.5, dampingFraction: 0.72).delay(turn)
+            case .chips: return .spring(response: 0.42, dampingFraction: 0.66).delay(turn)
+            case .book:
+                let late: Double = base + 0.1 + i * 0.04
+                return .spring(response: 0.55, dampingFraction: 0.68).delay(late)
+            case .shelf: return .spring(response: 0.6, dampingFraction: 0.74).delay(turn)
+            case .card:
+                let late: Double = base + 0.08 + i * 0.06
+                return .spring(response: 0.55, dampingFraction: 0.76).delay(late)
+            default: return .spring(response: 0.5, dampingFraction: 0.82).delay(turn)
             }
         }
     }

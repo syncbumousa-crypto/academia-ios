@@ -11,6 +11,13 @@ struct IOMask: Identifiable, Hashable {
     var n = 1
     var fill: String?
 
+    /// النقطةُ داخل صندوقه
+    func holds(_ x: Double, _ y: Double) -> Bool {
+        let across: Bool = x >= l && x <= l + w
+        let down: Bool = y >= t && y <= t + h
+        return across && down
+    }
+
     private static func num(_ v: Double) -> String {
         guard v.isFinite, v > 0 else { return ".0000" }
         var s = String(format: "%.4f", v)
@@ -21,11 +28,12 @@ struct IOMask: Identifiable, Hashable {
 
     /// سطرُه كما يكتبه الموقع (صيغةُ أنكي)
     var line: String {
-        var p = ["left=" + Self.num(l), "top=" + Self.num(t)]
-        p += oval ? ["rx=" + Self.num(w / 2), "ry=" + Self.num(h / 2)] : ["width=" + Self.num(w), "height=" + Self.num(h)]
-        if let f = fill, f.lowercased() != "#ffeba2" { p.append("fill=" + f) }
-        let body = "image-occlusion:" + (oval ? "ellipse" : "rect") + ":" + p.joined(separator: ":")
-        return (fixed ? body : "{{c\(n)::\(body)}}") + "<br>"
+        var p: [String] = ["left=\(Self.num(l))", "top=\(Self.num(t))"]
+        if oval { p.append("rx=\(Self.num(w / 2))"); p.append("ry=\(Self.num(h / 2))") }
+        else { p.append("width=\(Self.num(w))"); p.append("height=\(Self.num(h))") }
+        if let f = fill, f.lowercased() != "#ffeba2" { p.append("fill=\(f)") }
+        let body: String = "image-occlusion:\(oval ? "ellipse" : "rect"):\(p.joined(separator: ":"))"
+        return fixed ? "\(body)<br>" : "{{c\(n)::\(body)}}<br>"
     }
 
     init(l: Double, t: Double, w: Double, h: Double, oval: Bool = false, n: Int = 1) { self.l = l; self.t = t; self.w = w; self.h = h; self.oval = oval; self.n = n }
@@ -968,7 +976,10 @@ private struct OcclusionBox: View {
             .offset(x: CGFloat(m.l) * s.width, y: CGFloat(m.t) * s.height)
     }
 
-    private func unit(_ p: CGPoint, _ s: CGSize) -> (Double, Double) { (Double(min(1, max(0, p.x / max(1, s.width)))), Double(min(1, max(0, p.y / max(1, s.height))))) }
+    private func unit(_ p: CGPoint, _ s: CGSize) -> (Double, Double) {
+        let x: CGFloat = p.x / max(1, s.width), y: CGFloat = p.y / max(1, s.height)
+        return (Double(min(1, max(0, x))), Double(min(1, max(0, y))))
+    }
 
     private func drag(_ v: DragGesture.Value, _ s: CGSize) {
         let (x, y) = unit(v.location, s)
@@ -977,12 +988,14 @@ private struct OcclusionBox: View {
             if let i = sheet.masks.firstIndex(where: { $0.id == chosen }) {
                 let m = sheet.masks[i]
                 // زاويةٌ قريبة من الإصبع: يُمسك منها، وما يقابلها ثابت
-                for (cx, cy, ox, oy) in [(m.l, m.t, m.l + m.w, m.t + m.h), (m.l + m.w, m.t, m.l, m.t + m.h), (m.l, m.t + m.h, m.l + m.w, m.t), (m.l + m.w, m.t + m.h, m.l, m.t)] {
-                    let d = hypot(Double(s.width) * (cx - sx), Double(s.height) * (cy - sy))
-                    if d < 22 { act = .size(ox, oy); break }
+                let right: Double = m.l + m.w, low: Double = m.t + m.h
+                let corners: [(Double, Double, Double, Double)] = [(m.l, m.t, right, low), (right, m.t, m.l, low), (m.l, low, right, m.t), (right, low, m.l, m.t)]
+                for (cx, cy, ox, oy) in corners {
+                    let dx: Double = Double(s.width) * (cx - sx), dy: Double = Double(s.height) * (cy - sy)
+                    if hypot(dx, dy) < 22 { act = .size(ox, oy); break }
                 }
             }
-            if act == nil, let m = sheet.masks.last(where: { sx >= $0.l && sx <= $0.l + $0.w && sy >= $0.t && sy <= $0.t + $0.h }) { chosen = m.id; act = .move(v.startLocation, m) }
+            if act == nil, let m = sheet.masks.last(where: { $0.holds(sx, sy) }) { chosen = m.id; act = .move(v.startLocation, m) }
             if act == nil { act = .draw(v.startLocation) }
         }
         switch act {
@@ -993,12 +1006,15 @@ private struct OcclusionBox: View {
                 let m = IOMask(l: a, t: b, w: 0, h: 0, oval: oval, n: (sheet.masks.map(\.n).max() ?? 0) + 1)
                 sheet.masks.append(m); chosen = m.id; drawing = m.id
             }
-            set { $0.l = min(a, x); $0.t = min(b, y); $0.w = abs(x - a); $0.h = abs(y - b) }
+            let wide: Double = abs(x - a), tall: Double = abs(y - b)
+            set { $0.l = min(a, x); $0.t = min(b, y); $0.w = wide; $0.h = tall }
         case .move(_, let m)?:
-            let dx = Double(v.translation.width / max(1, s.width)), dy = Double(v.translation.height / max(1, s.height))
-            set { $0.l = min(max(0, m.l + dx), 1 - m.w); $0.t = min(max(0, m.t + dy), 1 - m.h) }
+            let dx: Double = Double(v.translation.width / max(1, s.width)), dy: Double = Double(v.translation.height / max(1, s.height))
+            let left: Double = min(max(0, m.l + dx), 1 - m.w), top: Double = min(max(0, m.t + dy), 1 - m.h)
+            set { $0.l = left; $0.t = top }
         case .size(let ox, let oy)?:
-            set { $0.l = min(ox, x); $0.t = min(oy, y); $0.w = abs(x - ox); $0.h = abs(y - oy) }
+            let wide: Double = abs(x - ox), tall: Double = abs(y - oy)
+            set { $0.l = min(ox, x); $0.t = min(oy, y); $0.w = wide; $0.h = tall }
         case nil: break
         }
     }

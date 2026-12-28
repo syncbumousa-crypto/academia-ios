@@ -77,7 +77,13 @@ struct CourseFilter: Equatable, Sendable {
         var label: L10n.Pair { self == .lecture ? .init("محاضرة", "Lecture") : .init("معمل", "Lab") }
     }
 
-    var activeCount: Int { hours.count + (level == nil ? 0 : 1) + (major == nil ? 0 : 1) + kinds.count + (activity == nil ? 0 : 1) }
+    var activeCount: Int {
+        var n: Int = hours.count + kinds.count
+        if level != nil { n += 1 }
+        if major != nil { n += 1 }
+        if activity != nil { n += 1 }
+        return n
+    }
     var isEmpty: Bool { activeCount == 0 && query.isEmpty }
 
     func matches(_ c: Course, tags: [Tag], ignoring: Facet? = nil, levelIDs: Set<String>? = nil) -> Bool {

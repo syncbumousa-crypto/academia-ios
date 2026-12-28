@@ -256,7 +256,8 @@ private struct BookCrop: View {
 
     private func at(_ p: CGFloat, _ h: CGFloat, _ room: CGFloat) -> Double {
         guard room > 0 else { return 50 }
-        return Double(min(1, max(0, (p - h / 2) / room))) * 100
+        let part: CGFloat = (p - h / 2) / room
+        return Double(min(1, max(0, part))) * 100
     }
 }
 
