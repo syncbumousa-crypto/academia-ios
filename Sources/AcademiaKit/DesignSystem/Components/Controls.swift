@@ -243,7 +243,6 @@ struct FacesStack: View {
 struct SkeletonRows: View {
     @Environment(\.theme) private var theme
     var count = 3
-    @State private var pulse = false
     var body: some View {
         VStack(spacing: 18) {
             ForEach(0..<count, id: \.self) { i in
@@ -254,10 +253,10 @@ struct SkeletonRows: View {
                         Capsule().frame(maxWidth: .infinity).frame(height: 9)
                     }
                 }
-                .foregroundStyle(theme.ink.opacity(pulse ? 0.10 : 0.05))
+                .foregroundStyle(theme.ink.opacity(0.10))
             }
         }
-        .onAppear { withAnimation(.easeInOut(duration: 1.4).repeatForever()) { pulse = true } }
+        .modifier(Breath(on: true, low: 0.5, time: 1.4))
     }
 }
 

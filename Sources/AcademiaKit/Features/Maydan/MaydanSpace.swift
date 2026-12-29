@@ -81,7 +81,6 @@ extension SpacePane {
 /// هيكلُ صفحةٍ ينبض ريثما تصل
 private struct SpaceSkeleton: View {
     @Environment(\.theme) private var theme
-    @State private var on = false
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             bar(0.45, 26); bar(1, 92); bar(1, 92)
@@ -89,9 +88,7 @@ private struct SpaceSkeleton: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .opacity(on ? 0.45 : 1)
-        .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: on)
-        .onAppear { on = true }
+        .modifier(Breath(on: true, time: 0.9))
         .accessibilityLabel(L("جارٍ التحميل", "Loading"))
     }
     private func bar(_ w: CGFloat, _ h: CGFloat) -> some View {

@@ -491,9 +491,7 @@ struct CardImage: View {
 
 /// مكانَ نصٍّ تُنتظر ترجمتُه: سطران يلمعان
 struct PendingLines: View {
-    @Environment(\.accessibilityReduceMotion) private var still
     var size: CGFloat = 14
-    @State private var on = false
     var body: some View {
         VStack(alignment: .leading, spacing: size * 0.62) {
             bar(0.88)
@@ -501,8 +499,7 @@ struct PendingLines: View {
         }
         .padding(.vertical, 4)
         .frame(minWidth: 80, maxWidth: .infinity, alignment: .leading)
-        .opacity(on ? 1 : 0.45)
-        .onAppear { if !still { withAnimation(.easeInOut(duration: 0.75).repeatForever(autoreverses: true)) { on = true } } }
+        .modifier(Breath(on: true, time: 0.75))
         .accessibilityLabel(L("يترجم…", "Translating…"))
     }
     private func bar(_ w: CGFloat) -> some View {

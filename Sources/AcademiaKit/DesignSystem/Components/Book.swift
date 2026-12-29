@@ -70,15 +70,17 @@ struct BookCover: View {
 
     @State private var imgIn = false
     @State private var imgFailed = false
-    @State private var breathe = false
 
     private var kind: BadgeKind? { course.badgeKind }
     /// شبحٌ ما دام غلافه المصوَّر لم يكتمل (كـ`bk--imgwait`)؛ وإن سقط عاد المرسوم
     private var ghost: Bool { kind == nil && (loading || (imageURL != nil && !imgIn && !imgFailed)) }
     private var ghostColor: Color {
         let c = theme.isDark ? Color(red: 127/255, green: 192/255, blue: 199/255) : Color(red: 44/255, green: 94/255, blue: 101/255)
-        return c.opacity(theme.isDark ? (breathe ? 0.06 : 0.2) : (breathe ? 0.08 : 0.22))
+        return c.opacity(theme.isDark ? 0.2 : 0.22)
     }
+
+    /// ما يخفت إليه الشبح في نفَسه
+    private var ghostLow: Double { theme.isDark ? 0.3 : 0.36 }
 
     /// ‎k‎ = مقياس الموقع: كتابه بقامة ‎150‎
     private var h: CGFloat { kind == nil ? width / 0.7 : width / 0.68 }
@@ -95,12 +97,13 @@ struct BookCover: View {
                 // الغلاف الخلفي
                 UnevenRoundedRectangle(cornerRadii: corners(rtl: !rtl), style: .continuous)
                     .fill(ghost ? ghostColor : (edge ?? Color(hex: 0x10242b)))
+                    .modifier(Breath(on: ghost, low: ghostLow))
                     .mask { if kind != nil { BadgeHole().fill(style: FillStyle(eoFill: true)) } else { Rectangle() } }
                     .frame(width: width, height: h)
                     .projectionEffect(g.backCover)
                 // كتلة الصفحات (وللبطاقة حافّةٌ بلون ظهرها)
                 Group {
-                    if ghost { Rectangle().fill(ghostColor) }
+                    if ghost { Rectangle().fill(ghostColor).modifier(Breath(on: true, low: ghostLow)) }
                     else if let edge { Rectangle().fill(edge) }
                     else { pagesFill(rtl: rtl) }
                 }
@@ -127,15 +130,8 @@ struct BookCover: View {
         .drawingGroup()
         .padding(-width * 0.35)
         .onChange(of: imageURL) { _, _ in imgIn = false; imgFailed = false }
-        .onAppear { if ghost { startBreathing() } }
-        .onChange(of: ghost) { _, g in if g { startBreathing() } else { breathe = false } }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(course.displayName)\(activity.map { " · " + $0.label.now } ?? "")")
-    }
-
-    private func startBreathing() {
-        breathe = false
-        withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) { breathe = true }
     }
 
     /// زوايا جهة الفتح مدوّرة، وجهة الكعب شبه حادّة (والبطاقة مدوّرةٌ كلّها)
@@ -159,7 +155,7 @@ struct BookCover: View {
             if let kind { BadgeFace(course: course, kind: kind, k: k, dark: theme.isDark) }
             else if ghost {
                 // الشبح: لونٌ باهتٌ يخفّ ويقوى، لا كتابةَ عليه، وحلقةٌ صغيرةٌ تدور في وسطه
-                ghostColor
+                ghostColor.modifier(Breath(on: true, low: ghostLow))
                 GhostRing(size: 16 * k, isDark: theme.isDark)
             } else {
                 DrawnFace(course: course, k: k)
@@ -458,7 +454,7 @@ struct GhostRing: View {
                 .rotationEffect(.degrees(spin ? 360 : 0))
         }
         .frame(width: size, height: size)
-        .onAppear { withAnimation(.linear(duration: 0.8).repeatForever(autoreverses: false)) { spin = true } }
+        .endless(.linear(duration: 0.8).repeatForever(autoreverses: false), $spin)
     }
 }
 
@@ -504,7 +500,7 @@ struct BookSkeletonReel: View {
 /// لمعةٌ تمرّ على الهيكل
 struct Shimmer: ViewModifier {
     var active: Bool
-    @State private var x: CGFloat = -1
+    @State private var run = false
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     func body(content: Content) -> some View {
@@ -514,11 +510,11 @@ struct Shimmer: ViewModifier {
                     LinearGradient(colors: [.clear, .white.opacity(0.22), .clear], startPoint: .leading, endPoint: .trailing)
                         .frame(width: g.size.width * 0.6)
                         .rotationEffect(.degrees(18))
-                        .offset(x: x * g.size.width * 1.6)
+                        .offset(x: (run ? 1 : -1) * g.size.width * 1.6)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .allowsHitTesting(false)
-                .onAppear { withAnimation(.linear(duration: 1.25).repeatForever(autoreverses: false)) { x = 1 } }
+                .endless(.linear(duration: 1.25).repeatForever(autoreverses: false), $run)
             }
         }
     }
@@ -655,6 +651,7 @@ struct CoverFlowReel: View {
         }
         .frame(width: 132 * k)
         .environment(\.layoutDirection, dir)
+        .compositingGroup()      // الكتابُ واسمُه قطعةٌ واحدةٌ تطفو: كان الاسمُ يطفو وحدَه بعكس كتابه إذا أُعيدت كتابتُه بعد أن بدأ الطفو
         .modifier(ReelBob(active: isCenter))
         .scaleEffect(CGFloat(1.2 - ad * 0.22))
         .offset(x: CGFloat((d * gap + push(for: i, p: p)) * sign))
@@ -735,14 +732,48 @@ private struct ReelBob: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduce
     func body(content: Content) -> some View {
         content
-            .offset(y: up && !reduce ? -6 : 0)
-            .onAppear { start() }
-            .onChange(of: active) { _, _ in start() }
+            .offset(y: up ? -6 : 0)
+            .endless(.easeInOut(duration: 3.333 / 2).repeatForever(autoreverses: true), $up, on: active && !reduce)
     }
-    private func start() {
-        // من يغادر البطولة ينزل إلى مكانه بهدوء لا دفعةً
-        guard active, !reduce else { withAnimation(.easeOut(duration: 0.3)) { up = false }; return }
-        up = false
-        withAnimation(.easeInOut(duration: 3.333 / 2).repeatForever(autoreverses: true)) { up = true }
+}
+
+// MARK: - الحركة التي لا تنتهي
+//
+// ‎withAnimation(.repeatForever)‎ تأخذ معها كلَّ ما تغيّر مكانُه في اللحظة نفسها لا صاحبَها وحده: كان تعويمُ الكتاب يبدأ وشريطُ
+// النظام يختفي، فيبقى سطرُ الاسم فوق يصعد وينزل بلا توقّف، وتُحسب الصفحةُ كلُّها مع كلّ إطار. فتبدأ وحدَها بعد أن تستقرّ الصفحة
+// (و‎.animation(_:body:)‎ جُرّبت على جهاز أبل: تُثبّت الشريطَ ولا تُحرّك الكتاب)
+
+private struct Endless: ViewModifier {
+    let on: Bool
+    let move: Animation
+    @Binding var flag: Bool
+    func body(content: Content) -> some View {
+        content.task(id: on) {
+            // من توقّف رجع إلى مكانه بهدوء لا دفعةً
+            guard on else { if flag { withAnimation(.easeOut(duration: 0.3)) { flag = false } }; return }
+            guard !flag else { return }
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            withAnimation(move) { flag = true }
+        }
+    }
+}
+
+extension View {
+    /// حركةٌ لا تنتهي على ‎flag‎ ما دام ‎on‎
+    func endless(_ move: Animation, _ flag: Binding<Bool>, on: Bool = true) -> some View { modifier(Endless(on: on, move: move, flag: flag)) }
+}
+
+/// نفَسُ الهيكل: يخفت ويعود ما دام ‎on‎
+struct Breath: ViewModifier {
+    let on: Bool
+    var low: Double = 0.45
+    var time: Double = 0.7
+    @State private var dim = false
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    func body(content: Content) -> some View {
+        content
+            .opacity(dim ? low : 1)
+            .endless(.easeInOut(duration: time).repeatForever(autoreverses: true), $dim, on: on && !reduce)
     }
 }

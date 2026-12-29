@@ -296,8 +296,9 @@ struct SummaryWaiting: View {
                 .multilineTextAlignment(.center)
                 .padding(.top, 20)
             HStack(spacing: 9) {
-                Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold)).offset(y: nudge ? -3 : 1)
-                    .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: nudge)
+                Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold))
+                    .offset(y: nudge ? -3 : 1)
+                    .endless(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), $nudge)
                 Text(L("يمكنك من الأعلى اختيار المجلد المطلوب", "Choose a folder from above")).font(.postText(size: 13, weight: .semibold))
                     .multilineTextAlignment(.center)
             }
@@ -305,7 +306,6 @@ struct SummaryWaiting: View {
             .padding(.top, 14).padding(.horizontal, 12)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onAppear { nudge = true }
     }
 
     private var art: some View {
