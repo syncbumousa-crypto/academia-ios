@@ -14,7 +14,7 @@ struct HoursChip: View {
         let total = hours.count
         let i = index % max(total, 1)
         return HStack(spacing: 5) {
-            Text(L("الساعات المكتبيّة", "Office hours")).font(.postText(size: 11, weight: .semibold)).foregroundStyle(cs.label).lineLimit(1)
+            Text(L("الساعات المكتبية", "Office hours")).font(.postText(size: 11, weight: .semibold)).foregroundStyle(cs.label).lineLimit(1)
             Text(verbatim: hours[i].label).font(.postText(size: 11, weight: .heavy)).foregroundStyle(cs.value)
                 .lineLimit(1).contentTransition(.numericText())
             if total > 1 {

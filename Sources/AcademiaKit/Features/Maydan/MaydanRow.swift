@@ -196,6 +196,7 @@ struct MaydanHead: View {
             HStack(alignment: .top, spacing: compact ? 10 : 14) {
                 PostAvatar(post: entry.post, size: compact ? 40 : 46)
                 VStack(alignment: .leading, spacing: 0) {
+                    if entry.post.isPinned, state.draft == nil { PinnedMark().padding(.bottom, 4) }
                     HStack(spacing: 0) {
                         if state.draft == nil { PostNameLine(post: entry.post, compact: compact) { EmptyView() } }
                         else { Text(entry.post.authorName).font(.display(size: compact ? 15 : 16, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1) }

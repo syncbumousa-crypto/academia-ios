@@ -173,19 +173,34 @@ enum ImageLoader {
     }
 }
 
+/// وجهُ من لا صورةَ له كالموقع (‎FLAT_AVATAR‎): قرصٌ خافتٌ فيه رأسٌ وكتفان
+struct FlatFace: View {
+    @Environment(\.theme) private var theme
+    let size: CGFloat
+    var body: some View {
+        Circle().fill(theme.ink.opacity(theme.isDark ? 0.18 : 0.10))
+            .overlay { Image(systemName: "person.fill").resizable().scaledToFit().foregroundStyle(theme.ink.opacity(0.8)).frame(width: size * 0.7, height: size * 0.7).offset(y: size * 0.1) }
+            .frame(width: size, height: size).clipShape(Circle())
+    }
+}
+
 /// صورة المساهم: صورته أو حرفه الأول على لونٍ من لوحة المجموعات
 struct AvatarView: View {
     @Environment(\.theme) private var theme
     let name: String?
     let img: String?
     var size: CGFloat = 32
+    /// الدكاترة: من لا صورةَ له وجهٌ لا حرف
+    var flat = false
 
     var body: some View {
         let initial = String((name ?? "؟").prefix(1))
         let color = Theme.folderColors[(name ?? "").unicodeScalars.reduce(0) { $0 &+ Int($1.value) } % Theme.folderColors.count]
         ZStack {
-            Circle().fill(color.opacity(0.9))
-            Text(initial).font(.plex(size: size * 0.42, weight: .bold)).foregroundStyle(.white)
+            if flat { FlatFace(size: size) } else {
+                Circle().fill(color.opacity(0.9))
+                Text(initial).font(.plex(size: size * 0.42, weight: .bold)).foregroundStyle(.white)
+            }
             if let url = APIClient.assetURL(img) {
                 RemoteImage(url: url) { Color.clear }.clipShape(Circle())
             }

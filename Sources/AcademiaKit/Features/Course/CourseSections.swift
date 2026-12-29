@@ -24,7 +24,7 @@ struct CourseSections: View {
     @State private var showDocFilters = false
     @State private var lab = false
     @State private var showGroups = false
-    @State private var sort: CourseStore.Sort = .best
+    @State private var sort: CourseStore.Sort = .newest   // كالموقع (‎cmSort‎)
     /// مساهمتي وهي تُكتب: بطاقةٌ في أوّل القائمة
     @State private var draft: EditDraft? = nil
     @State private var pack: MaydanDraft? = nil

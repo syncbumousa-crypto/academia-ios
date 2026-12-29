@@ -793,7 +793,7 @@ private struct DoctorEdit: View {
             }
         } label: {
             EditChip(label: L("الدكتور", "Instructor")) {
-                AvatarView(name: now?.name ?? draft.text("n"), img: now?.img, size: 22)
+                AvatarView(name: now?.name ?? draft.text("n"), img: now?.img, size: 22, flat: true)
                 Text(now?.name ?? draft.text("n")).lineLimit(1)
                 Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(theme.ink.opacity(0.5))
             }

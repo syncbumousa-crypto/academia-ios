@@ -95,7 +95,7 @@ struct NookDoctorWide: View {
         let e = doctor.entry, mood = NookOffice(e.hours, now: now).mood
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 11) {
-                AvatarView(name: e.name, img: doctor.img, size: 48)
+                AvatarView(name: e.name, img: doctor.img, size: 48, flat: true)
                     .overlay(Circle().strokeBorder(tone(mood), lineWidth: 2))
                     .overlay(alignment: .bottomTrailing) { Circle().fill(tone(mood)).frame(width: 13, height: 13).overlay(Circle().strokeBorder(theme.isDark ? theme.surface : .white, lineWidth: 2)) }
                 VStack(alignment: .leading, spacing: 3) {

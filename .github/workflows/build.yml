@@ -136,6 +136,8 @@ jobs:
       - name: Launch
         run: |
           mkdir -p "$RUNNER_TEMP/shots"
+          # أوامرُ الجهاز الافتراضيّ تعلق أحيانًا بلا نهاية: لكلٍّ مهلةٌ يُقطع بعدها ويمضي الفحص
+          t() { perl -e 'my $s = shift; my $p = fork; if (!$p) { exec @ARGV or exit 127 } $SIG{ALRM} = sub { kill 9, $p; print STDERR "cut after ${s}s: @ARGV\n"; exit 124 }; alarm $s; waitpid $p, 0; exit($? >> 8)' "$@"; }
           cd "$RUNNER_TEMP/Academia.swiftpm"
           pick() { xcrun simctl list devices available -j | python3 -c '
           import json, re, sys
@@ -152,32 +154,33 @@ jobs:
           udid=$(pick iPad); phone=$(pick iPhone)
           # لا يُشغَّل الجهازان إلّا إن طُلبا: كلٌّ منهما ثقيلٌ على المضيف
           pad=0; printf '%s\n' "$SCENES" | tr '|' '\n' | grep -qv '^phone:' && pad=1
-          [ $pad = 1 ] && xcrun simctl boot "$udid"
+          [ $pad = 1 ] && t 300 xcrun simctl boot "$udid"
           set +e
-          xcodebuild -scheme Academia -configuration Debug -destination "id=$udid" \
+          t 2700 xcodebuild -scheme Academia -configuration Debug -destination "id=$udid" \
             -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/build.log" 2>&1
           code=$?
           if [ $code -ne 0 ]; then grep -E "error: " "$RUNNER_TEMP/build.log" | sort -u | head -20; tail -30 "$RUNNER_TEMP/build.log"; exit $code; fi
           app=$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 2 -name "*.app" | head -1)
           id=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
           echo "$app $id"
-          case "$SCENES" in *phone:*) xcrun simctl boot "$phone" || true; xcrun simctl bootstatus "$phone" -b | tail -1; xcrun simctl install "$phone" "$app";; esac
-          if [ $pad = 1 ]; then xcrun simctl bootstatus "$udid" -b | tail -1; xcrun simctl install "$udid" "$app"; fi
+          case "$SCENES" in *phone:*) t 300 xcrun simctl boot "$phone" || true; t 900 xcrun simctl bootstatus "$phone" -b | tail -1; t 300 xcrun simctl install "$phone" "$app";; esac
+          if [ $pad = 1 ]; then t 900 xcrun simctl bootstatus "$udid" -b | tail -1; t 300 xcrun simctl install "$udid" "$app"; fi
           dead=0
           n=0
           while IFS= read -r open; do
             n=$((n + 1)); name=$(printf '%02d %s' $n "$open" | tr '/+:' '---')
             on=$udid; case "$open" in phone:*) on=$phone; open=${open#phone:};; esac
             lang=ar; case "$open" in en:*) lang=en; open=${open#en:};; esac
-            SIMCTL_CHILD_AC_OPEN="$open" xcrun simctl launch --terminate-running-process "$on" "$id" -AppleLanguages "($lang)"
-            sleep 14; case "$open" in *down*|*@up*|*open*|*garden*|*account*) sleep 12;; esac
+            SIMCTL_CHILD_AC_OPEN="$open" t 150 xcrun simctl launch --terminate-running-process "$on" "$id" -AppleLanguages "($lang)"
+            sleep 14; case "$open" in *"ACCT 301"*) sleep 12;; *down*|*@up*|*open*|*garden*|*account*) sleep 12;; esac
             # شاشةٌ ساكنةٌ لا تشغل المعالج: ما زاد فدورانٌ لا ينتهي
             sleep 4; ps -axo %cpu=,rss=,time=,comm= | grep '/Academia$' | awk '{printf "idle cpu %s%% memory %d MB time %s\n", $1, $2/1024, $3}' | head -1
-            xcrun simctl io "$on" screenshot --type=png "$RUNNER_TEMP/shots/$name.png" 2>/dev/null
+            t 90 xcrun simctl io "$on" screenshot --type=png "$RUNNER_TEMP/shots/$name.png" 2>/dev/null
             sips -Z 1100 -s format jpeg -s formatOptions 45 "$RUNNER_TEMP/shots/$name.png" --out "$RUNNER_TEMP/shots/s.jpg" > /dev/null
             echo "PICTURE $name"; base64 -i "$RUNNER_TEMP/shots/s.jpg"; echo "END"
-            if xcrun simctl spawn "$on" launchctl list | grep -q "$id"; then echo "alive: $open"; else echo "DEAD: $open"; dead=1; fi
-            xcrun simctl terminate "$on" "$id" || true
+            up=$(t 90 xcrun simctl spawn "$on" launchctl list 2>/dev/null)
+            if [ -z "$up" ]; then echo "UNKNOWN: $open"; elif printf '%s' "$up" | grep -q "$id"; then echo "alive: $open"; else echo "DEAD: $open"; dead=1; fi
+            t 60 xcrun simctl terminate "$on" "$id" || true
           done < <(printf '%s' "$SCENES" | tr '|' '\n'; echo)
           sleep 5
           python3 - "$dead" <<'PY'

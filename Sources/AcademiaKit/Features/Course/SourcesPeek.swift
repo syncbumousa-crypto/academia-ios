@@ -49,7 +49,7 @@ struct SourcesPeek: View {
             if !data.words.isEmpty {
                 ClampedText(text: data.words, lines: 2, size: hSize == .compact ? 15 : 17, lineSpacing: hSize == .compact ? 5 : 12, expanded: $expanded)
             } else if title.isEmpty && data.tree.isEmpty {
-                Text(L("لا توجد معلومات", "No data")).font(.postText(size: 13)).foregroundStyle(theme.inkSoft)
+                Text(L("لا توجد معلومات بعد", "No information yet")).font(.postText(size: 14)).foregroundStyle(theme.inkSoft)
             }
         }
         .quickLookPreview($preview)

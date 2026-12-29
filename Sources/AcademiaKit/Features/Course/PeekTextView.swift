@@ -29,7 +29,7 @@ struct PeekProse: View {
                 let last = i == text.paras.count - 1
                 if let m = p.marker {
                     HStack(alignment: .firstTextBaseline, spacing: 0) {
-                        Text(verbatim: m).font(.postText(size: m == "•" ? size : size * 0.92, weight: .semibold)).foregroundStyle(theme.inkSoft)
+                        Text(verbatim: m).font(.postText(size: size, weight: m == "•" ? .semibold : .regular)).foregroundStyle(theme.ink)
                             .frame(width: Self.indent(size), alignment: .leading)
                         words(p, last)
                     }

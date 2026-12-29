@@ -50,15 +50,7 @@ struct PostCard: View {
         return HStack(alignment: .top, spacing: compact ? 10 : 14) {
             PostAvatar(post: post, size: compact ? 40 : 46)
             VStack(alignment: .leading, spacing: compact ? 6 : 5) {
-                if post.isPinned {
-                    HStack(spacing: 3) {
-                        Image(systemName: "pin.fill").font(.system(size: 8, weight: .bold))
-                        Text(L("مثبّتة", "Pinned")).font(.postText(size: 10.5, weight: .heavy))
-                    }
-                    .foregroundStyle(theme.gold)
-                    .padding(.horizontal, 7).frame(height: 18)
-                    .background(RoundedRectangle(cornerRadius: 7).fill(theme.gold.opacity(0.16)))
-                }
+                if post.isPinned { PinnedMark() }
                 meta(ask)
                 switch post.section ?? .info {
                 case .abs: AbsPeek(data: absD)
@@ -116,6 +108,20 @@ struct PostCard: View {
 }
 
 // MARK: - قطعٌ يشترك فيها كلُّ صفِّ مساهمة (المادة والدكاترة و… و«الميدان»)
+
+/// «مثبّتة»: فوق الاسم في كلّ الأقسام
+struct PinnedMark: View {
+    @Environment(\.theme) private var theme
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "pin.fill").font(.system(size: 8, weight: .bold))
+            Text(L("مثبّتة", "Pinned")).font(.postText(size: 10.5, weight: .heavy))
+        }
+        .foregroundStyle(theme.gold)
+        .padding(.horizontal, 7).frame(height: 18)
+        .background(RoundedRectangle(cornerRadius: 7).fill(theme.gold.opacity(0.16)))
+    }
+}
 
 /// الاسم ثمّ «• قبل …» (يُبدَّل بالتاريخ الكامل بالضغط)
 struct PostNameLine<Trailing: View>: View {
@@ -345,7 +351,7 @@ struct DoctorEntryRow: View {
                     Button(action: openDr) {
                         // الدكتور: صورته الدائريّة الصغيرة يمين اسمه داخل الكبسولة (‎.dr-badge‎)
                         HStack(spacing: 5) {
-                            AvatarView(name: group.name, img: group.img, size: 17)
+                            AvatarView(name: group.name, img: group.img, size: 17, flat: true)
                             Text(group.name).font(.postText(size: 11, weight: .heavy)).foregroundStyle(cs.value).lineLimit(1)
                         }
                         .calmChip(dark: theme.isDark)
@@ -445,7 +451,7 @@ struct InfoPeek: View {
         if let l = data.langLabel { c.append((L("لغة المادة", "Language"), l, nil)) }
         if let t = data.typeLabel { c.append((L("نوعية المادة", "Course type"), t, nil)) }
         if let r = data.rel, r > 0 { c.append((L("نسبة الترابط بالمنهج", "Curriculum connection"), "\(r)%", nil)) }
-        if data.topics > 0 { c.append((L("مواضيع المادة", "Course topics"), L("\(data.topics) موضوع", "\(data.topics) topics"), nil)) }
+        if data.topics > 0 { c.append((L("مواضيع المادة", "Course topics"), L("موضوع", data.topics == 1 ? "topic" : "topics"), nil)) }
         return c
     }
 
@@ -465,7 +471,7 @@ struct InfoPeek: View {
                         // الكتاب والمواضيع يُضغطان (منبثقة)، واللغة والنوعيّة والترابط كلمةٌ تُقرأ في مكانها كالموقع
                         let kind: InfoPopKind? = c.0 == nil ? .book : (c.0 == L("مواضيع المادة", "Course topics") ? .topics : nil)
                         if let kind {
-                            Button { var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { pop = kind } } label: { chip(c.0, c.1, c.2) }
+                            Button { var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { pop = kind } } label: { chip(c.0, c.1, c.2, beads: kind == .topics ? data.topics : nil) }
                                 .buttonStyle(.plain)
                         } else {
                             chip(c.0, c.1, c.2)
@@ -487,7 +493,7 @@ struct InfoPeek: View {
     }
 
     /// الكبسولة الذهبيّة (‎.peek-chip--mat‎): ذهبٌ بحبرٍ كحليّ، عنوانٌ خفيفٌ وقيمةٌ عريضة
-    private func chip(_ label: String?, _ value: String, _ img: String?) -> some View {
+    private func chip(_ label: String?, _ value: String, _ img: String?, beads: Int? = nil) -> some View {
         HStack(spacing: 5) {
             if let img, let url = APIClient.assetURL(img) {
                 RemoteImage(url: url) { Color(hex: 0x2c5e65) }
@@ -497,6 +503,7 @@ struct InfoPeek: View {
                 Image(systemName: "book.closed.fill").font(.system(size: 10))
             }
             if let label { Text(label).font(.postText(size: 11, weight: .semibold)).foregroundStyle(CalmChipStyle(dark: theme.isDark).label) }
+            if let n = beads { Text(verbatim: "\(n)").font(.postText(size: 9.5, weight: .heavy)).foregroundStyle(Color(hex: 0x14233f)).frame(minWidth: 17, minHeight: 17).background(Circle().fill(Color(hex: 0xe1c172))) }
             if !value.isEmpty { Text(value).font(.postText(size: 11, weight: .heavy)).foregroundStyle(CalmChipStyle(dark: theme.isDark).value).lineLimit(1).truncationMode(.tail) }
         }
         .foregroundStyle(CalmChipStyle(dark: theme.isDark).value)
@@ -648,7 +655,7 @@ struct DoctorFiltersSheet: View {
                     Image(systemName: "person.2.fill").font(.system(size: 13)).foregroundStyle(theme.inkSoft).frame(width: 32, height: 32)
                         .background(Circle().fill(theme.ink.opacity(0.08)))
                 } else {
-                    AvatarView(name: name, img: img, size: 32)
+                    AvatarView(name: name, img: img, size: 32, flat: true)
                 }
                 Text(name).font(.postText(size: 14, weight: on ? .bold : .semibold)).foregroundStyle(theme.ink).lineLimit(1)
                 // التقييم لمن عليه مساهمةٌ فيها تقييم وحده
@@ -1078,7 +1085,7 @@ struct DoctorPopup: View {
                         } trailing: { CopyButton(text: e, size: .small).frame(width: 32, height: 32) }
                     }
                     if !entry.hours.isEmpty {
-                        row(L("الساعات المكتبيّة", "Office hours"), top: true) {
+                        row(L("الساعات المكتبية", "Office hours"), top: true) {
                             VStack(alignment: .leading, spacing: 3) { ForEach(entry.hours, id: \.self) { Text(verbatim: $0.label) } }
                         } trailing: { EmptyView() }
                     }
@@ -1204,7 +1211,7 @@ struct AbsPeek: View {
                     if data.late > 0 { Button { open(1) } label: { lateChip }.buttonStyle(.plain) }
                 }
             } else {
-                Text(L("لا توجد معلومات", "No data")).font(.postText(size: 13)).foregroundStyle(theme.inkSoft)
+                Text(L("لا توجد معلومات بعد", "No information yet")).font(.postText(size: 14)).foregroundStyle(theme.inkSoft)
             }
         }
         .fullScreenCover(item: Binding(get: { pop.map { PopID(id: $0) } }, set: { pop = $0?.id })) { p in

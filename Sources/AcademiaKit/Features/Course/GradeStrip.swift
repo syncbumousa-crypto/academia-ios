@@ -15,6 +15,7 @@ struct GradeChip: View {
                 .foregroundStyle(cs.label.opacity(0.85)).fixedSize()
             if items.isEmpty {
                 Text(verbatim: "—").font(.postText(size: 11, weight: .heavy)).foregroundStyle(cs.value)
+                Spacer(minLength: 0)
             } else {
                 GradeStrip(items: items, rtl: rtl, labelColor: cs.value, mutedColor: cs.label, dark: theme.isDark)
                     .frame(maxWidth: .infinity)
