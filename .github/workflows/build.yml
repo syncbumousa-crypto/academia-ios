@@ -150,7 +150,9 @@ jobs:
                   if best is None or k > best[0]: best = (k, x["udid"])
           print(best[0], file=sys.stderr); print(best[1])' "$1"; }
           udid=$(pick iPad); phone=$(pick iPhone)
-          xcrun simctl boot "$udid" || true
+          # لا يُشغَّل الجهازان إلّا إن طُلبا: كلٌّ منهما ثقيلٌ على المضيف
+          pad=0; printf '%s\n' "$SCENES" | tr '|' '\n' | grep -qv '^phone:' && pad=1
+          [ $pad = 1 ] && xcrun simctl boot "$udid"
           set +e
           xcodebuild -scheme Academia -configuration Debug -destination "id=$udid" \
             -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/build.log" 2>&1
@@ -160,8 +162,7 @@ jobs:
           id=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
           echo "$app $id"
           case "$SCENES" in *phone:*) xcrun simctl boot "$phone" || true; xcrun simctl bootstatus "$phone" -b | tail -1; xcrun simctl install "$phone" "$app";; esac
-          xcrun simctl bootstatus "$udid" -b | tail -1
-          xcrun simctl install "$udid" "$app"
+          if [ $pad = 1 ]; then xcrun simctl bootstatus "$udid" -b | tail -1; xcrun simctl install "$udid" "$app"; fi
           dead=0
           n=0
           while IFS= read -r open; do
@@ -170,6 +171,8 @@ jobs:
             lang=ar; case "$open" in en:*) lang=en; open=${open#en:};; esac
             SIMCTL_CHILD_AC_OPEN="$open" xcrun simctl launch --terminate-running-process "$on" "$id" -AppleLanguages "($lang)"
             sleep 14; case "$open" in *down*|*@up*|*open*|*garden*|*account*) sleep 12;; esac
+            # شاشةٌ ساكنةٌ لا تشغل المعالج: ما زاد فدورانٌ لا ينتهي
+            sleep 4; ps -axo %cpu=,rss=,time=,comm= | grep '/Academia$' | awk '{printf "idle cpu %s%% memory %d MB time %s\n", $1, $2/1024, $3}' | head -1
             xcrun simctl io "$on" screenshot --type=png "$RUNNER_TEMP/shots/$name.png" 2>/dev/null
             sips -Z 1100 -s format jpeg -s formatOptions 45 "$RUNNER_TEMP/shots/$name.png" --out "$RUNNER_TEMP/shots/s.jpg" > /dev/null
             echo "PICTURE $name"; base64 -i "$RUNNER_TEMP/shots/s.jpg"; echo "END"
