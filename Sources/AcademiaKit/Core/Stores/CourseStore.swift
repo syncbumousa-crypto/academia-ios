@@ -20,7 +20,7 @@ final class CourseStore {
         self.community = community
         self.key = key
         if let cached = DiskCache.load([Post].self, key: "posts.\(community.rawValue).\(key)") {
-            posts = cached + DemoPosts.posts(key)
+            posts = cached + DemoPosts.ready(key)
         }
         dislikes = Set(LocalPrefs.get("dislikes", as: [String].self) ?? [])
     }
@@ -28,9 +28,11 @@ final class CourseStore {
     func load(force: Bool = false) async {
         if loading || (loaded && !force) { return }
         loading = true; defer { loading = false }
+        let demo = await DemoPosts.load(key)
+        if !demo.isEmpty, !posts.contains(where: { DemoPosts.owns($0.id) }) { posts += demo }
         do {
             let r: PostsResponse = try await APIClient.shared.json(.init(path: "/posts", query: [.init(name: "code", value: key)], community: community))
-            posts = r.posts + DemoPosts.posts(key)
+            posts = r.posts + DemoPosts.ready(key)
             loaded = true
             fetched = .now
             error = nil
@@ -59,7 +61,7 @@ final class CourseStore {
             let am = a.uid != nil && a.uid == me, bm = b.uid != nil && b.uid == me
             if am != bm { return am }
             // مساهمات المعاينة (🧪) أوّلًا فلا تضيع بين الحقيقيّة
-            let ad = a.id.hasPrefix("demo-"), bd = b.id.hasPrefix("demo-")
+            let ad = DemoPosts.owns(a.id), bd = DemoPosts.owns(b.id)
             if ad != bd { return ad }
             if a.isPinned != b.isPinned { return a.isPinned }
             switch sort {
@@ -89,6 +91,8 @@ final class CourseStore {
     }
 
     var doctors: [DoctorGroup] { DoctorGroup.group(posts) }
+    /// من يُكتب عنه: دكاترةُ المادة حقًّا — والمخترعون في العيّنات لا يدخلون مساهمةً ولا ركنًا يُحفظ في الحساب
+    var teachers: [DoctorGroup] { DoctorGroup.group(posts.filter { !DemoPosts.owns($0.id) }) }
 
     func mine(_ sec: PostSection, me: String?) -> Post? {
         guard let me else { return nil }
@@ -101,6 +105,13 @@ final class CourseStore {
     // MARK: التفاعل
 
     func toggleLike(_ post: Post) async throws {
+        if DemoPosts.owns(post.id) {
+            guard let i = posts.firstIndex(where: { $0.id == post.id }) else { return }
+            posts[i].liked.toggle()
+            posts[i].likes = max(0, (posts[i].likes ?? 0) + (posts[i].liked ? 1 : -1))
+            DemoPosts.keep(posts[i], key)
+            return
+        }
         struct B: Encodable { let id: String }
         let r: LikeResponse = try await APIClient.shared.json(.init(method: .post, path: "/likes", body: APIClient.body(B(id: post.id)), community: community))
         if let i = posts.firstIndex(where: { $0.id == post.id }) {
@@ -153,21 +164,5 @@ final class CourseStoreCache {
         let s = CourseStore(community: community, key: key)
         stores[k] = s
         return s
-    }
-}
-
-
-/// مساهماتٌ وهميّة للتجربة (إسلامي 111): في التطبيق وحده — لا تُرسل للموقع ولا يراها أحد غيرك.
-/// تُطفأ بـ‎UserDefaults "demo.posts" = false‎ أو بحذف الملف
-enum DemoPosts {
-    nonisolated(unsafe) private static var memo: [Post]?
-    static func posts(_ key: String) -> [Post] {
-        guard key == "IAS 111", UserDefaults.standard.object(forKey: "demo.posts") as? Bool ?? true else { return [] }
-        if let memo { return memo }
-        guard let u = Bundle.app.url(forResource: "demo-IAS111", withExtension: "json"),
-              let d = try? Data(contentsOf: u),
-              let r = try? JSONDecoder().decode(PostsResponse.self, from: d) else { memo = []; return [] }
-        memo = r.posts
-        return r.posts
     }
 }

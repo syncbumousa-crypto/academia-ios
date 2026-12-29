@@ -257,7 +257,7 @@ struct NookFacts {
         guard !id.isEmpty else { return nil }
         let rows = store.mine(.doc, me: me)?.data?["docs"]?.array ?? []
         let mine = rows.first { $0["id"]?.string == id }.map { DoctorEntry($0, fallbackID: id) }
-        let group = store.doctors.first { g in g.key == mine?.key || g.entries.contains { $0.entry.id == id } }
+        let group = store.teachers.first { g in g.key == mine?.key || g.entries.contains { $0.entry.id == id } }
         if let mine { return Doctor(entry: mine, img: mine.img?.isEmpty == false ? mine.img : group?.img, rating: group?.averageRating) }
         guard let g = group else { return nil }
         return Doctor(entry: DoctorEntry(.object(["id": .string(id), "n": .string(g.name)]), fallbackID: id), img: g.img, rating: g.averageRating)

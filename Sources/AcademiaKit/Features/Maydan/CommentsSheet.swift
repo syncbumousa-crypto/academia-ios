@@ -13,6 +13,10 @@ final class CommentsStore {
     init(community: Community, postID: String) { self.community = community; self.postID = postID }
 
     func load() async {
+        if DemoPosts.owns(postID) {      // تعليقاتُ العيّنة في متنها، وما يُضاف إليها يبقى هنا
+            if !loaded { all = DemoPosts.comments(postID); loaded = true }
+            return
+        }
         do {
             let r: CommentsResponse = try await APIClient.shared.json(.init(path: "/comments", query: [.init(name: "pid", value: postID)], community: community))
             all = r.comments
@@ -23,7 +27,11 @@ final class CommentsStore {
     func count(_ nid: String) -> Int { all.filter { $0.nid == nid }.count }
     func thread(_ nid: String) -> [Comment] { all.filter { $0.nid == nid }.sorted { ($0.ts?.value ?? 0) < ($1.ts?.value ?? 0) } }
 
-    func post(nid: String, text: String, parent: String?) async throws {
+    func post(nid: String, text: String, parent: String?, by me: PublicUser?) async throws {
+        if DemoPosts.owns(postID) {
+            all.append(Comment(id: "demo-c\(all.count)", nid: nid, parent: parent, uid: me?.id, txt: String(text.prefix(2000)), ts: FlexInt(Stamp.ms()), name: me?.name, img: me?.img))
+            return
+        }
         struct B: Encodable { let id: String; let pid: String; let nid: String; let txt: String; let parent: String? }
         let id = "c" + String(UInt64.random(in: 1...UInt64.max), radix: 36)
         _ = try await APIClient.shared.data(.init(method: .post, path: "/comments",
@@ -33,13 +41,20 @@ final class CommentsStore {
     }
 
     func toggleLike(_ c: Comment) async {
+        if DemoPosts.owns(postID) {
+            guard let i = all.firstIndex(where: { $0.id == c.id }) else { return }
+            let on = all[i].mine?.bool != true
+            all[i].mine = .bool(on)
+            all[i].lk = .number(Double(max(0, (all[i].lk?.int ?? 0) + (on ? 1 : -1))))
+            return
+        }
         struct B: Encodable { let id: String }
         _ = try? await APIClient.shared.data(.init(method: .post, path: "/comments/like", body: APIClient.body(B(id: c.id)), community: community))
         await load()
     }
 
     func delete(_ c: Comment) async {
-        _ = try? await APIClient.shared.data(.init(method: .delete, path: "/comments", query: [.init(name: "id", value: c.id)], community: community))
+        if !DemoPosts.owns(postID) { _ = try? await APIClient.shared.data(.init(method: .delete, path: "/comments", query: [.init(name: "id", value: c.id)], community: community)) }
         all.removeAll { $0.id == c.id || $0.parent == c.id }
     }
 }
@@ -121,7 +136,7 @@ struct CommentsSheet: View {
                         guard !t.isEmpty else { return }
                         text = ""
                         Task {
-                            do { try await store.post(nid: nid, text: t, parent: replyTo?.id); replyTo = nil; error = nil }
+                            do { try await store.post(nid: nid, text: t, parent: replyTo?.id, by: model.session.user); replyTo = nil; error = nil }
                             catch { self.error = (error as? LocalizedError)?.errorDescription; text = t }
                         }
                     } label: {

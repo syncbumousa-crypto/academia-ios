@@ -347,7 +347,7 @@ struct MaydanFoot: View {
 
     private var bank: some View {
         let xs = roots
-        let leaves = xs.leaves.count
+        let leaves = state.readable(xs.leaves).count
         let folders = xs.reduce(0) { $0 + $1.folderCount }
         let none = leaves == 0
         return HStack(spacing: 0) {
@@ -365,7 +365,7 @@ struct MaydanFoot: View {
             split
             button(L("اختبر نفسك", "Test yourself"), "test", theme.pack.gold) {
                 let title = xs.count == 1 ? xs[0].title : (entry.pack.title ?? L("بنك الأسئلة", "Question bank"))
-                exam = ExamLaunch(entry, code: code, title: title, items: xs.leaves.compactMap(ExamItem.init))
+                exam = ExamLaunch(entry, code: code, title: title, items: state.readable(xs.leaves).compactMap(ExamItem.init))
             }
             .disabled(none).opacity(none ? 0.35 : 1)
             split

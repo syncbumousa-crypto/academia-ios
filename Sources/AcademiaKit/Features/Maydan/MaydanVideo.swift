@@ -4,6 +4,7 @@ import WebKit
 /// لوحُ الشروح: شجرتُها، والمشغّلُ بجانبها إن اتّسع اللوح وفوقَها إن ضاق
 struct VideoPane: View {
     @Environment(\.theme) private var theme
+    @Environment(\.openURL) private var openURL
     let entry: MaydanEntry
     let state: MaydanState
     let community: Community
@@ -40,6 +41,7 @@ struct VideoPane: View {
     private func tree(_ s: CGSize, head: CGFloat = 14) -> some View {
         PackTree(area: .videos, nodes: entry.pack.videos, state: state, community: community, size: s, touch: touch, foot: foot, head: head) { n in
             guard case .video(let v) = n else { return }
+            if let page = VideoSource.outside(v.url) { openURL(page); return }      // صفحةٌ لا مقطع: تُفتح خارجًا كالموقع
             withAnimation(Motion.pane) { state.playing = state.playing == v.id ? nil : v.id }
         }
         .frame(width: s.width, height: s.height)
@@ -109,6 +111,13 @@ enum VideoSource: Hashable {
         if raw.count == 11, raw.range(of: #"^[A-Za-z0-9_-]{11}$"#, options: .regularExpression) != nil { self = .youtube(raw); return }
         guard let u = APIClient.assetURL(raw) else { return nil }
         self = .file(u)
+    }
+
+    /// رابطٌ ليس ليوتيوب ولا لملفّ مقطع: صفحةٌ لا يشغّلها المشغّل
+    static func outside(_ raw: String?) -> URL? {
+        guard case .file(let u)? = VideoSource(raw), u.scheme?.hasPrefix("http") == true, u.host != APIClient.site.host, !u.absoluteString.hasPrefix(APIClient.functionsRoot),
+              !["mp4", "mov", "m4v", "webm", "m3u8", "mp3", "m4a"].contains(u.pathExtension.lowercased()) else { return nil }
+        return u
     }
 }
 

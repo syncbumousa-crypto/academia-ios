@@ -43,7 +43,9 @@ struct TreeRow: Identifiable, Equatable {
         a.id == b.id && a.depth == b.depth && a.up == b.up && a.down == b.down && a.rails == b.rails && a.top == b.top && a.bottom == b.bottom && a.ringed == b.ringed
     }
 
-    static func build(_ nodes: [PackNode], metrics m: TreeMetrics, folded: (String) -> Bool) -> [TreeRow] {
+    /// ‎tip‎: ورقةٌ مقفلةٌ يُرى تحتها بكم تُفتح
+    static let tipHeight: CGFloat = 32
+    static func build(_ nodes: [PackNode], metrics m: TreeMetrics, tip: String? = nil, folded: (String) -> Bool) -> [TreeRow] {
         var out: [TreeRow] = []
         func walk(_ ns: [PackNode], _ depth: Int, _ rails: [Int]) {
             let ringed = depth == 0 || ns.contains(where: \.isFolder)
@@ -66,6 +68,7 @@ struct TreeRow: Identifiable, Equatable {
             out[i - 1].bottom = gap / 2
             out[i].top = gap / 2
         }
+        if let i = out.firstIndex(where: { $0.id == tip }) { out[i].bottom += tipHeight }
         return out
     }
 }
@@ -88,7 +91,7 @@ struct PackTree: View {
         let m = TreeMetrics(width: size.width, touch: touch)
         let study = model.study(community)
         let stats = state.stats(area, study: study)
-        let rows = TreeRow.build(nodes, metrics: m) { state.isFolded(area, $0) }
+        let rows = TreeRow.build(nodes, metrics: m, tip: state.tip) { state.isFolded(area, $0) }
         ScrollView(.vertical, showsIndicators: false) {
             LazyVStack(spacing: 0) {
                 ForEach(rows) { r in
@@ -116,10 +119,14 @@ struct TreeRowView: View {
 
     private var rtl: Bool { L10n.current == .ar }
     private func x(_ s: CGFloat) -> CGFloat { rtl ? m.width - s : s }
+    /// المدفوع: حالُه، وهل أُقفل كلُّه
+    private var spot: PackLock.Spot? { state.entry.pack.lock?.spots[row.id] }
+    private var shut: Bool { spot?.isShut == true }
 
     var body: some View {
         let d = row.depth
-        let h = row.top + row.bottom
+        let tipped = state.tip == row.id
+        let h = row.top + row.bottom - (tipped ? TreeRow.tipHeight : 0)
         let folder = row.node.isFolder
         let ink = theme.pack
         // الورقةُ تحت مجلدها: محاذيةٌ لأيقونته — وبجانب المجلدات في خانتها مثلَها
@@ -135,14 +142,16 @@ struct TreeRowView: View {
                     .popover(isPresented: $fan) { StageFan(stat: stat, timed: timed, title: row.node.title).presentationCompactAdaptation(.popover) }
                     .offset(x: x(m.ring(d)) - 17, y: row.top - 17)
             }
-            GripBox(state: state.pickState(row.node), leaf: !folder)
+            GripBox(state: state.pickState(row.node), leaf: !folder, tick: !shut)
+                .opacity(shut ? 0.38 : 1)
                 .frame(width: 32, height: min(h, 40)).contentShape(Rectangle())
+                .allowsHitTesting(!shut)
                 .onTapGesture { state.togglePick(row.node); state.focus = area }
                 .offset(x: x(grip) - 16, y: row.top - min(h, 40) / 2)
                 .accessibilityElement().accessibilityAddTraits(.isButton)
                 .accessibilityLabel(L("تحديد \(row.node.title)", "Select \(row.node.title)"))
             if folder {
-                TreeTriangle(open: !state.isFolded(area, row.id), rtl: rtl).fill(ink.tri)
+                TreeTriangle(open: !state.isFolded(area, row.id), rtl: rtl).fill(ink.tri.opacity(shut ? 0.4 : 1))
                     .frame(width: 18, height: 18)
                     .offset(x: x(m.tri(d)) - 9, y: row.top - 9)
                     .allowsHitTesting(false)
@@ -152,18 +161,27 @@ struct TreeRowView: View {
                 .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
                 .offset(x: rtl ? 12 : start, y: row.top - 14)
                 .allowsHitTesting(false)
+            if tipped, let p = spot?.price {
+                LockOffer(price: p, state: state)
+                    .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
+                    .frame(width: max(40, m.width - start - 12), alignment: rtl ? .trailing : .leading)
+                    .offset(x: rtl ? 12 : start, y: h - 1)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
         }
-        .frame(width: m.width, height: h, alignment: .topLeading)
+        .frame(width: m.width, height: h + (tipped ? TreeRow.tipHeight : 0), alignment: .topLeading)
         .background(alignment: .topLeading) {
             // كلُّ الصفّ بعد المربّع يُلمس
             Color.clear.contentShape(Rectangle())
                 .frame(width: max(40, m.width - grip - 14), height: h)
                 .offset(x: rtl ? 0 : grip + 14)
                 .onTapGesture {
-                    if folder { withAnimation(.smooth(duration: 0.3)) { state.toggleFold(area, row.id) } } else { onLeaf() }
+                    if folder { withAnimation(.smooth(duration: 0.3)) { state.toggleFold(area, row.id) } }
+                    else if shut { withAnimation(.smooth(duration: 0.25)) { state.tip = tipped ? nil : row.id } }
+                    else { onLeaf() }
                 }
                 .accessibilityElement().accessibilityAddTraits(.isButton)
-                .accessibilityLabel(row.node.title)
+                .accessibilityLabel(shut && !folder ? L("مقفل، يفتح بالشراء", "Locked, unlocks with purchase") : row.node.title)
         }
         .environment(\.layoutDirection, .leftToRight)
     }
@@ -203,8 +221,10 @@ struct TreeRowView: View {
                     .frame(minWidth: full ? nil : 60, idealWidth: full ? nil : (counts > 0 ? 88 : 60), alignment: .leading)
                 if counts > 0 { smallCounts(all: counts > 1).padding(.leading, 5).padding(.trailing, 4).fixedSize() }
             }
+            .opacity(shut ? 0.4 : 1)
             .frame(height: 24)
             .overlay(alignment: .bottom) { Rectangle().fill(theme.pack.line).frame(height: 1) }
+            LockPills(spot: spot).padding(.leading, 6)
         }
     }
 
@@ -235,23 +255,38 @@ struct TreeRowView: View {
         let picked = state.pickState(row.node) == true
         let gold = theme.pack.gold
         return HStack(spacing: 5) {
-            GlyphIcon(leafGlyph, size: 15).foregroundStyle(gold)
-            Text(row.node.title).font(.postText(size: m.touch ? 13 : 12, weight: .bold)).foregroundStyle(gold)
-                .lineLimit(1).truncationMode(.tail)
-                .frame(maxWidth: m.width > 700 ? 420 : nil, alignment: .leading)
-                .layoutPriority(-1)
-            if case .video(let v) = row.node {
+            GlyphIcon(leafGlyph, size: 15).foregroundStyle(shut ? theme.pack.count.opacity(0.6) : gold)
+            if shut && area == .bank {
+                // سؤالُ البنك المقفل شبح: شريطٌ مموَّهٌ مكانَ عنوانه
+                Capsule().fill(Color(hex: 0x8a96a0).opacity(0.3)).frame(height: 9).frame(minWidth: 24, idealWidth: ghost, maxWidth: ghost).blur(radius: 1.5)
+            } else {
+                Text(row.node.title).font(.postText(size: m.touch ? 13 : 12, weight: .bold)).foregroundStyle(shut ? theme.pack.count.opacity(0.6) : gold)
+                    .lineLimit(1).truncationMode(.tail)
+                    .frame(maxWidth: m.width > 700 ? 420 : nil, alignment: .leading)
+                    .layoutPriority(-1)
+            }
+            if shut {
+                if case .video(let v) = row.node, let s = v.duration { Text(verbatim: Clock.text(s)).font(.postText(size: 11, weight: .semibold)).monospacedDigit().foregroundStyle(theme.pack.count.opacity(0.4)).padding(.leading, 5) }
+            } else if case .video(let v) = row.node {
                 if let s = v.duration { Text(verbatim: Clock.text(s)).font(.postText(size: 11, weight: .semibold)).monospacedDigit().foregroundStyle(theme.pack.count).padding(.leading, 5) }
                 WatchBox(value: PackProgress.shared.watched(v.id)).padding(.leading, 4)
             } else {
                 MyAnswers(record: study.record(recordID)).padding(.leading, 6)
             }
+            LockPills(spot: spot).padding(.leading, 4)
         }
         .padding(.trailing, 6)
         .frame(height: 28)
         .background {
             if picked { RoundedRectangle(cornerRadius: 8, style: .continuous).fill(theme.isDark ? Color.white.opacity(0.1) : Color(hex: 0x14233f).opacity(0.07)).padding(.leading, -5) }
         }
+    }
+
+    /// عرضُ الشبح من معرّفه، فلا تتساوى الأشباح
+    private var ghost: CGFloat {
+        var h: UInt32 = 0
+        for u in row.id.utf16 { h = h &* 33 &+ UInt32(u) }
+        return 70 + CGFloat(h % 90)
     }
 
     private var recordID: String {
@@ -324,6 +359,7 @@ struct GripBox: View {
     @Environment(\.theme) private var theme
     let state: Bool?
     let leaf: Bool
+    var tick = true
     var body: some View {
         let dark = theme.isDark
         let line = dark ? Color.white.opacity(0.24) : Color(hex: 0x14233f).opacity(0.22)
@@ -333,8 +369,10 @@ struct GripBox: View {
                 .fill(state == true ? on : state == nil ? on.opacity(0.35) : .clear)
             RoundedRectangle(cornerRadius: 4.6, style: .continuous)
                 .strokeBorder(state == true ? .clear : state == nil ? on : line, lineWidth: 1.5)
-            CheckMark().stroke(state == true ? (dark ? Color(hex: 0x16262a) : .white) : state == nil ? on : line,
-                               style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round))
+            if tick {
+                CheckMark().stroke(state == true ? (dark ? Color(hex: 0x16262a) : .white) : state == nil ? on : line,
+                                   style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round))
+            }
         }
         .frame(width: 15, height: 15)
         .environment(\.layoutDirection, .leftToRight)

@@ -146,7 +146,10 @@ enum PackCounter {
             }
             return sum
         }
-        out.root = walk(nodes, fill: area == .summary ? 60 : 0)
+        let fill: Double = area == .summary ? 60 : 0
+        out.root = walk(nodes, fill: fill)
+        // والمفاهيمُ خارج المجلدات لها كبسولتُها: «الجذر»
+        out.folders[MaydanState.rootFolder] = walk(nodes.filter { !$0.isFolder }, fill: fill)
         return out
     }
 }
@@ -259,6 +262,11 @@ final class MaydanState {
     var inkBox = LocalPrefs.get("maydan.inkb", as: String.self).flatMap(MarkInk.init) ?? .b
     // الشروح
     var playing: String?
+    // المدفوع: ورقةٌ مقفلةٌ لُمست فيُرى تحتها بكم تُفتح، ونافذةُ الاختيار وما اختير فيها
+    var tip: String?
+    var pricing = false
+    var offer: Offer = .all
+    enum Offer: Equatable { case all, area(PackArea), some(Set<String>) }
     // التحرير: ما يُسمّى الآن، والصفُّ المحدَّد في الجدول (‎h:‎ للترويسة)، والخانةُ التي يُكتب فيها
     var naming: String?
     /// ما حُدِّد من الأشجار بمعرّفه، مجلدًا كان أو ورقة (فالمجلدُ الفارغُ يُحدَّد كذلك)
@@ -486,15 +494,22 @@ final class MaydanState {
     // MARK: التحديد
 
     /// أوراقُ المجلد كلُّها محدَّدة؟ (‎nil‎: بعضُها)
-    func pickState(_ n: PackNode) -> Bool? {
+    /// ما يُختبر فيه مما تحته: المقفلُ لا يُحدَّد
+    private func open(under n: PackNode) -> [String] {
         let ids = n.flatLeaves.map(\.id)
+        guard let l = entry.pack.lock else { return ids }
+        return ids.filter { !l.isShut($0) }
+    }
+
+    func pickState(_ n: PackNode) -> Bool? {
+        let ids = open(under: n)
         guard !ids.isEmpty else { return false }
         let k = ids.filter { picked.contains($0) }.count
         return k == 0 ? false : (k == ids.count ? true : nil)
     }
 
     func togglePick(_ n: PackNode) {
-        let ids = n.flatLeaves.map(\.id)
+        let ids = open(under: n)
         if pickState(n) == true { picked.subtract(ids) } else { picked.formUnion(ids) }
     }
 
@@ -541,24 +556,29 @@ extension CourseStore {
             let videos = p.section == .videos ? p : mate
             used.insert(p.id)
             if let m = mate { used.insert(m.id) }
-            out.append(entry(cards: cards, videos: videos))
+            out.append(entry(cards: cards, videos: videos, mine: me != nil && p.uid == me))
         }
         return out.filter { !$0.pack.isEmpty || ($0.post.uid != nil && $0.post.uid == me) }
     }
 
-    private func entry(cards: Post?, videos: Post?) -> MaydanEntry {
+    private func entry(cards: Post?, videos: Post?, mine: Bool) -> MaydanEntry {
         let main = cards ?? videos!
         let key = [cards, videos].compactMap { p in p.map { "\($0.id)·\($0.updated ?? 0)·\($0.ts ?? 0)" } }.joined(separator: "|")
         let pack: PackData
         if let hit = MaydanPacks.shared.packs[key] { pack = hit }
         else {
             // للشروح وحدَها عنوانُها من منشورها
-            var d = PackData(cards?.data, videosPost: videos?.data, reading: true)
-            if cards == nil { d.title = videos?.data?["title"]?.string }
-            pack = d
-            MaydanPacks.shared.packs[key] = d
+            pack = PackData(cards?.data, videosPost: videos?.data, reading: true)
+            MaydanPacks.shared.packs[key] = pack
         }
-        return MaydanEntry(id: main.id, post: main, videosPost: cards == nil ? nil : videos, pack: pack)
+        // المدفوعُ لغير صاحبه بلا متنه
+        var seen = pack
+        if !mine, let l = pack.paid {
+            let k = key + "|🔒"
+            seen = MaydanPacks.shared.packs[k] ?? pack.sealed(l)
+            MaydanPacks.shared.packs[k] = seen
+        }
+        return MaydanEntry(id: main.id, post: main, videosPost: cards == nil ? nil : videos, pack: seen)
     }
 }
 

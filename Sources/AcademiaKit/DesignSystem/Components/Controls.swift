@@ -135,6 +135,15 @@ enum ImageLoader {
     static var failures: [URL: String] = [:]
 
     static func load(_ url: URL) async -> UIImage? {
+        if url.scheme == "data" {      // صورةٌ في المتن نفسه: تُفكّ ولا تُطلب
+            let raw = url.absoluteString
+            let img = await Task.detached(priority: .userInitiated) { () -> UIImage? in
+                guard let comma = raw.firstIndex(of: ","), let d = Data(base64Encoded: String(raw[raw.index(after: comma)...])) else { return nil }
+                return decode(d)
+            }.value
+            if let img { cache.setObject(img, forKey: url as NSURL) }
+            return img
+        }
         for attempt in 0..<2 {
             if Task.isCancelled { return nil }
             do {
@@ -177,7 +186,7 @@ struct AvatarView: View {
         ZStack {
             Circle().fill(color.opacity(0.9))
             Text(initial).font(.plex(size: size * 0.42, weight: .bold)).foregroundStyle(.white)
-            if let url = APIClient.assetURL(img), !(img ?? "").hasPrefix("data:") {
+            if let url = APIClient.assetURL(img) {
                 RemoteImage(url: url) { Color.clear }.clipShape(Circle())
             }
         }
@@ -325,7 +334,7 @@ final class AccountAvatar {
     func update(_ img: String?) {
         guard img != loadedFor else { return }
         loadedFor = img
-        guard let img, !img.hasPrefix("data:"), let url = APIClient.assetURL(img) else { image = nil; return }
+        guard let url = APIClient.assetURL(img) else { image = nil; return }
         Task {
             guard let (data, _) = try? await URLSession.shared.data(from: url), let raw = UIImage(data: data) else { return }
             guard loadedFor == img else { return }
@@ -474,5 +483,19 @@ struct ClearButton: View {
         .buttonStyle(.plain)
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.4)
+    }
+}
+
+/// أرض ورقة التصنيفات: زجاجٌ مضبَّب بصبغة المجتمع («ليليّ حالك») — يُرى ما خلفه غائمًا
+struct FilterSheetGround: View {
+    @Environment(\.theme) private var theme
+    var body: some View {
+        let dark = theme.isDark
+        ZStack {
+            Rectangle().fill(.ultraThinMaterial)
+            Color(hex: 0x0a1a1f).opacity(dark ? 0.74 : 0.36)
+            theme.tint.opacity(dark ? 0.10 : 0.12)
+        }
+        .ignoresSafeArea()
     }
 }

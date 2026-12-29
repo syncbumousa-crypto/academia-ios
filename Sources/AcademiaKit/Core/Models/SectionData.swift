@@ -13,6 +13,8 @@ struct InfoData: Hashable, Sendable {
     var book: String?
     var bookImg: String?
     var desc: String?
+    /// الوصفُ بتنسيقه
+    var words = PeekText()
     var lang: String?        // ar | en
     var type: String?        // none | theory | practical | both
     var rel: Int?            // نسبة الترابط بالمنهج ٠–١٠٠
@@ -26,6 +28,7 @@ struct InfoData: Hashable, Sendable {
         book = j?["book"]?.string
         bookImg = j?["bookImg"]?.string
         desc = j?["desc"]?.string ?? HTMLText.plain(j?["descH"]?.string)
+        words = .of(html: j?["descH"]?.string, plain: desc)
         lang = j?["lang"]?.string
         type = j?["type"]?.string
         rel = j?["rel"]?.int
@@ -48,9 +51,9 @@ struct InfoData: Hashable, Sendable {
     }
     var langLabel: String? { lang == "ar" ? L("عربي", "Arabic") : lang == "en" ? L("إنجليزي", "English") : nil }
 
-    /// اكتمال المساهمة (دائرة الاكتمال): الكتاب · اللغة · النوعيّة · الترابط · المواضيع · الوصف
+    /// اكتمال المساهمة (دائرة الاكتمال): الكتاب · اللغة · النوعيّة · الترابط · الوصف (‎infoCompleteness‎)
     var completeness: Double {
-        let parts: [Bool] = [book?.isEmpty == false || bookImg?.isEmpty == false, lang != nil, type != nil, (rel ?? 0) > 0, topics > 0, desc?.isEmpty == false]
+        let parts: [Bool] = [book?.isEmpty == false || bookImg?.isEmpty == false, lang != nil, type != nil, (rel ?? 0) > 0, desc?.isEmpty == false]
         return Double(parts.filter { $0 }.count) / Double(parts.count)
     }
 }
@@ -103,9 +106,14 @@ struct DoctorEntry: Hashable, Identifiable, Sendable {
     var building: String?
     var room: String?
     var review: String?
+    /// الانطباعُ بتنسيقه
+    var words = PeekText()
     var hours: [OfficeHour]
     var teach: Double?     // الشرح
     var grade: Double?     // سخاء وعدل تصحيحه
+    /// صفٌّ منقول: مصدرُه وتاريخُ كتابته هناك (‎docs[i].imp‎)
+    var imported: JSONValue?
+    var written: Int64?
 
     init(_ j: JSONValue, fallbackID: String) {
         id = j["id"]?.string ?? fallbackID
@@ -116,8 +124,12 @@ struct DoctorEntry: Hashable, Identifiable, Sendable {
         building = j["bld"]?.string
         room = j["room"]?.string
         review = j["d"]?.string ?? HTMLText.plain(j["dH"]?.string)
-        teach = j["teach"]?.double
-        grade = j["grade"]?.double
+        words = .of(html: j["dH"]?.string, plain: review)
+        // الصفرُ في الموقع «لم يُقيَّم»: لا يظهر ولا يُنزل المتوسط
+        teach = j["teach"]?.double.flatMap { $0 > 0 ? $0 : nil }
+        grade = j["grade"]?.double.flatMap { $0 > 0 ? $0 : nil }
+        imported = j["imp"].flatMap { $0["src"]?.string == nil ? nil : $0 }
+        written = imported?["ts"]?.double.map { Int64($0) }
         hours = (j["hours"]?.array ?? []).compactMap { h in
             guard let d = h["day"]?.int else { return nil }
             return OfficeHour(day: d, from: OfficeHour.time(h["from"]), to: OfficeHour.time(h["to"]))
@@ -128,6 +140,18 @@ struct DoctorEntry: Hashable, Identifiable, Sendable {
                 x.int.map { OfficeHour(day: $0, from: OfficeHour.time(j["from"]), to: OfficeHour.time(j["to"])) }
             }
         }
+    }
+
+    /// الإيميلُ والساعاتُ والمكتبُ والتقييمان والانطباع (‎docCompleteness‎)
+    var completeness: Double {
+        let office: Bool = !(building ?? "").isEmpty || !(room ?? "").isEmpty
+        let parts: [Bool] = [!(email ?? "").isEmpty, !hours.isEmpty, office, teach != nil, grade != nil, !(review ?? "").isEmpty]
+        return Double(parts.filter { $0 }.count) / 6
+    }
+
+    /// اسمُه وحدَه: وسمٌ يُدخله قائمةَ التصفية، وليس مساهمةً عنه (‎docRowEmpty‎)
+    var isBare: Bool {
+        [email, building, room, review].allSatisfy { ($0 ?? "").isEmpty } && hours.isEmpty && rating == nil
     }
 
     /// مفتاح التجميع عبر المساهمات (`drTermKey`): بلا لقب ولا تشكيل، حروفٌ فقط
@@ -208,6 +232,8 @@ struct GradeData: Hashable, Sendable {
     var method: String
     var items: [GradeItem]
     var note: String?
+    /// الملاحظةُ بتنسيقها
+    var words = PeekText()
     /// كُتبت طريقة التقييم فعلًا؟ (الموقع لا يرسم كبسولتها إلّا حينئذ)
     var methodSet = false
 
@@ -218,6 +244,7 @@ struct GradeData: Hashable, Sendable {
             GradeItem(id: i, name: it["name"]?.string ?? "", pct: it["pct"]?.double ?? it["w"]?.double ?? 0)
         }
         note = j?["note"]?.string ?? HTMLText.plain(j?["noteH"]?.string)
+        words = .of(html: j?["noteH"]?.string, plain: note)
     }
     var total: Double { items.reduce(0) { $0 + $1.pct } }
     var methodLabel: String { method == "std" ? L("ستاندرد", "Standard") : L("متوسط", "Average") }
@@ -270,7 +297,8 @@ indirect enum SourceNode: Hashable, Identifiable, Sendable {
 
 struct SourcesData: Hashable, Sendable {
     var title: String?
-    var text: String?
+    /// الوصفُ بتنسيقه، بلا شرائح ملفّاته: مكانُها الكبسولة
+    var words = PeekText()
     /// كلُّ ما في الدرج مسطّحًا
     var files: [SourceFile]
     /// الدرج: المجلدات أوّلًا ثمّ الملفّات والروابط — كالموقع (‎srcTree‎)
@@ -283,7 +311,7 @@ struct SourcesData: Hashable, Sendable {
         self.channel = channel
         title = j?["title"]?.string
         let html = j?["html"]?.string ?? ""
-        text = HTMLText.plain(html)
+        words = .of(html: html, plain: nil)
         var byID: [String: SourceFile] = [:]
         for (k, v) in j?["files"]?.object ?? [:] {
             let name = v["name"]?.string ?? "", url = v["v"]?.string ?? ""

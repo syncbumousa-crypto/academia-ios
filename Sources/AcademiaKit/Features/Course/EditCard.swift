@@ -751,7 +751,7 @@ private struct DoctorEdit: View {
     let store: CourseStore
 
     var body: some View {
-        let groups = store.doctors
+        let groups = store.teachers
         VStack(alignment: .leading, spacing: 8) {
             FlowLayout(spacing: 6) {
                 if groups.isEmpty {

@@ -318,7 +318,7 @@ struct CourseSections: View {
                     SkeletonRows(count: 3).padding(.horizontal, 20)
                 } else if tab == .doc {
                     editor(tab)
-                    DoctorsList(store: store, course: course, sort: sort, query: $docQuery, term: $docTerm, doctor: $docKey,
+                    DoctorsList(store: store, course: course, sort: sort, query: $docQuery, term: $docTerm, doctor: $docKey, showAccount: $showAccount,
                                 editing: draft.map { DoctorEntry.key($0.text("n")) }, onEdit: { edit(.doc, doctor: $0) })
                 } else if posts.isEmpty && draft == nil {
                     EmptyHint(symbol: "sparkles", title: L("لا مشاركات بعد — كن أول من يشارك علمه", "No contributions yet — be the first to share"),
@@ -455,7 +455,7 @@ struct CourseSections: View {
             let wrote = Set((mine?.data?["docs"]?.array ?? []).compactMap { $0["n"]?.string ?? $0["name"]?.string })
             d.rememberSaved(Array(wrote))
             let keys = Set(wrote.map { DoctorEntry.key($0) })
-            let all = store.doctors
+            let all = store.teachers
             if let g = doctor ?? all.first(where: { $0.key == docKey }) ?? all.first(where: { !keys.contains($0.key) }) ?? all.first {
                 if doctor != nil || docKey != nil || d.text("n").isEmpty || keys.contains(DoctorEntry.key(d.text("n"))) { d.pick(g) }
             }

@@ -403,20 +403,6 @@ struct FilterSheet: View {
     }
 }
 
-/// أرض ورقة التصنيفات: زجاجٌ مضبَّب بصبغة المجتمع («ليليّ حالك») — يُرى ما خلفه غائمًا
-struct FilterSheetGround: View {
-    @Environment(\.theme) private var theme
-    var body: some View {
-        let dark = theme.isDark
-        ZStack {
-            Rectangle().fill(.ultraThinMaterial)
-            Color(hex: 0x0a1a1f).opacity(dark ? 0.74 : 0.36)
-            theme.tint.opacity(dark ? 0.10 : 0.12)
-        }
-        .ignoresSafeArea()
-    }
-}
-
 /// شرائح تلتفّ على أسطر
 struct FlowChips: View {
     typealias Item = (String, Int, Bool, () -> Void)

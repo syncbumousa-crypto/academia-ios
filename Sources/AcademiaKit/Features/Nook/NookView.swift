@@ -214,7 +214,7 @@ struct NookBoard: View {
             let names = (mine?.data?["docs"]?.array ?? []).compactMap { $0["n"]?.string ?? $0["name"]?.string }
             d.rememberSaved(names)
             let want = f.doctor.map { DoctorEntry.key($0.entry.name) } ?? names.first.map { DoctorEntry.key($0) }
-            if let g = f.store.doctors.first(where: { $0.key == want }) ?? (want == nil ? f.store.doctors.first : nil) { d.pick(g) }
+            if let g = f.store.teachers.first(where: { $0.key == want }) ?? (want == nil ? f.store.teachers.first : nil) { d.pick(g) }
         }
         editing = NookEdit(cell: c, draft: d)
     }

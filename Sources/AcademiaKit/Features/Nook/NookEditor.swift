@@ -32,7 +32,7 @@ struct NookEditor: View {
                     if !others.isEmpty {
                         Text(L("كتبه غيرك", "What others wrote")).font(.postText(size: 13.5, weight: .bold)).foregroundStyle(theme.inkSoft).padding(.horizontal, 20).padding(.top, 6)
                         VStack(spacing: 10) { ForEach(others) { p in NookOther(cell: edit.cell, post: p, course: facts.course, entry: entry(p)) { take(p) } } }.padding(.horizontal, 14)
-                    } else if edit.cell == .doc, facts.store.doctors.isEmpty == false, d.text("n").isEmpty {
+                    } else if edit.cell == .doc, facts.store.teachers.isEmpty == false, d.text("n").isEmpty {
                         Text(L("اختر الدكتور من البند الأول، وتظهر لك هنا مساهماته.", "Pick the instructor in the first field and what others wrote about them shows here."))
                             .font(.postText(size: 13, weight: .medium)).foregroundStyle(theme.inkSoft).padding(.horizontal, 20)
                     }
@@ -46,7 +46,7 @@ struct NookEditor: View {
 
     /// في الدكتور: مساهماتُ المختار وحدَه
     private var theirs: [Post] {
-        let me = facts.me, all = facts.store.posts(for: edit.cell.tab, me: me).filter { $0.uid != me }
+        let me = facts.me, all = facts.store.posts(for: edit.cell.tab, me: me).filter { $0.uid != me && !DemoPosts.owns($0.id) }
         return edit.cell == .doc ? all.filter { entry($0) != nil } : all
     }
     private func entry(_ p: Post) -> DoctorEntry? {

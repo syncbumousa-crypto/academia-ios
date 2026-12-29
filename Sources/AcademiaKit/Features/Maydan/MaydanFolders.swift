@@ -60,7 +60,27 @@ extension MaydanState {
         return walk(summaryFolders)
     }
 
-    var openFolder: PackNode.Folder? { folder.flatMap(find) }
+    var openFolder: PackNode.Folder? {
+        guard let f = folder.flatMap(find) else { return nil }
+        guard let l = entry.pack.lock else { return f }
+        // المفاهيمُ المقفلة لا تدخل العرضَ جدولًا كان أو أوراقًا أو لوحة
+        func readable(_ ns: [PackNode]) -> [PackNode] {
+            ns.compactMap { n in
+                if case .folder(var x) = n { x.children = readable(x.children); return .folder(x) }
+                return l.isShut(n.id) ? nil : n
+            }
+        }
+        var x = f
+        x.children = readable(f.children)
+        return x
+    }
+
+    /// كم مفهومًا مقفلًا في المجلد المفتوح
+    var shutHere: Int {
+        guard let l = entry.pack.lock, let f = folder.flatMap(find) else { return 0 }
+        let xs = solo ? f.children.filter { !$0.isFolder } : f.children.leaves
+        return xs.filter { l.isShut($0.id) }.count
+    }
 
     /// ما يُعرض: مفاهيمُ المجلد وما تحته، أو ما فيه هو وحدَه
     var concepts: [Concept] {

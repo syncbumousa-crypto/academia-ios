@@ -145,7 +145,7 @@ final class StudyStore {
         // ولا يُدفع قبل جذب: من لم يقرأ لا يعرف ما حُذف في جهازٍ آخر
         if !examsRead { await pullExams() }
         guard examsRead else { return }
-        for e in exams where !e.sent && !e.light {
+        for e in exams where !e.sent && !e.light && !DemoPosts.owns(e.pid) {
             let body = UDocWrite(kind: "xt:\(e.id)", data: e.web, base: nil, force: nil)
             guard (try? await APIClient.shared.data(.init(method: .put, path: "/udoc", body: APIClient.body(body), community: community))) != nil else { return }
             // ما تبدّل في أثناء الرفع يبقى لما بعده
@@ -181,8 +181,10 @@ final class StudyStore {
             if now != records { records = now; DiskCache.keep(records, key: "srs.\(key)") }
         }
         // ٢ · ادفع إن تبدّل شيءٌ هنا — ولا يُكتب فراغٌ فوق ممتلئ
-        if dirty, !records.isEmpty {
-            let map = JSONValue.object(records.mapValues { Self.toWeb($0) })
+        // ومذاكرةُ العيّنات على الجهاز وحدَه
+        let mine = records.filter { !DemoPosts.owns($0.key) }
+        if dirty, !mine.isEmpty {
+            let map = JSONValue.object(mine.mapValues { Self.toWeb($0) })
             let body = UDocWrite(kind: "srs", data: .object(["map": map]), base: srsRev, force: nil)
             if let w: UDocWriteResult = try? await APIClient.shared.json(.init(method: .put, path: "/udoc", body: APIClient.body(body), community: community)) {
                 srsRev = Int(w.rev?.value ?? Int64(srsRev + 1))

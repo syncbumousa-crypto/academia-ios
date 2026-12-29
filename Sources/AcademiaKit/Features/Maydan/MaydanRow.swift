@@ -244,7 +244,7 @@ struct MaydanHead: View {
                     .frame(minHeight: 25)
             }
             Spacer(minLength: 0)
-            if let d = state.draft { PriceChip(draft: d, entry: entry) } else { SaleLine(pack: entry.pack, mine: isMine) }
+            if let d = state.draft { PriceChip(draft: d, entry: entry) } else { SaleLine(pack: entry.pack, state: state, mine: isMine) }
             Spacer(minLength: 0)
             ProgressLine(state: state, community: community)
         }
@@ -304,37 +304,6 @@ struct PhoneFrames: View {
                 }
             }
         }
-    }
-}
-
-/// «مجانية» بهديّتها، أو قفلٌ وسعر
-struct SaleLine: View {
-    @Environment(\.theme) private var theme
-    let pack: PackData
-    /// صاحبُها لا يُعرض له سعرُ ما كتب: «مدفوعة» وحدَها
-    var mine = false
-    var body: some View {
-        let ink = theme.isDark ? Color(hex: 0x8fc9c9) : Color(hex: 0x2c5e65)
-        let preview = L("يوجد معاينة مجانية", "Free preview available")
-        HStack(spacing: 9) {
-            if let p = pack.price, p > 0 {
-                if mine {
-                    Text(pack.saleMode == "part" ? preview : L("مدفوعة", "Paid")).font(.postText(size: 14, weight: .semibold))
-                } else {
-                    GlyphIcon("lock", size: 16.8)
-                    HStack(spacing: 4) {
-                        Text(verbatim: p.formatted(.number.precision(.fractionLength(0...2)).locale(Locale(identifier: "en_US")))).font(.postText(size: 14, weight: .semibold))
-                        RiyalMark().fill(ink).frame(width: 12, height: 13).environment(\.layoutDirection, .leftToRight)
-                    }
-                    if pack.saleMode == "part" { Text(preview).font(.postText(size: 11.5, weight: .medium)).foregroundStyle(theme.inkSoft) }
-                }
-            } else {
-                GlyphIcon("gift", size: 16.8)
-                Text(L("مجانية", "Free")).font(.postText(size: 14, weight: .semibold))
-            }
-        }
-        .foregroundStyle(ink)
-        .frame(height: 22)
     }
 }
 

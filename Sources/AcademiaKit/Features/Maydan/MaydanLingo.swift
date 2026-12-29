@@ -204,23 +204,3 @@ struct LangSeg: View {
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
-
-/// «مترجَم آليًّا من …»
-struct MachineMark: View {
-    @Environment(\.theme) private var theme
-    let from: String
-    var back: (() -> Void)? = nil
-    var body: some View {
-        let tint = theme.isDark ? Color(hex: 0x56b8b0) : Color(hex: 0x2c5e65)
-        HStack(spacing: 5) {
-            GlyphIcon("tr", size: 14).foregroundStyle(tint)
-            Text(L("مترجم آليا من \(Langs.name(from))", "Machine-translated from \(Langs.name(from))")).foregroundStyle(theme.pack.soft)
-            if let back {
-                Text(verbatim: "·").foregroundStyle(theme.pack.soft)
-                Button(action: back) { Text(L("عرض الأصل", "Show original")).fontWeight(.semibold).foregroundStyle(tint).padding(.vertical, 8).contentShape(Rectangle()) }.buttonStyle(.plain)
-            }
-        }
-        .font(.postText(size: 12, weight: .medium)).lineLimit(1)
-        .transition(.opacity)
-    }
-}

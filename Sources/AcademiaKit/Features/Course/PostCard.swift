@@ -16,7 +16,6 @@ struct PostCard: View {
     var onEdit: (() -> Void)? = nil
 
     @State private var expanded = false
-    @State private var absoluteDate = false
     @State private var reported = false
     @State private var error: String? = nil
     @State private var confirmDelete = false
@@ -26,8 +25,7 @@ struct PostCard: View {
     private var isMine: Bool { post.uid != nil && post.uid == model.session.uid }
 
     var body: some View {
-        // «المادة» و«الغياب والتأخير» صفٌّ على الخلفية مباشرةً كالموقع (‎.post-yt‎) — لا مربّع
-        if let sec = post.section, [PostSection.info, .abs, .grade, .srcU, .srcP].contains(sec) { infoRow } else { card }
+        infoRow
     }
 
     // MARK: «المادة» كالموقع: على أرض الصفحة مباشرةً بلا مستطيل (‎.post.pk--info .post-yt‎)
@@ -39,10 +37,15 @@ struct PostCard: View {
         let absD = AbsView(post.data)
         let gD = GradeData(post.data)
         let sD = SourcesData(post.data, channel: post.section ?? .srcU)
-        let isSrc = post.section == .srcU || post.section == .srcP
-        // ‎srcCompleteness‎: نصٌّ مكتوب (٥٠٪) + ملفٌّ مرفق (٥٠٪)
-        let done = post.section == .abs ? absD.completeness : post.section == .grade ? min(100, gD.total) / 100
-            : isSrc ? (sD.text?.isEmpty == false ? 0.5 : 0) + (sD.files.isEmpty ? 0 : 0.5) : d.completeness
+        // «المصادر» بلا دائرة اكتمال كالموقع: لا بنودَ تُقاس عليها
+        let done: Double? = switch post.section ?? .info {
+        case .abs: absD.completeness
+        case .grade: min(100, gD.total) / 100
+        case .srcU, .srcP: nil
+        default: d.completeness
+        }
+        let words: String? = post.section == .info ? d.desc : post.section == .grade ? gD.note : nil
+        let ask = PeekTranslator.shared.ask(post, words, community, mine: isMine)
         // قواعد الموقع (عمود القراءة): الصورة ٤٦ والفجوة ١٤ والحشوة ٢٢ على الآيباد — ٤٠ و١٦ على الآيفون
         return HStack(alignment: .top, spacing: compact ? 10 : 14) {
             PostAvatar(post: post, size: compact ? 40 : 46)
@@ -56,12 +59,12 @@ struct PostCard: View {
                     .padding(.horizontal, 7).frame(height: 18)
                     .background(RoundedRectangle(cornerRadius: 7).fill(theme.gold.opacity(0.16)))
                 }
-                meta
+                meta(ask)
                 switch post.section ?? .info {
                 case .abs: AbsPeek(data: absD)
-                case .grade: GradePeek(data: gD)
+                case .grade: GradePeek(data: gD, ask: ask)
                 case .srcU, .srcP: SourcesPeek(data: sD, expanded: $expanded, open: Binding(get: { sourcesOpen }, set: { SourcesDrawer.shared.set(post.id, $0) })).zIndex(SourcesDrawer.shared.level(post.id))
-                default: InfoPeek(data: d, course: course, expanded: $expanded)
+                default: InfoPeek(data: d, course: course, expanded: $expanded, ask: ask)
                 }
                 reactRow(completeness: compact ? done : nil)
                     .padding(.top, compact ? 0 : 4)
@@ -75,7 +78,7 @@ struct PostCard: View {
         .overlay(alignment: .trailing) {
             if !compact {
                 HStack(spacing: 10) {
-                    CompletenessDot(value: done).frame(width: 20, height: 20).opacity(0.4)
+                    if let done { CompletenessDot(value: done).frame(width: 20, height: 20).opacity(0.4) }
                     menu(vertical: true)
                 }
             }
@@ -89,9 +92,12 @@ struct PostCard: View {
     }
 
     /// الاسم ثمّ «• قبل …» (يُبدَّل بالتاريخ الكامل بالضغط)
-    private var meta: some View {
-        // على الآيفون: النقاط الثلاث أفقيّةً صغيرةً بعد الوقت
-        PostNameLine(post: post, compact: compact) { if compact { menu(vertical: false, small: true) } }
+    private func meta(_ ask: PeekTranslator.Ask?) -> some View {
+        // على الآيفون: النقاط الثلاث أفقيّةً صغيرةً بعد الوقت، ثمّ «ترجم» لما كُتب بغير لغة القارئ
+        PostNameLine(post: post, compact: compact) {
+            if compact { menu(vertical: false, small: true) }
+            if let ask { TranslateButton(ask: ask, compact: compact) }
+        }
     }
 
     private var compact: Bool { hSize == .compact }
@@ -106,109 +112,6 @@ struct PostCard: View {
 
     private func menu(vertical: Bool, small: Bool = false) -> some View {
         PostOptionsMenu(isMine: isMine, vertical: vertical, small: small, reported: $reported, onEdit: onEdit) { confirmDelete = true }
-    }
-
-    private var card: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            header
-            bodyView
-            footer
-            if let error { Text(error).font(.plex(.caption)).foregroundStyle(Theme.danger) }
-        }
-        .padding(14)
-        .surfaceCard()
-        .overlay(alignment: .topLeading) {
-            if post.isPinned {
-                Image(systemName: "pin.fill").font(.system(size: 11)).foregroundStyle(theme.gold).padding(8)
-            }
-        }
-        .confirmationDialog(L("حذف مشاركتي؟", "Delete my contribution?"), isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button(L("حذف", "Delete"), role: .destructive) { Task { do { try await store.delete(post) } catch { self.error = error.localizedDescription } } }
-        }
-    }
-
-    private var header: some View {
-        HStack(spacing: 10) {
-            AvatarView(name: post.u?.name, img: post.u?.img, size: 36)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(post.authorName).font(.plex(.subheadline, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1)
-                    if post.isImported {
-                        Text(L("منقولة", "Imported")).font(.plex(size: 10, weight: .bold)).padding(.horizontal, 6).frame(height: 18)
-                            .background(Capsule().fill(theme.ink.opacity(0.08))).foregroundStyle(theme.inkSoft)
-                    }
-                    if isMine, let st = post.st, let v = PostVisibility(rawValue: st), v != .pub {
-                        Text(v.title.now).font(.plex(size: 10, weight: .bold)).padding(.horizontal, 6).frame(height: 18)
-                            .background(Capsule().fill(theme.gold.opacity(0.2))).foregroundStyle(theme.ink)
-                    }
-                }
-                if let d = post.date {
-                    Button { absoluteDate.toggle() } label: {
-                        Text(verbatim: absoluteDate ? SiteDate.absolute(d) : SiteDate.ago(d))
-                            .font(.plex(.caption)).foregroundStyle(theme.inkSoft)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            Spacer()
-            Menu {
-                if isMine {
-                    Button(role: .destructive) { confirmDelete = true } label: { Label(L("حذف مشاركتي", "Delete my contribution"), systemImage: "trash") }
-                } else {
-                    Button { reported = true } label: { Label(reported ? L("تم الإبلاغ ✓", "Reported ✓") : L("إبلاغ", "Report"), systemImage: "flag") }
-                        .disabled(reported)
-                }
-                ShareLink(item: URL(string: "https://acdemia.com/\(community == .maslakh ? "Almaslakh" : community == .mudarraj ? "Almudarraj" : "TheHive")/")!) {
-                    Label(L("مشاركة", "Share"), systemImage: "square.and.arrow.up")
-                }
-            } label: {
-                Image(systemName: "ellipsis").font(.system(size: 15, weight: .bold)).foregroundStyle(theme.inkSoft).frame(width: 32, height: 32)
-            }
-            .accessibilityLabel(L("خيارات", "Options"))
-        }
-    }
-
-    @ViewBuilder private var bodyView: some View {
-        switch post.section {
-        case .info: InfoBody(data: InfoData(post.data), expanded: $expanded)
-        case .abs: AbsenceBody(policy: AbsencePolicy(post.data))
-        case .grade: GradeBody(data: GradeData(post.data))
-        case .srcU, .srcP: SourcesBody(data: SourcesData(post.data, channel: post.section!), expanded: $expanded)
-        case .lessons:
-            ForEach(Array((post.data?["items"]?.array ?? []).enumerated()), id: \.offset) { _, it in
-                Text("\(it["num"]?.string ?? "") · \(it["name"]?.string ?? "")").font(.plex(.subheadline)).foregroundStyle(theme.ink)
-            }
-        default: EmptyView()
-        }
-    }
-
-    private var footer: some View {
-        HStack(spacing: 14) {
-            Button {
-                guard model.session.isSignedIn else { showAccount = true; return }
-                Task { do { try await store.toggleLike(post) } catch { self.error = error.localizedDescription } }
-            } label: {
-                Label("\(post.likes ?? 0)", systemImage: post.liked ? "hand.thumbsup.fill" : "hand.thumbsup")
-                    .font(.plex(.footnote, weight: .bold)).monospacedDigit()
-                    .foregroundStyle(post.liked ? theme.gold : theme.inkSoft)
-            }
-            .buttonStyle(.plain)
-            .disabled(isMine)
-            .accessibilityLabel(L("مفيد", "Helpful"))
-            .sensoryFeedback(.impact(weight: .light), trigger: post.liked)
-
-            Button { store.toggleDislike(post) } label: {
-                Image(systemName: store.dislikes.contains(post.id) ? "hand.thumbsdown.fill" : "hand.thumbsdown")
-                    .font(.plex(.footnote, weight: .bold)).foregroundStyle(theme.inkSoft)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(L("غير مفيد", "Not helpful"))
-            Spacer()
-            if post.section == .info || post.section == .srcU || post.section == .srcP {
-                Button(expanded ? L("طيّ", "Collapse") : L("توسيع", "Expand")) { withAnimation(Motion.morph) { expanded.toggle() } }
-                    .font(.plex(.caption, weight: .bold)).foregroundStyle(theme.tintText)
-            }
-        }
     }
 }
 
@@ -327,139 +230,6 @@ struct PostOptionsMenu: View {
     }
 }
 
-// MARK: - متون الأقسام
-
-struct InfoBody: View {
-    @Environment(\.theme) private var theme
-    let data: InfoData
-    @Binding var expanded: Bool
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            FlowLayout(spacing: 6) {
-                if let t = data.typeLabel { tag(t, "brain.head.profile") }
-                if let l = data.langLabel { tag(l, "character.bubble") }
-                if let r = data.rel { tag(L("الترابط بالمنهج \(r)%", "Syllabus match \(r)%"), "link") }
-                if let b = data.book, !b.isEmpty { tag(b, "book.closed") }
-            }
-            if let d = data.desc {
-                Text(d).font(.plex(.subheadline, weight: .regular)).foregroundStyle(theme.ink)
-                    .lineLimit(expanded ? nil : 5)
-                    .multilineTextAlignment(.leading)
-            }
-        }
-    }
-    private func tag(_ s: String, _ sym: String) -> some View {
-        Label(s, systemImage: sym).font(.plex(.caption, weight: .semibold)).padding(.horizontal, 8).frame(height: 24)
-            .background(Capsule().fill(theme.ink.opacity(0.06))).foregroundStyle(theme.ink)
-    }
-}
-
-struct AbsenceBody: View {
-    @Environment(\.theme) private var theme
-    let policy: AbsencePolicy
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
-                row(L("غيابات مجانية", "Free absences"), "\(policy.free)")
-                row(L("الخصم يبدأ في الغياب", "Deduction starts at absence"), "\(policy.dedFrom)")
-                row(L("الخصم لكل غياب", "Deduction per absence"), "\(policy.dedAmt.formatted())%")
-                row(L("DN عند الغياب رقم", "DN at absence #"), "\(policy.dn)")
-                row(L("كم تأخير يعادل غيابًا", "Lates per absence"), "\(policy.late)")
-            }
-            AbsenceBeads(policy: policy, used: 0)
-        }
-    }
-    private func row(_ k: String, _ v: String) -> some View {
-        GridRow {
-            Text(k).font(.plex(.footnote, weight: .medium)).foregroundStyle(theme.inkSoft)
-            Text(v).font(.plex(.subheadline, weight: .bold)).monospacedDigit().foregroundStyle(theme.ink)
-        }
-    }
-}
-
-/// شريط الخرز: مجانيّ ⇐ خصم ⇐ حرمان، ويُشطب ما استُهلك
-struct AbsenceBeads: View {
-    @Environment(\.theme) private var theme
-    let policy: AbsencePolicy
-    let used: Int
-    var body: some View {
-        HStack(spacing: 4) {
-            ForEach(1...max(1, policy.dn), id: \.self) { i in
-                let color: Color = i >= policy.dn ? Theme.danger : (i >= policy.dedFrom ? Theme.warn : Color(hex: 0x2fdcbf))
-                Circle().fill(color.opacity(i <= used ? 0.25 : 0.9)).frame(width: 12, height: 12)
-                    .overlay { if i <= used { Image(systemName: "xmark").font(.system(size: 7, weight: .black)).foregroundStyle(theme.ink) } }
-            }
-        }
-        .accessibilityLabel(L("خرز الغياب", "Absence beads"))
-    }
-}
-
-struct GradeBody: View {
-    @Environment(\.theme) private var theme
-    let data: GradeData
-    static let colors: [Color] = ([0xe57fc4, 0x5b9cf0, 0xe7c66f, 0x5cc08a, 0xa98bf5, 0xee6a7b, 0x2fdcbf, 0xb5d46a] as [UInt32]).map { Color(hex: $0) }
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            GeometryReader { g in
-                HStack(spacing: 2) {
-                    ForEach(data.items) { it in
-                        let w: CGFloat = g.size.width * CGFloat(it.pct / max(100, data.total))
-                        Rectangle().fill(Self.colors[it.id % Self.colors.count]).frame(width: max(2, w))
-                    }
-                }
-            }
-            .frame(height: 12).clipShape(Capsule())
-            ForEach(data.items) { it in
-                HStack {
-                    Circle().fill(Self.colors[it.id % Self.colors.count]).frame(width: 8, height: 8)
-                    Text(it.name).font(.plex(.footnote, weight: .medium)).foregroundStyle(theme.ink)
-                    Spacer()
-                    Text("\(it.pct.formatted())%").font(.plex(.footnote, weight: .bold)).monospacedDigit().foregroundStyle(theme.ink)
-                }
-            }
-            HStack {
-                Text(L("طريقة التقييم", "Grading")).font(.plex(.caption)).foregroundStyle(theme.inkSoft)
-                Text(data.methodLabel).font(.plex(.caption, weight: .bold)).foregroundStyle(theme.ink)
-                Spacer()
-                Text(data.total >= 99.5 ? L("اكتمل التوزيع ✓", "Complete ✓") : L("المتبقي \(Int(100 - data.total))%", "\(Int(100 - data.total))% left"))
-                    .font(.plex(.caption, weight: .bold)).foregroundStyle(data.total >= 99.5 ? Theme.ok : Theme.warn)
-            }
-            if let n = data.note { Text(n).font(.plex(.footnote)).foregroundStyle(theme.inkSoft) }
-        }
-    }
-}
-
-struct SourcesBody: View {
-    @Environment(\.theme) private var theme
-    @Environment(\.openURL) private var openURL
-    let data: SourcesData
-    @Binding var expanded: Bool
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Text(data.channel == .srcU ? L("للفهم", "To understand") : L("للممارسة", "To practise"))
-                    .font(.plex(size: 10, weight: .bold)).padding(.horizontal, 6).frame(height: 18)
-                    .background(Capsule().fill(Color(hex: 0x5cc08a).opacity(0.2))).foregroundStyle(theme.ink)
-                if let t = data.title { Text(t).font(.plex(.subheadline, weight: .bold)).foregroundStyle(theme.ink) }
-            }
-            if let t = data.text { Text(t).font(.plex(.subheadline, weight: .regular)).foregroundStyle(theme.ink).lineLimit(expanded ? nil : 4) }
-            ForEach(data.files) { f in
-                Button {
-                    if let u = APIClient.assetURL(f.url) { openURL(u) }
-                } label: {
-                    Label(f.name, systemImage: f.isLink ? "link" : "doc")
-                        .font(.plex(.footnote, weight: .semibold)).lineLimit(1)
-                        .padding(.horizontal, 10).frame(height: 32)
-                        .background(Capsule().fill(theme.ink.opacity(0.06)))
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(theme.ink)
-                .disabled(f.url == nil || (f.url ?? "").hasPrefix("data:"))
-            }
-        }
-    }
-}
-
 // MARK: - الدكاترة
 
 /// «الدكاترة»: المساهمات نفسها تحت القسم (كالمادة: على الأرض بلا مستطيل) — واختيار الدكتور والترم والبحث في ورقة الفلاتر.
@@ -473,6 +243,7 @@ struct DoctorsList: View {
     @Binding var query: String
     @Binding var term: String?
     @Binding var doctor: String?
+    @Binding var showAccount: Bool
     /// دكتورٌ أكتب عنه الآن: مساهمتي عنه في المحرّر لا في القائمة
     var editing: String? = nil
     var onEdit: ((DoctorGroup) -> Void)? = nil
@@ -482,12 +253,13 @@ struct DoctorsList: View {
             (doctor == nil || g.key == doctor) && ArabicSearch.matches(query, in: g.name)
                 && (term.map { DoctorTerms.teaches(store.key, doctor: g.name, term: $0) } ?? true)
         }
-        let xs = groups.flatMap { g in g.entries.map { (group: g, post: $0.post, entry: $0.entry) } }
+        let xs = groups.flatMap { g in g.entries.filter { !$0.entry.isBare }.map { (group: g, post: $0.post, entry: $0.entry) } }
         return xs.sorted { a, b in
             if a.post.isPinned != b.post.isPinned { return a.post.isPinned }
             switch sort {
-            case .best: return (a.post.likes ?? 0) != (b.post.likes ?? 0) ? (a.post.likes ?? 0) > (b.post.likes ?? 0) : (a.post.ts ?? 0) > (b.post.ts ?? 0)
-            case .newest: return (a.post.ts ?? 0) > (b.post.ts ?? 0)
+            case .best where (a.post.likes ?? 0) != (b.post.likes ?? 0): return (a.post.likes ?? 0) > (b.post.likes ?? 0)
+            // والمنقولُ بتاريخ كتابته في مصدره
+            default: return (a.entry.written ?? a.post.ts ?? 0) > (b.entry.written ?? b.post.ts ?? 0)
             }
         }
     }
@@ -501,8 +273,7 @@ struct DoctorsList: View {
                 EmptyHint(symbol: "person.crop.rectangle", title: L("لا مساهمات بهذه الفلاتر", "No contributions match"))
             }
             ForEach(Array(xs.enumerated()), id: \.offset) { _, x in
-                DoctorEntryRow(group: x.group, post: x.post, entry: x.entry, store: store,
-                               onDoctor: { withAnimation(Motion.morph) { doctor = (doctor == x.group.key ? nil : x.group.key) } },
+                DoctorEntryRow(group: x.group, post: x.post, entry: x.entry, store: store, showAccount: $showAccount,
                                onEdit: onEdit.map { f in { f(x.group) } })
             }
         }
@@ -515,21 +286,28 @@ struct DoctorsList: View {
 struct DoctorEntryRow: View {
     @Environment(\.theme) private var theme
     @Environment(\.horizontalSizeClass) private var hSize
+    @Environment(AppModel.self) private var model
     let group: DoctorGroup
     let post: Post
     let entry: DoctorEntry
     let store: CourseStore
-    var onDoctor: () -> Void
+    @Binding var showAccount: Bool
     var onEdit: (() -> Void)? = nil
     @State private var confirmDelete = false
+    @State private var reported = false
     @State private var error: String?
     @State private var expanded = false
-    @State private var absoluteDate = false
     /// كلّ كبسولةٍ تفتح منبثقة الدكتور الجامعة لمعلوماته كلّها (كالموقع: ‎data-dri‎) — لا فلترًا
     @State private var drPop = false
 
-    @Environment(AppModel.self) private var model
     private var isMine: Bool { post.uid != nil && post.uid == model.session.uid }
+
+    /// وجهُ الصفّ: المنقولُ منه يحمل علامةَ مصدره وتاريخَ كتابته هناك، ولو كانت مساهمتُه عن غيره بتاريخٍ آخر
+    private var face: Post {
+        var p = post
+        if let i = entry.imported { p.data = .object(["imp": i]); p.ts = entry.written ?? p.ts }
+        return p
+    }
 
     /// صفّي وحده يُحذف، وما كتبتُه عن دكاترةٍ آخرين يبقى
     private func removeMine() async {
@@ -546,16 +324,8 @@ struct DoctorEntryRow: View {
         } catch { self.error = error.localizedDescription }
     }
 
-    private var mineMenu: some View {
-        Menu {
-            if let onEdit { Button(action: onEdit) { Label(L("تعديل", "Edit"), systemImage: "pencil") } }
-            Button(role: .destructive) { confirmDelete = true } label: { Label(L("حذف مشاركتي", "Delete my contribution"), systemImage: "trash") }
-        } label: {
-            Image(systemName: "ellipsis").font(.system(size: hSize == .compact ? 12 : 16, weight: .bold))
-                .rotationEffect(.degrees(hSize == .compact ? 0 : 90))
-                .foregroundStyle(theme.inkSoft).frame(width: 28, height: hSize == .compact ? 20 : 32).contentShape(Rectangle())
-        }
-        .accessibilityLabel(L("خيارات", "Options"))
+    private func menu(_ compact: Bool) -> some View {
+        PostOptionsMenu(isMine: isMine, vertical: !compact, small: compact, reported: $reported, onEdit: onEdit) { confirmDelete = true }
     }
 
     private func openDr() { var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { drPop = true } }
@@ -563,30 +333,13 @@ struct DoctorEntryRow: View {
     var body: some View {
         // قواعد عمود القراءة نفسها التي في «المادة» (كلّ ما هو مشترك واحد): الصورة ٤٦ والفجوة ١٤ والحشوة ٢٢ على الآيباد
         let compact = hSize == .compact
+        let ask = PeekTranslator.shared.ask(post, entry.review, store.community, mine: isMine)
         return HStack(alignment: .top, spacing: compact ? 10 : 14) {
-            PostAvatar(post: post, size: compact ? 40 : 46)
+            PostAvatar(post: face, size: compact ? 40 : 46)
             VStack(alignment: .leading, spacing: compact ? 6 : 5) {
-                HStack(alignment: .firstTextBaseline, spacing: compact ? 6 : 7) {
-                    if isMine {
-                        let v = PostVisibility(rawValue: post.st ?? "") ?? .priv
-                        Image("pst-\(v.rawValue)", bundle: .app).renderingMode(.template).resizable().frame(width: 12, height: 12)
-                            .foregroundStyle(v == .unlist ? Color(hex: 0x48a05e) : v == .pub ? Color(hex: 0x3f8fb8) : theme.inkSoft)
-                            .padding(.horizontal, 2).padding(.trailing, -4.5)
-                            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
-                            .accessibilityLabel(v.title.now)
-                    }
-                    Text(post.authorName).font(.display(size: compact ? 15 : 16, weight: .bold)).foregroundStyle(theme.ink).lineLimit(1)
-                    if let d = post.date {
-                        Button { absoluteDate.toggle() } label: {
-                            HStack(spacing: 4) {
-                                Circle().strokeBorder(theme.inkSoft, lineWidth: 1).frame(width: 5, height: 5)
-                                Text(verbatim: absoluteDate ? SiteDate.absolute(d) : SiteDate.ago(d))
-                                    .font(.postText(size: compact ? 11 : 12.5, weight: .medium)).foregroundStyle(theme.inkSoft.opacity(compact ? 1 : 0.8))
-                            }
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    if isMine && compact { mineMenu }
+                PostNameLine(post: face, compact: compact) {
+                    if compact { menu(true) }
+                    if let ask { TranslateButton(ask: ask, compact: compact) }
                 }
                 FlowLayout(spacing: 6) {
                     Button(action: openDr) {
@@ -607,7 +360,7 @@ struct DoctorEntryRow: View {
                         let office = [entry.building, entry.room].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
                         if !office.isEmpty { field(L("المكتب", "Office"), office) }
                         if let t = entry.teach { mini(L("الشرح", "Teaching"), t) }
-                        if let g = entry.grade { mini(L("التصحيح", "Grading"), g) }
+                        if let g = entry.grade { mini(L("سخاء وعدل تصحيحه", "Grading generosity & fairness"), g) }
                     }
                     .contentShape(Capsule())
                     .onTapGesture(perform: openDr)
@@ -616,27 +369,13 @@ struct DoctorEntryRow: View {
                     DoctorPopup(name: group.name, img: group.img, entry: entry)
                         .presentationBackground(Color.black.opacity(0.45))
                 }
-                if let rv = entry.review, !rv.isEmpty {
-                    ClampedText(text: rv, lines: 2, size: compact ? 15 : 17, lineSpacing: compact ? 5 : 12, expanded: $expanded)
+                if !entry.words.isEmpty {
+                    PeekWords(ask: ask, text: entry.words, size: compact ? 15 : 17) { t in
+                        ClampedText(text: t, lines: 2, size: compact ? 15 : 17, lineSpacing: compact ? 5 : 12, expanded: $expanded)
+                    }
                 }
-                HStack(spacing: 18) {
-                    Button { Task { try? await store.toggleLike(post) } } label: {
-                        HStack(spacing: 5) {
-                            Image("thumb-up", bundle: .app).renderingMode(.template).resizable().frame(width: 16, height: 16).opacity(0.8)
-                            Text(verbatim: "\(post.likes ?? 0)").font(.postText(size: 12, weight: .medium)).monospacedDigit()
-                        }
-                        .foregroundStyle(post.liked ? (theme.isDark ? Color(hex: 0x9fd0d8) : Color(hex: 0x2c5e65)).opacity(0.8) : theme.inkSoft.opacity(0.55))
-                    }
-                    .buttonStyle(.plain)
-                    let down = store.dislikes.contains(post.id)
-                    Button { store.toggleDislike(post) } label: {
-                        HStack(spacing: 5) {
-                            Image("thumb-down", bundle: .app).renderingMode(.template).resizable().frame(width: 16, height: 16).opacity(0.8)
-                            Text(verbatim: "\(down ? 1 : 0)").font(.postText(size: 12, weight: .medium)).monospacedDigit()
-                        }
-                        .foregroundStyle(down ? (theme.isDark ? Color(hex: 0xeaa3ae) : Color(hex: 0xc2596a)).opacity(0.8) : theme.inkSoft.opacity(0.55))
-                    }
-                    .buttonStyle(.plain)
+                PostThumbs(post: post, store: store, showAccount: $showAccount, error: $error) {
+                    if compact { CompletenessDot(value: entry.completeness) }
                 }
                 .padding(.top, compact ? 3 : 4)
                 if let error { Text(error).font(.plex(.caption)).foregroundStyle(Theme.danger) }
@@ -645,7 +384,14 @@ struct DoctorEntryRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.trailing, compact ? 0 : 76)
-        .overlay(alignment: .trailing) { if isMine && !compact { mineMenu } }
+        .overlay(alignment: .trailing) {
+            if !compact {
+                HStack(spacing: 10) {
+                    CompletenessDot(value: entry.completeness).frame(width: 20, height: 20).opacity(0.4)
+                    menu(false)
+                }
+            }
+        }
         .padding(.vertical, compact ? 10 : 22)
         .padding(.horizontal, 4)
         .confirmationDialog(L("حذف مشاركتي؟", "Delete my contribution?"), isPresented: $confirmDelete, titleVisibility: .visible) {
@@ -689,6 +435,7 @@ struct InfoPeek: View {
     let data: InfoData
     let course: Course
     @Binding var expanded: Bool
+    var ask: PeekTranslator.Ask? = nil
     /// منبثقتا الموقع (‎openChip‎): «الكتاب» كتابٌ كبيرٌ واسمه ونسخه، و«المواضيع» قائمتها كاملة
     @State private var pop: InfoPopKind?
 
@@ -711,7 +458,6 @@ struct InfoPeek: View {
     }
 
     @ViewBuilder private var content: some View {
-        let full = data.desc ?? ""
         VStack(alignment: .leading, spacing: 6) {
             if !chips.isEmpty {
                 FlowLayout(spacing: 6) {
@@ -727,11 +473,13 @@ struct InfoPeek: View {
                     }
                 }
             }
-            if !full.isEmpty {
+            if !data.words.isEmpty {
                 // القصّ بالأسطر لا بعدد الحروف: يُقاس النصّ على عرضه الفعليّ ويوقَف عند آخر كلمةٍ تتّسع
                 // مع «…» والسهم في السطر الأخير — سطران على الآيباد (كالموقع) وثلاثة على الآيفون
-                ClampedText(text: full, lines: 2,   // سطرا الكمبيوتر، في كلّ جهاز
-                            size: hSize == .compact ? 15 : 17, lineSpacing: hSize == .compact ? 5 : 12, expanded: $expanded)
+                let compact = hSize == .compact
+                PeekWords(ask: ask, text: data.words, size: compact ? 15 : 17) { t in
+                    ClampedText(text: t, lines: 2, size: compact ? 15 : 17, lineSpacing: compact ? 5 : 12, expanded: $expanded)   // سطرا الكمبيوتر، في كلّ جهاز
+                }
             } else if chips.isEmpty {
                 Text(L("لا توجد معلومات بعد", "No information yet")).font(.postText(size: 14)).foregroundStyle(theme.inkSoft)
             }
@@ -805,141 +553,6 @@ struct CompletenessDot: View {
 }
 
 
-/// نصٌّ يُقصّ عند عددٍ من الأسطر على عرضه الفعليّ، فيُختم بـ«…» وسهمٍ لصقه يوسّعه (ويطويه)
-struct ClampedText: View {
-    @Environment(\.theme) private var theme
-    @Environment(\.layoutDirection) private var dir
-    let text: String
-    let lines: Int
-    let size: CGFloat
-    let lineSpacing: CGFloat
-    @Binding var expanded: Bool
-    @State private var width: CGFloat = 0
-
-    /// القصّ بمقياس الكمبيوتر لا الجهاز: كمّيّة الكلام الظاهرة هي نفسها في الآيفون والآيباد والموقع —
-    /// ما يسعه سطران في عمود القراءة على الكمبيوتر (‎.post-ytmain‎: عرض ٨٢٠ وخطّ ١٧) — ثمّ يلتفّ على عرض الجهاز كيف شاء
-    private var uiFont: UIFont {
-        UIFont(name: Typeface.plex.body(.regular), size: size) ?? .systemFont(ofSize: size)
-    }
-
-    private func height(_ s: String, _ w: CGFloat) -> CGFloat {
-        let p = NSMutableParagraphStyle()
-        // القياس بلا تباعد: تكسير الأسطر لا يتعلّق به — وكان القياس يضيف التباعد بعد السطر الأخير أيضًا، فيظنّ السطرين
-        // أطول من حدّهما (مع تباعد ١٢ على الآيباد) فيقصّ النصّ إلى كلماتٍ قليلة
-        p.lineSpacing = 0
-        p.baseWritingDirection = dir == .rightToLeft ? .rightToLeft : .leftToRight
-        let r = (s as NSString).boundingRect(with: CGSize(width: w, height: .greatestFiniteMagnitude),
-                                              options: [.usesLineFragmentOrigin, .usesFontLeading],
-                                              attributes: [.font: uiFont, .paragraphStyle: p], context: nil)
-        return ceil(r.height)
-    }
-
-    /// عدد الأسطر كما يرصّها النصّ فعلًا (‎TextKit‎) — لا بالارتفاع: سطرٌ عربيّ بحروفٍ إنجليزيّة أو إيموجي أطولُ من
-    /// ‎lineHeight‎ فكان القياسُ بالارتفاع يظنّ السطرين ثلاثةً فيقصّ مبكّرًا («Term 132…» وحدها)
-    nonisolated private static func lineCount(_ s: String, _ w: CGFloat, font: UIFont, rtl: Bool) -> Int {
-        let p = NSMutableParagraphStyle()
-        p.baseWritingDirection = rtl ? .rightToLeft : .leftToRight
-        let storage = NSTextStorage(string: s, attributes: [.font: font, .paragraphStyle: p])
-        let lm = NSLayoutManager()
-        let tc = NSTextContainer(size: CGSize(width: w, height: .greatestFiniteMagnitude))
-        tc.lineFragmentPadding = 0
-        lm.addTextContainer(tc)
-        storage.addLayoutManager(lm)
-        lm.ensureLayout(for: tc)
-        var n = 0, idx = 0
-        let g = lm.numberOfGlyphs
-        while idx < g {
-            var r = NSRange()
-            lm.lineFragmentRect(forGlyphAt: idx, effectiveRange: &r)
-            idx = max(idx + 1, NSMaxRange(r)); n += 1
-        }
-        return n
-    }
-
-    nonisolated(unsafe) private static let fitCache = NSCache<NSString, NSString>()
-
-    private var fitKey: String { "\(lines)|\(Int(width))|\(size)|\(dir == .rightToLeft)|\(text)" }
-    /// القصّ المحسوب: ‎.some(nil)‎ = يتّسع كلّه، ‎nil‎ = لم يُحسب بعد
-    private var cachedFit: String?? {
-        guard let hit = Self.fitCache.object(forKey: fitKey as NSString) else { return nil }
-        return .some(hit.length == 0 ? nil : hit as String)
-    }
-
-    /// أطول بدايةٍ (على حدّ كلمة) تتّسع مع «… ⌄» في الأسطر المسموحة — أو nil إن اتّسع النصّ كلّه.
-    /// يُحسب خارج الخيط الرئيسيّ: كان قياسُه (عدّةُ رصّاتٍ كاملة لكلّ مساهمة) في رسم الصفحة نفسه، فيعلق فتحُ القسم
-    nonisolated private static func fitCompute(_ text: String, _ w: CGFloat, lines: Int, font: UIFont, rtl: Bool) -> String? {
-        func bidi(_ s: String) -> String { rtl ? "\u{200F}" + s.replacingOccurrences(of: "\n", with: "\n\u{200F}") : s }
-        // لا يُقاس من الطويل إلّا ما قد يسعه السطران (مع سعة): فالنصّ الطويل جدًّا لا يُرصّ كلّه مرّاتٍ
-        let perLine = max(40, Int(w / max(1, font.pointSize * 0.3)))
-        let cap = perLine * (lines + 2)
-        let head = text.count > cap ? String(text.prefix(cap)) : text
-        if head.count == text.count, lineCount(bidi(text), w, font: font, rtl: rtl) <= lines { return nil }
-        // في المطويّ وحده: الأسطر الفارغة لا تأكل السطرين — والأسطرُ المكتوبة تبقى أسطرًا
-        let src = head.split(separator: "\n", omittingEmptySubsequences: false)
-            .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.joined(separator: "\n")
-        var chunks: [Substring] = []
-        var start = src.startIndex, inSpace = false
-        for idx in src.indices {
-            let ws = src[idx].isWhitespace || src[idx].isNewline
-            if inSpace && !ws { chunks.append(src[start..<idx]); start = idx }
-            inSpace = ws
-        }
-        chunks.append(src[start...])
-        let prefix: (Int) -> String = { n in
-            var s = String(chunks.prefix(n).joined())
-            while let l = s.last, l.isWhitespace || l.isNewline { s.removeLast() }
-            return s
-        }
-        var lo = 1, hi = chunks.count, best = 1
-        let tail = "… oo"
-        while lo <= hi {
-            let mid = (lo + hi) / 2
-            if lineCount(bidi(prefix(mid) + tail), w, font: font, rtl: rtl) <= lines { best = mid; lo = mid + 1 } else { hi = mid - 1 }
-        }
-        return prefix(best) + "… "
-    }
-
-    /// كلّ سطرٍ يبدأ بعلامة اتّجاهٍ يمينيّة في العربيّة: السطرُ الذي يبدأ بحرفٍ إنجليزيّ («Term 132») كان يُعدّ سطرًا
-    /// يساريًّا فيقع «…» والسهم في أوّله لا في آخره
-    private func bidi(_ s: String) -> String {
-        dir == .rightToLeft ? "\u{200F}" + s.replacingOccurrences(of: "\n", with: "\n\u{200F}") : s
-    }
-
-    @State private var computed = ""
-
-    var body: some View {
-        // سطران على عرض الجهاز نفسه — فكلُّ مساهمةٍ مطويّةٍ بالقدر نفسه، والسهمُ آخرَ السطر الثاني دائمًا
-        // قبل أن يُحسب القصّ: سطران بحدّ النظام (نفس الارتفاع تقريبًا) — فلا يعلق شيءٌ ولا تقفز الصفحة
-        let _ = computed            // يُقرأ ليُعاد الرسم حين يصل القصّ المحسوب
-        let fitted = cachedFit
-        let pending = !expanded && fitted == nil
-        let cut = expanded ? nil : (fitted ?? nil)
-        let long = expanded || cut != nil
-        let base = Text(bidi(cut ?? text)).foregroundStyle(theme.ink)
-        let line = long
-            ? base + Text(verbatim: expanded ? " " : "") + Text(Image(systemName: expanded ? "chevron.up" : "chevron.down")).font(.system(size: 11, weight: .bold)).foregroundStyle(theme.inkSoft)
-            : base
-        Button { if long { withAnimation(Motion.morph) { expanded.toggle() } } } label: {
-            line
-                .font(.postText(size: size, weight: .regular))
-                .lineSpacing(lineSpacing)
-                .lineLimit(pending ? lines : nil)
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .buttonStyle(.plain)
-        .background { Color.clear.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 } }
-        .task(id: fitKey) {
-            guard width > 0, cachedFit == nil else { return }
-            let key = fitKey, t = text, w = width, n = lines, f = uiFont, rtl = dir == .rightToLeft
-            let r = await Task.detached(priority: .userInitiated) { Self.fitCompute(t, w, lines: n, font: f, rtl: rtl) }.value
-            Self.fitCache.setObject((r ?? "") as NSString, forKey: key as NSString)
-            if !Task.isCancelled { computed = key }
-        }
-    }
-}
-
-
 /// ورقة فلاتر الدكاترة (من زرّ «الأفضل»): الترتيب · الترم · البحث — بجلد ورقة فلاتر المواد نفسه
 struct DoctorFiltersSheet: View {
     @Environment(\.theme) private var theme
@@ -949,6 +562,7 @@ struct DoctorFiltersSheet: View {
     @Binding var term: String?
     @Binding var doctor: String?
     @State private var showTerms = false
+    @State private var suggesting = false
 
     var body: some View {
         let terms = Array(DoctorTerms.terms(store.key).prefix(6))
@@ -1003,6 +617,15 @@ struct DoctorFiltersSheet: View {
                     let docs = store.doctors.filter { g in
                         ArabicSearch.matches(query, in: g.name) && (term.map { DoctorTerms.teaches(store.key, doctor: g.name, term: $0) } ?? true)
                     }
+                    // القائمةُ دكاترةُ المادة: ومن لم يجد دكتوره يقترحه
+                    Button { suggesting = true } label: {
+                        HStack(spacing: 5) {
+                            Text(L("الدكتور غير موجود؟", "Instructor not listed?")).foregroundStyle(theme.inkSoft)
+                            Text(L("أقترحه", "Suggest one")).fontWeight(.bold).foregroundStyle(Color(hex: theme.isDark ? 0xe1c172 : 0x8a6a1f))
+                        }
+                        .font(.postText(size: 13, weight: .medium)).padding(.vertical, 6).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                     LazyVStack(spacing: 2) {
                         doctorRow(nil, name: L("كلّ الدكاترة", "All instructors"), img: nil, rating: nil, n: docs.reduce(0) { $0 + $1.entries.count })
                         ForEach(docs) { g in doctorRow(g.key, name: g.name, img: g.img, rating: g.averageRating, n: g.entries.count) }
@@ -1012,6 +635,9 @@ struct DoctorFiltersSheet: View {
             .padding(20)
         }
         .scrollContentBackground(.hidden)
+        .sheet(isPresented: $suggesting) {
+            DoctorSuggest(store: store).presentationDetents([.medium, .large]).presentationBackground { FilterSheetGround() }.themed(.community(store.community))
+        }
     }
 
     private func doctorRow(_ key: String?, name: String, img: String?, rating: Double?, n: Int) -> some View {
@@ -1075,7 +701,7 @@ struct PostAvatar: View {
                 // حرفُ من لا صورة له (صور الحروف من المنتدى): دائرةٌ بلونٍ ثابتٍ للحرف وحرفٌ أبيض واقف — كالموقع
                 Circle().fill(Self.tint(ch))
                 Text(verbatim: ch).font(.plex(size: size * 0.41, weight: .semibold)).foregroundStyle(.white)
-            } else if let img = post.u?.img, !img.hasPrefix("data:"), let url = APIClient.assetURL(img) {
+            } else if let url = APIClient.assetURL(post.u?.img) {
                 // صور المنتدى: المحفوظة في التطبيق أوّلًا (أُنقذت والمنتدى لا يردّ)، ثمّ نسختنا (‎/api/avatar‎)، ثمّ أصلها
                 if let local = BundledAvatar.image(url) {
                     Image(uiImage: local).resizable().scaledToFill()
@@ -1092,13 +718,13 @@ struct PostAvatar: View {
         .clipShape(Circle())
         // تشخيص الصور: الضغط المطوّل يعرض الرابط وسبب تعثّره (مؤقّتًا لمعرفة سبب غياب صور المساهمين)
         .contextMenu {
-            if let img = post.u?.img, let url = APIClient.assetURL(img) {
+            if let img = post.u?.img, !img.hasPrefix("data:"), let url = APIClient.assetURL(img) {
                 Text(verbatim: url.absoluteString)
                 Text(verbatim: Self.fate(url))
                 if let m = APIClient.avatarMirror(url) { Text(verbatim: "mirror: \(Self.fate(m))") }
                 Button { UIPasteboard.general.string = Self.report(url) } label: { Label("نسخ التشخيص", systemImage: "doc.on.doc") }
             } else {
-                Text(verbatim: "no img: " + (post.u?.img ?? "nil"))
+                Text(verbatim: "no img: " + String((post.u?.img ?? "nil").prefix(24)))
             }
         }
         .overlay(alignment: .bottomTrailing) {
@@ -1463,7 +1089,7 @@ struct DoctorPopup: View {
                     if entry.teach != nil || entry.grade != nil {
                         HStack(spacing: 6) {
                             if let t = entry.teach { rate(L("الشرح", "Teaching"), t) }
-                            if let g = entry.grade { rate(L("سخاء وعدل تصحيحه", "Grading"), g) }
+                            if let g = entry.grade { rate(L("سخاء وعدل تصحيحه", "Grading generosity & fairness"), g) }
                         }
                     }
                 }
@@ -1490,7 +1116,7 @@ struct DoctorPopup: View {
     private var avatar: some View {
         ZStack {
             Circle().fill(theme.ink.opacity(0.08))
-            if let url = APIClient.assetURL(img), !(img ?? "").hasPrefix("data:") {
+            if let url = APIClient.assetURL(img) {
                 RemoteImage(url: url) { flat }
             } else { flat }
         }
@@ -1595,9 +1221,17 @@ struct AbsPeek: View {
     }
 
     /// الخرز: أخضر مجّانيّ · رماديّ بينهما · أحمر الخصم · أسود DN برقم أبيض — وفي كلّ خرزةٍ رقمها
-    private func strip(_ d: CGFloat) -> some View {
-        HStack(spacing: d > 14 ? 4 : 2) {
-            ForEach(1...min(data.length, 20), id: \.self) { i in
+    /// ‎folded‎: عشرٌ في كلّ سطر، لما لا يسعه عرضُ الشاشة سطرًا واحدًا
+    @ViewBuilder private func strip(_ d: CGFloat, folded: Bool = false) -> some View {
+        let n = min(data.length, 20), gap: CGFloat = d > 14 ? 4 : 2
+        if folded && n > 10 {
+            VStack(alignment: .leading, spacing: gap + 1) { beads(1...10, d, gap); beads(11...n, d, gap) }
+        } else { beads(1...n, d, gap) }
+    }
+
+    private func beads(_ r: ClosedRange<Int>, _ d: CGFloat, _ gap: CGFloat) -> some View {
+        HStack(spacing: gap) {
+            ForEach(r, id: \.self) { i in
                 let dn = data.dn > 0 && i >= data.dn
                 let ded = !dn && data.dedFrom > 0 && i >= data.dedFrom
                 let ok = !dn && !ded && i <= data.free
@@ -1643,18 +1277,23 @@ struct AbsPeek: View {
             .fixedSize()
             .padding(.vertical, big ? 8 : 2)
             .calmChip(dark: theme.isDark)
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 8) {
-                    label(L("الغياب", "Absence"))
-                    strip(big ? 24 : 13)
-                }
-                legend(big).fixedSize()
-            }
-            .fixedSize()
-            .padding(.horizontal, 10).padding(.vertical, big ? 12 : 6)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(cs.fill))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(cs.line, lineWidth: 1))
+            stacked(big, folded: false)
+            stacked(big, folded: true)
         }
+    }
+
+    private func stacked(_ big: Bool, folded: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: folded ? .top : .center, spacing: 8) {
+                label(L("الغياب", "Absence"))
+                strip(big ? 24 : 13, folded: folded)
+            }
+            legend(big).fixedSize()
+        }
+        .fixedSize()
+        .padding(.horizontal, 10).padding(.vertical, big ? 12 : 6)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(cs.fill))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(cs.line, lineWidth: 1))
     }
 
     private var lateChip: some View {
@@ -1703,6 +1342,7 @@ struct GradePeek: View {
     @Environment(\.layoutDirection) private var dir
     @Environment(\.horizontalSizeClass) private var hSize
     let data: GradeData
+    var ask: PeekTranslator.Ask? = nil
     @State private var pop: Int?
     private var cs: CalmChipStyle { CalmChipStyle(dark: theme.isDark) }
     nonisolated static let colors: [UInt32] = [0x6fb094, 0xe1c172, 0x7ea8d8, 0xc98a8a, 0x9b8ec4, 0x5fb7c0, 0xd8a06a, 0x8aa0b4]
@@ -1722,10 +1362,9 @@ struct GradePeek: View {
                     if data.methodSet { Button { open(1) } label: { methodChip }.buttonStyle(.plain).fixedSize() }
                 }
             }
-            if let n = data.note, !n.isEmpty {
-                Text(n).font(.postText(size: hSize == .compact ? 14 : 15.5, weight: .regular)).foregroundStyle(theme.ink)
-                    .lineSpacing(hSize == .compact ? 5 : 8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            if !data.words.isEmpty {
+                let compact = hSize == .compact
+                PeekWords(ask: ask, text: data.words, size: compact ? 14 : 15.5) { t in PeekProse(text: t, size: compact ? 14 : 15.5, lineSpacing: compact ? 5 : 8, auto: true) }
             }
         }
         .fullScreenCover(item: Binding(get: { pop.map { PopID(id: $0) } }, set: { pop = $0?.id })) { p in

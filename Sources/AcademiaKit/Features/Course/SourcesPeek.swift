@@ -46,8 +46,8 @@ struct SourcesPeek: View {
             if !title.isEmpty {
                 Text(title).font(.postText(size: hSize == .compact ? 16 : 17, weight: .bold)).foregroundStyle(theme.ink)
             }
-            if let t = data.text, !t.isEmpty {
-                ClampedText(text: t, lines: 2, size: hSize == .compact ? 15 : 17, lineSpacing: hSize == .compact ? 5 : 12, expanded: $expanded)
+            if !data.words.isEmpty {
+                ClampedText(text: data.words, lines: 2, size: hSize == .compact ? 15 : 17, lineSpacing: hSize == .compact ? 5 : 12, expanded: $expanded)
             } else if title.isEmpty && data.tree.isEmpty {
                 Text(L("لا توجد معلومات", "No data")).font(.postText(size: 13)).foregroundStyle(theme.inkSoft)
             }

@@ -183,11 +183,13 @@ private struct FolderPill: View {
         // المفتوحُ يقول ما فيه هو، والمطويُّ ما فيه كلَّه
         let s = stats.of(folder.id)
         let root = folder.id == MaydanState.rootFolder
+        let spot = state.entry.pack.lock?.spots[folder.id], dim: Double = spot?.isShut == true ? 0.45 : 1
         return HStack(spacing: 8) {
             if kids {
                 TreeTriangle(open: open, rtl: L10n.current == .ar).fill(theme.pack.tri.opacity(0.75))
                     .frame(width: 11, height: 11)
                     .environment(\.layoutDirection, .leftToRight)
+                    .opacity(dim)
                     .frame(width: 26, height: 38).contentShape(Rectangle())
                     .onTapGesture { withAnimation(.smooth(duration: 0.3)) { state.toggleTray(folder); state.focus = .summary } }
                     .padding(.trailing, -8)
@@ -200,7 +202,7 @@ private struct FolderPill: View {
                     .accessibilityLabel(L("خيارات \(folder.name)", "\(folder.name) options"))
                     .popover(isPresented: $menu) { FolderMenu(folder: folder, area: .summary, draft: d).presentationCompactAdaptation(.popover) }
                     .padding(.horizontal, -5)
-            } else { icon(root) }
+            } else { icon(root).opacity(dim) }
             if let d = state.draft, state.naming == folder.id {
                 NameField(value: folder.name, font: .postText(size: 13, weight: .bold)) { t in
                     d.rename(folder.id, .summary, to: t)
@@ -212,9 +214,12 @@ private struct FolderPill: View {
                 Text(folder.name.trimmingCharacters(in: .whitespaces)).font(.postText(size: 13, weight: .bold)).foregroundStyle(theme.isDark ? Color(hex: 0xeef2f3) : Color(hex: 0x14233f))
                     .lineLimit(1).truncationMode(.tail)
                     .hug(210)
+                    .opacity(dim)
             }
             StageBall(stat: s, timed: state.timed.contains(.summary), size: 22, count: open ? s.direct : nil)
                 .padding(.leading, 4)
+                .opacity(dim)
+            LockPills(spot: spot)
         }
         .padding(.leading, kids ? 4 : 14).padding(.trailing, 15)
         .fixedSize()
@@ -243,6 +248,8 @@ struct SummaryPane: View {
 
     var body: some View {
         let xs = state.concepts
+        // ما بعضُه مدفوع: سطرُه في القاع، فيُترك له مكانُه
+        let shut = state.shutHere, foot = foot + (shut > 0 && !xs.isEmpty ? 42 : 0)
         // الصفحةُ المبرمَجة هي «لوحُ» مجلدها، وعرضا الجدول والأوراق لبطائقه إن كانت له
         let page = state.openFolder?.space.flatMap { state.summaryView == .tree || xs.isEmpty ? $0 : nil }
         Group {
@@ -254,6 +261,8 @@ struct SummaryPane: View {
                 SpacePane(entry: entry, state: state, page: page, community: community, code: code, size: size, foot: foot, showAccount: $showAccount)
             } else if xs.isEmpty && state.editing {
                 EmptyPane(area: .summary, state: state, size: size)
+            } else if xs.isEmpty && shut > 0 {
+                PaidNotice(state: state, size: size)
             } else if xs.isEmpty {
                 Text(L("لا مفاهيم في هذا المجلد", "No concepts in this folder"))
                     .font(.postText(size: 15, weight: .bold)).foregroundStyle(theme.pack.name)
@@ -269,6 +278,7 @@ struct SummaryPane: View {
         .id("\(state.folder ?? "")·\(state.solo)·\(page == nil ? state.summaryView.rawValue : "sp")")
         .transition(.opacity)
         .frame(width: size.width, height: size.height)
+        .overlay(alignment: .bottom) { if shut > 0 && !xs.isEmpty && page == nil { PaidStrip(n: shut, state: state).padding(.bottom, max(10, self.foot)) } }
     }
 }
 

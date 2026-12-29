@@ -29,7 +29,15 @@ struct BookPane: View {
     var body: some View {
         let shelf = BookShelf.shared
         Group {
-            if let f = state.file {
+            if let f = state.file, let p = entry.pack.lock?.references {
+                // المراجعُ مدفوعةٌ مع المساهمة: الكتابُ مغلقٌ وتحته بكم يُفتح
+                let k: CGFloat = min(1.5, max(0.7, min((size.width - 40) / 262, (size.height - foot - 90) / 205)))
+                VStack(spacing: 18) {
+                    ClosedBook(file: f, faded: true).scaleEffect(k).frame(width: 262 * k, height: 196 * k)
+                    LockOffer(price: p, state: state)
+                }
+                .padding(.bottom, foot * 0.5)
+            } else if let f = state.file {
                 let hidden = shelf.isHidden(f)
                 ZStack {
                     if state.bookOpen, let doc = shelf.document(f) {
@@ -94,7 +102,7 @@ struct BookPane: View {
                        onPage: { stop(f, $0) }, onZoom: { state.bookZoom = $0 }, onMark: touched, onDraw: drawn, onBlank: blank)
         } else {
             let two = state.bookMode == .two
-            CurlBook(document: doc, tone: UIColor(ClosedBook.tone(f)), skip: f.coverHash == nil && doc.pageCount > 1 ? 1 : 0, two: two,
+            CurlBook(document: doc, tone: UIColor(ClosedBook.tone(f)), skip: f.coverHash == nil && f.coverAddress == nil && doc.pageCount > 1 ? 1 : 0, two: two,
                      marks: marks, framed: state.framed, tool: tool, ink: ink, page: state.page,
                      onPage: { stop(f, $0) }, onMark: touched, onDraw: drawn, onBlank: blank,
                      onShut: { withAnimation(Motion.pane) { state.bookOpen = false } })
@@ -231,9 +239,7 @@ struct ClosedBook: View {
     }
 
     private var cover: some View {
-        // غلافُ المحميّ من ملفّ غلافه، وغيرُه من صفحته الأولى
-        let hash = file.coverHash ?? (file.isProtected ? nil : file.hash)
-        return RemoteImage(url: hash.flatMap { URL(string: APIClient.storagePublic + "pv/\($0).webp") }, contentMode: .fill) {
+        RemoteImage(url: file.coverURL, contentMode: .fill) {
             ZStack {
                 tone
                 VStack(spacing: 6) {

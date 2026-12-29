@@ -27,7 +27,7 @@ struct ExamLaunch: Identifiable {
         if case .setup = start { return }
         pool = Self.pool(entry.pack)
     }
-    static func pool(_ p: PackData) -> [ExamItem] { (p.summary.leaves + p.bank.leaves).compactMap(ExamItem.init) }
+    static func pool(_ p: PackData) -> [ExamItem] { (p.summary.leaves + p.bank.leaves).filter { p.lock?.isShut($0.id) != true }.compactMap(ExamItem.init) }
     /// من سجلّ الاختبارات: الرزمةُ قد تكون ذهبت
     init(record r: ExamRecord, pool xs: [ExamItem], start s: Start) {
         title = r.title; code = r.code; postID = r.pid; who = r.who; items = []; pool = xs; start = s

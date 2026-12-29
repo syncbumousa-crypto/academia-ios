@@ -338,6 +338,9 @@ struct ReferenceFile: Identifiable, Hashable, Sendable {
     var suffix: String = ""
     var coverHash: String? = nil
     var color: String? = nil
+    /// ملفُّه وغلافُه بعنوانهما لا ببصمتهما (‎u‎ و‎cu‎): كتابُ العيّنة ملفٌّ من ملفّات الموقع
+    var address: String? = nil
+    var coverAddress: String? = nil
 
     var kindLabel: String {
         switch kind {
@@ -355,7 +358,15 @@ struct ReferenceFile: Identifiable, Hashable, Sendable {
     /// كتابُ المقرّر محفوظُ الحقوق: لا يُعرض لغير صاحبه
     var isProtected: Bool { kind == "book" }
 
-    var url: URL? { hash.flatMap { URL(string: APIClient.storagePublic + $0) } }
+    var url: URL? { hash.flatMap { URL(string: APIClient.storagePublic + $0) } ?? APIClient.assetURL(address) }
+    /// غلافُ المحميّ من ملفّ غلافه، وغيرُه من صفحته الأولى
+    var coverURL: URL? {
+        (coverHash ?? (isProtected ? nil : hash)).flatMap { URL(string: APIClient.storagePublic + "pv/\($0).webp") } ?? APIClient.assetURL(coverAddress)
+    }
+    /// ملفٌّ بلا بصمة: مفتاحُه من عنوانه، فلا يختلط ملفّان من مساهمتين
+    static func key(_ address: String?) -> String? {
+        address.map { "u-" + String($0.map { $0.isLetter || $0.isNumber ? $0 : "-" }.suffix(60)) }
+    }
 }
 
 /// تظليلٌ على صفحةٍ من المرجع، قد يكون مربوطًا بمفهوم: الأشرطةُ كسورٌ من الصفحة (يسار · يمين · أعلى · أسفل)
@@ -426,30 +437,38 @@ struct PackData: Hashable, Sendable {
     /// صفاتُ الجذر كمجلد (بلا أبناء)
     var root = PackNode.Folder(id: "§root", name: "", colorIndex: nil, emoji: nil, page: nil, children: [])
 
+    /// ما يُقفل منها على من لم يشترِ، وما أُقفل فعلًا على هذا القارئ (وصاحبُها لا يُقفل عليه شيء)
+    var paid: PackLock?
+    var lock: PackLock?
+
     /// `reading`: كما يقرؤها الناس — مسوّدةُ صاحبها في سؤالٍ لا تصلهم حتّى يُنزلها
     init(_ j: JSONValue?, videosPost: JSONValue? = nil, reading: Bool = false) {
-        title = j?["title"]?.string
-        cover = j?["img"]?.string
+        // للشروح وحدَها عنوانُها وغلافُها وثمنُها من منشورها
+        let face = j ?? videosPost
+        title = face?["title"]?.string
+        cover = face?["img"]?.string
         summary = PackNode.parse(j?["deck"])
         bank = PackNode.parse(reading ? CardVersions.published(j?["qb"]) : j?["qb"])
         let v1 = PackNode.parse(j?["vids"])
         let v2 = PackNode.parse(videosPost?["deck"])
         videos = v1 + v2
         references = (j?["src"]?["files"]?.array ?? []).enumerated().map { i, f in
-            ReferenceFile(id: f["h"]?.string ?? "f\(i)", name: f["n"]?.string ?? L("ملف", "File"),
+            ReferenceFile(id: f["h"]?.string ?? ReferenceFile.key(f["u"]?.string) ?? "f\(i)", name: f["n"]?.string ?? L("ملف", "File"),
                           pages: f["p"]?.int, size: f["z"]?.int, kind: f["t"]?.string ?? "other", hash: f["h"]?.string,
-                          suffix: f["s"]?.string ?? "", coverHash: f["ch"]?.string, color: f["cc"]?.string)
+                          suffix: f["s"]?.string ?? "", coverHash: f["ch"]?.string, color: f["cc"]?.string,
+                          address: f["u"]?.string, coverAddress: f["cu"]?.string)
         }
         marks = (j?["hl"]?["marks"]?.array ?? []).compactMap(HighlightMark.init)
-        if let cv = j?["cv"], let k = cv["k"]?.string {
+        if let cv = face?["cv"], let k = cv["k"]?.string {
             switch k {
             case "sc": art = .scene(cv["n"]?.int ?? 1, cv["c"]?.string ?? "teal")
             case "book": art = .book(cv["y"]?.double)
             default: art = cover.map { PackCover.image($0) }
             }
         } else if let cover, !cover.isEmpty { art = .image(cover) }
-        price = j?["sale"]?["price"]?.double
-        saleMode = j?["sale"]?["m"]?.string
+        price = face?["sale"]?["price"]?.double
+        saleMode = face?["sale"]?["m"]?.string
+        paid = reading ? PackLock(face?["sale"], summary: summary, bank: bank, videos: videos) : nil
         journey = j?["jr"]?.bool ?? true
         if let j { root = PackNode.root(j, id: "§root") }
         videoJourney = videosPost?["jr"]?.bool ?? true

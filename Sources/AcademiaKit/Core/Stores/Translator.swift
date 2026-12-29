@@ -87,7 +87,15 @@ final class Translator {
         keep()
     }
 
-    private func send(_ xs: [Item]) async {
+    private func send(_ all: [Item]) async {
+        // العيّناتُ ليست عند الخادم: ترجمتُها معها
+        var xs: [Item] = []
+        for x in all {
+            guard case .post(let id) = x.source, DemoPosts.owns(id) else { xs.append(x); continue }
+            waiting.remove(x.key)
+            if let t = DemoPosts.translate(x.text, to: x.to) { if done[x.key] == nil { order.append(x.key) }; done[x.key] = t } else { failed.insert(x.key) }
+        }
+        guard !xs.isEmpty else { rev += 1; return }
         struct Out: Decodable { let t: String?; let st: String? }
         struct Reply: Decodable { let out: [Out]? }
         let items: [JSONValue] = xs.map { .object(["t": .string($0.text), "ref": $0.source.json]) }
