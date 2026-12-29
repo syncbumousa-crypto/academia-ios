@@ -153,7 +153,7 @@ jobs:
           print(best[0], file=sys.stderr); print(best[1])' "$1"; }
           udid=$(pick iPad); phone=$(pick iPhone)
           # لا يُشغَّل الجهازان إلّا إن طُلبا: كلٌّ منهما ثقيلٌ على المضيف
-          pad=0; printf '%s\n' "$SCENES" | tr '|' '\n' | grep -qv '^phone:' && pad=1
+          pad=0; printf '%s\n' "$SCENES" | tr '|' '\n' | sed 's/^later://' | grep -qv '^phone:' && pad=1
           [ $pad = 1 ] && t 300 xcrun simctl boot "$udid"
           set +e
           t 2700 xcodebuild -scheme Academia -configuration Debug -destination "id=$udid" \
@@ -169,6 +169,8 @@ jobs:
           n=0
           while IFS= read -r open; do
             n=$((n + 1)); name=$(printf '%02d %s' $n "$open" | tr '/+:' '---')
+            # ‎later:‎ قبل المشهد: صورةٌ ثانيةٌ بعد مهلة، فيُعرف أكان ما في الأولى حركةً لم تتمّ أم حالًا ثابتة
+            again=0; case "$open" in later:*) again=1; open=${open#later:};; esac
             on=$udid; case "$open" in phone:*) on=$phone; open=${open#phone:};; esac
             lang=ar; case "$open" in en:*) lang=en; open=${open#en:};; esac
             SIMCTL_CHILD_AC_OPEN="$open" t 150 xcrun simctl launch --terminate-running-process "$on" "$id" -AppleLanguages "($lang)"; up0=$?
@@ -178,6 +180,11 @@ jobs:
             t 90 xcrun simctl io "$on" screenshot --type=png "$RUNNER_TEMP/shots/$name.png" 2>/dev/null
             sips -Z 1100 -s format jpeg -s formatOptions 45 "$RUNNER_TEMP/shots/$name.png" --out "$RUNNER_TEMP/shots/s.jpg" > /dev/null
             echo "PICTURE $name"; base64 -i "$RUNNER_TEMP/shots/s.jpg"; echo "END"
+            if [ $again = 1 ]; then
+              sleep 20; t 90 xcrun simctl io "$on" screenshot --type=png "$RUNNER_TEMP/shots/$name later.png" 2>/dev/null
+              sips -Z 1100 -s format jpeg -s formatOptions 45 "$RUNNER_TEMP/shots/$name later.png" --out "$RUNNER_TEMP/shots/s.jpg" > /dev/null
+              echo "PICTURE $name later"; base64 -i "$RUNNER_TEMP/shots/s.jpg"; echo "END"
+            fi
             up=$(t 90 xcrun simctl spawn "$on" launchctl list 2>/dev/null)
             # أمرُ الفتح نفسُه إن فشل فالعيبُ في الجهاز الافتراضيّ لا في التطبيق
             if [ -z "$up" ] || [ $up0 -ne 0 ]; then echo "UNKNOWN: $open"; elif printf '%s' "$up" | grep -q "$id"; then echo "alive: $open"; ok=1; else echo "DEAD: $open"; dead=1; fi
