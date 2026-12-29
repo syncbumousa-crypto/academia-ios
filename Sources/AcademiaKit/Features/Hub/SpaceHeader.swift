@@ -22,8 +22,7 @@ struct PhoneTop<Lead: View, Trail: View>: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     @Environment(\.space) private var space
-    @Environment(\.pageShown) private var shown
-    @Environment(\.topShared) private var shared
+    @Environment(\.page) private var page
     private let title: String
     private let lead: Lead
     private let trail: Trail
@@ -33,7 +32,7 @@ struct PhoneTop<Lead: View, Trail: View>: View {
     }
 
     var body: some View {
-        let sides = shown && !shared
+        let sides = page.shown && !page.gliding
         ZStack {
             SpaceMenu { brand }
             // الدائرةُ ٣٨ وحافّتُها على ١٠ من الشاشة
@@ -44,7 +43,7 @@ struct PhoneTop<Lead: View, Trail: View>: View {
         .frame(maxWidth: .infinity).frame(height: PhoneBar.top)
         .background { ground.ignoresSafeArea(edges: .top) }
         .overlay(alignment: .bottom) { Rectangle().fill(theme.isDark ? Color.white.opacity(0.08) : theme.ink.opacity(0.12)).frame(height: 1) }
-        .opacity(shared ? 0 : 1)
+        .opacity(page.gliding ? 0 : 1)
         .offset(y: model.barsGone ? -(PhoneBar.top + 90) : 0)
         .animation(PhoneBar.curve, value: model.barsGone)
         .allowsHitTesting(!model.barsGone)
@@ -183,7 +182,7 @@ struct PopCard<Content: View>: View {
 
 /// مكانُ النافذة فوق الصفحة: ‎card‎ أيُّ نافذةٍ مفتوحة (‎nil‎ لا شيء). تُغلق باللمس في أيّ مكانٍ غيرها، وببدء التمرير، وبالانتقال إلى بابٍ آخر
 struct PopLayer<Card: Hashable, Content: View>: View {
-    @Environment(\.pageShown) private var shown
+    @Environment(\.page) private var page
     let card: Card?
     var align: Alignment = .top
     let close: () -> Void
@@ -200,7 +199,7 @@ struct PopLayer<Card: Hashable, Content: View>: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: align)
         .animation(card != nil ? .timingCurve(0.3, 1.25, 0.5, 1, duration: 0.36) : .easeIn(duration: 0.18), value: card)
-        .onChange(of: shown) { _, s in if !s, card != nil { close() } }
+        .onChange(of: page.shown) { _, s in if !s, card != nil { close() } }
     }
 }
 

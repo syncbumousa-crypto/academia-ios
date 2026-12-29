@@ -83,6 +83,7 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
     private enum Card: String { case settings, bell }
     @State private var card: Card? = Rehearsal.part.flatMap { Card(rawValue: $0) }
     @State private var seen: Set<V> = []
+    @State private var stands = PageStands<V>()
     /// ارتفاعُ الشريط: في النافذة القصيرة تتقارب بنودُه
     @State private var tall: CGFloat = 800
     let community: Community
@@ -113,7 +114,7 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
                     .animation(.smooth(duration: 0.3), value: model.railHidden)
             }
             .animation(.spring(response: 0.4, dampingFraction: 0.86), value: sidebarOpen)
-            .onChange(of: tab, initial: true) { _, t in seen.insert(t); model.railHidden = false; if Rehearsal.part == nil { card = nil } }
+            .onChange(of: tab, initial: true) { _, t in seen.insert(t); stands.show(t); model.railHidden = false; if Rehearsal.part == nil { card = nil } }
             .onChange(of: model.railHidden) { _, h in
                 if h { card = nil }
                 var t = Transaction(); t.disablesAnimations = true
@@ -129,7 +130,7 @@ struct CustomRailShell<V: Hashable, Page: View>: View {
                 // تُبنى أوّل ما تُفتح
                 if tab == it.value || seen.contains(it.value) {
                     page(it.value)
-                        .environment(\.pageShown, tab == it.value)
+                        .environment(\.page, stands.of(it.value, shown: tab == it.value))
                         .opacity(tab == it.value ? 1 : 0)
                         .allowsHitTesting(tab == it.value)
                         .accessibilityHidden(tab != it.value)

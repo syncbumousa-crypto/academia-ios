@@ -7,7 +7,7 @@ struct ChatsView: View {
     @Environment(\.theme) private var theme
     @Environment(\.space) private var space
     @Environment(\.horizontalSizeClass) private var hSize
-    @Environment(\.pageShown) private var shown
+    @Environment(\.page) private var page
     let communities: [Community]
     let home: String
     @Binding var showAccount: Bool
@@ -32,13 +32,13 @@ struct ChatsView: View {
                 Task { if id != nil { try? await Task.sleep(for: .seconds(1.5)) }; await load() }
             }
             // وما دام البابُ مفتوحًا يُسأل عن الجديد كلَّ نصف دقيقة
-            .task(id: shown) {
-                while shown, !Task.isCancelled {
+            .task(id: page.shown) {
+                while page.shown, !Task.isCancelled {
                     try? await Task.sleep(for: .seconds(30))
                     if !Task.isCancelled { await load() }
                 }
             }
-            .onChange(of: shown) { _, s in if s { Task { await load() } } }
+            .onChange(of: page.shown) { _, s in if s { Task { await load() } } }
     }
 
     private func load() async {

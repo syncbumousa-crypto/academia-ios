@@ -28,7 +28,7 @@ struct AccountHome: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     @Environment(\.horizontalSizeClass) private var hSize
-    @Environment(\.pageShown) private var shown
+    @Environment(\.page) private var page
     let community: Community?
     let home: String
     @Binding var showAccount: Bool
@@ -67,7 +67,7 @@ struct AccountHome: View {
             }
         }
         .task(id: model.session.uid) { await pull() }
-        .onChange(of: shown) { _, s in if s, Date.now.timeIntervalSince(asked) > 30 { Task { await pull() } } }
+        .onChange(of: page.shown) { _, s in if s, Date.now.timeIntervalSince(asked) > 30 { Task { await pull() } } }
     }
 
     private func pull() async {

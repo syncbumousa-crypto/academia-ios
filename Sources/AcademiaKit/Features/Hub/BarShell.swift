@@ -13,12 +13,14 @@ struct BarShell<V: Hashable, Page: View>: View {
     var filters = true
     @ViewBuilder let page: (V) -> Page
     @State private var seen: Set<V> = []
+    @State private var stands = PageStands<V>()
     @FocusState private var typing: Bool
 
-    /// الانزلاقُ الجاري: من أين وإلى أين، ومن أيّ طرفٍ يدخل القادم
-    private struct Trip: Equatable { let from: V; let to: V; let side: CGFloat; let id = UUID() }
-    @State private var trip: Trip?
-    @State private var step: CGFloat = 1
+    /// كم دُخل إلى «الرسائل»: ٠ في بقيّة الأبواب و١ فيها. قدرٌ واحدٌ يحمل الصفحتين معًا، فإن رجع في وسطه انعطفتا من مكانهما
+    @State private var deep: CGFloat = 0
+    /// التي تخرج والانزلاقُ جارٍ، وكم انزلاقًا بدأ
+    @State private var leaving: V?
+    @State private var trips = 0
     @State private var wide: CGFloat = 0
 
     var body: some View {
@@ -27,15 +29,14 @@ struct BarShell<V: Hashable, Page: View>: View {
                 let on = it.value == tab
                 if on || seen.contains(it.value) {
                     page(it.value)
-                        .environment(\.pageShown, on)
-                        .environment(\.topShared, trip != nil)
+                        .environment(\.page, stands.of(it.value, shown: on))
                         .offset(x: place(it.value))
-                        .opacity(on || trip?.from == it.value ? 1 : 0).allowsHitTesting(on && trip == nil).accessibilityHidden(!on)
+                        .opacity(on || leaving == it.value ? 1 : 0).allowsHitTesting(on).accessibilityHidden(!on)
                 }
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { wide = $0 }
-        .overlay(alignment: .top) { if trip != nil { PhoneTop(home) } }
+        .overlay(alignment: .top) { if leaving != nil { PhoneTop(home) } }
         // خطُّ البيت وحدَه، بلا لوحة المفاتيح: منه يُحسب مكانُ الشريط و«ساهم»
         .background {
             Color.clear.onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { model.barLift = PhoneBar.lift($0) }
@@ -61,8 +62,8 @@ struct BarShell<V: Hashable, Page: View>: View {
         .onChange(of: tab, initial: true) { was, t in
             // كان في بابٍ لا مكانَ له هنا: إلى «استكشف»
             guard items.contains(where: { $0.value == t }) else { (items.first(where: \.finds) ?? items.first).map { tab = $0.value }; return }
-            seen.insert(t); model.barsGone = false
-            if was != t { travel(was, t) }
+            seen.insert(t); stands.show(t); model.barsGone = false
+            if was == t { deep = aside(t) ? 1 : 0 } else { travel(was, t) }
             if was != t, find.on { typing = false; find.close() }
         }
         .onAppear {
@@ -80,23 +81,19 @@ struct BarShell<V: Hashable, Page: View>: View {
     private func aside(_ v: V) -> Bool { items.first { $0.value == v }?.aside == true }
 
     private func travel(_ a: V, _ b: V) {
-        guard aside(a) != aside(b), wide > 0 else { trip = nil; return }
-        let t = Trip(from: a, to: b, side: aside(b) ? 1 : -1)
-        trip = t; step = 0
-        // القادمُ يقف أوّلًا خارجَ الشاشة، ثمّ ينطلقان معًا
+        guard aside(a) != aside(b) else { return }
+        let to: CGFloat = aside(b) ? 1 : 0
+        guard wide > 0 else { deep = to; return }
+        leaving = a; trips += 1; stands.glide(true)
+        let n = trips
+        // القادمُ يُبنى أوّلًا وهو خارجَ الشاشة، ثمّ ينطلقان معًا
         DispatchQueue.main.async {
-            withAnimation(.timingCurve(0.32, 0.72, 0, 1, duration: Self.long)) { step = 1 }
-            DispatchQueue.main.asyncAfter(deadline: .now() + Self.long + 0.02) { if trip == t { trip = nil } }
+            withAnimation(.steady(Self.long), completionCriteria: .removed) { deep = to } completion: { if n == trips { leaving = nil; stands.glide(false) } }
         }
     }
     /// وفي الفحص يُبطَّأ فتلحقه الصورة
-    private static var long: Double { Rehearsal.page == "slide" ? 60 : 0.52 }
+    private static var long: Double { Rehearsal.page == "slide" ? 60 : 0.48 }
 
-    /// الموجبُ جهةُ النهاية: يسارًا بالعربي
-    private func place(_ v: V) -> CGFloat {
-        guard let t = trip else { return 0 }
-        if v == t.to { return t.side * wide * (1 - step) }
-        if v == t.from { return -t.side * wide * step }
-        return 0
-    }
+    /// الموجبُ جهةُ النهاية: يسارًا بالعربي. «الرسائل» تقف هناك، والباقياتُ يخرجن من الجهة الأخرى
+    private func place(_ v: V) -> CGFloat { aside(v) ? wide * (1 - deep) : -wide * deep }
 }

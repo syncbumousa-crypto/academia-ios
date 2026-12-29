@@ -7,7 +7,7 @@ struct GardenTab: View {
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var hSize
     @Environment(\.space) private var space
-    @Environment(\.pageShown) private var shown
+    @Environment(\.page) private var page
     @AppStorage("sidebarOpen") private var open = false
     let home: String
     @State private var edges = EdgeInsets()
@@ -38,7 +38,7 @@ struct GardenTab: View {
         ZStack {
             GardenGround(sky: GardenSky(), depth: depth + room.bottom)
             if failed { offline(log, depth + room.bottom) } else if woken {
-                GardenWeb(demo: log.kept, awake: shown, room: room, ready: $ready, failed: $failed)
+                GardenWeb(demo: log.kept, awake: page.shown, room: room, ready: $ready, failed: $failed)
                     .id("\(log.kept)\(L10n.current.rawValue)")
                     .opacity(ready ? 1 : 0).animation(.easeOut(duration: 0.3), value: ready)
                 // شبكةٌ بطيئة: يُرى أنّه قادم
@@ -47,7 +47,7 @@ struct GardenTab: View {
         }
         .overlay(alignment: .top) { TopVeil(height: phone ? 0 : edges.top + 8) }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { wide = $0 }
-        .onChange(of: shown, initial: true) { _, s in if s { woken = true } }
+        .onChange(of: page.shown, initial: true) { _, s in if s { woken = true } }
         .padding(.leading, rail ? -Rail.page : 0)
         .ignoresSafeArea()
         .background { Color.clear.onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { edges = $0 } }

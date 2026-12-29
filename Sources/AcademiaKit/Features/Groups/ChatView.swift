@@ -5,7 +5,7 @@ struct ChatView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     @Environment(\.horizontalSizeClass) private var hSize
-    @Environment(\.pageShown) private var shown
+    @Environment(\.page) private var page
     let community: Community
     let group: ChatGroup
     /// لوحٌ جنب القائمة (الآيباد): رأسُه فيه، لا في شريط التنقّل
@@ -45,8 +45,8 @@ struct ChatView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { composer }
         .modifier(ChatDress(panel: panel, title: group.name, header: { header }, heading: { heading }))
         // بابٌ آخرُ فوقه الآن: لا يُسحب ولا يُعدّ مقروءًا
-        .task(id: shown) {
-            while shown, !Task.isCancelled {
+        .task(id: page.shown) {
+            while page.shown, !Task.isCancelled {
                 await poll()
                 try? await Task.sleep(for: .seconds(4))
             }

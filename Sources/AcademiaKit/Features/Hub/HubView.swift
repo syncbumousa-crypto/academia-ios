@@ -7,6 +7,7 @@ struct HubView: View {
     @State private var tab: HubTab = Rehearsal.page.flatMap { HubTab(rawValue: $0) } ?? .explore
     @State private var showAccount = false
     @State private var find = FindState()
+    @State private var stands = PageStands<HubTab>()
 
     enum HubTab: String, Hashable { case account, nook, explore, garden, chats }
     private var home: String { L("أكاديميا", "Academia") }
@@ -51,10 +52,11 @@ struct HubView: View {
             // الحساب تبويبٌ مع أخواته، أيقونةً مجرّدةً بلا إطار — أوّلها فيقع يمينًا بالعربي
             Tab(value: HubTab.account) { page(.account) } label: { AccountTabLabel() }
             Tab(L("الركن", "Nook"), systemImage: "bookmark", value: HubTab.nook) { page(.nook) }
-            Tab(L("البستان", "Garden"), systemImage: "tree", value: HubTab.garden) { page(.garden).environment(\.pageShown, tab == .garden) }
+            Tab(L("البستان", "Garden"), systemImage: "tree", value: HubTab.garden) { page(.garden).environment(\.page, stands.of(.garden, shown: tab == .garden)) }
             Tab(L("استكشف", "Explore"), systemImage: "safari", value: HubTab.explore) { page(.explore) }
-            Tab(L("الرسائل", "Messages"), systemImage: "bubble.left", value: HubTab.chats) { page(.chats).environment(\.pageShown, tab == .chats) }.badge(unread)
+            Tab(L("الرسائل", "Messages"), systemImage: "bubble.left", value: HubTab.chats) { page(.chats).environment(\.page, stands.of(.chats, shown: tab == .chats)) }.badge(unread)
         }
+        .onChange(of: tab) { _, t in stands.show(t) }
         .tabViewStyle(.sidebarAdaptable)
         .modifier(NeutralTabs())
     }

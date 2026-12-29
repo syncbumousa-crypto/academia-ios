@@ -200,7 +200,9 @@ final class NookStore {
         case .addCourse(let n, let code):
             var xs = libs[n]?.array ?? []
             // جديدةٌ على الركن: ميدانُها فيه يبدأ خاليًا ولا تُنسخ إليه مساهمتُه (‎nkMdNew‎)
-            let known = (libs.values.flatMap { $0.array ?? [] } + (d["libBin"]?.object ?? [:]).values.flatMap { $0.array ?? [] }).contains { $0["code"]?.string == code }
+            let bin: [String: JSONValue] = d["libBin"]?.object ?? [:]
+            let has: (JSONValue) -> Bool = { v in (v.array ?? []).contains { $0["code"]?.string == code } }
+            let known = libs.values.contains(where: has) || bin.values.contains(where: has)
             if !known { for k in [code, code + "::معمل"] { d["nkMd"] = put(d["nkMd"], ["c", k], .number(1)) } }
             if !xs.contains(where: { $0["code"]?.string == code }) { xs.append(.object(["code": .string(code)])) }
             libs[n] = .array(xs); at[n] = now
