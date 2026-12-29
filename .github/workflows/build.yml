@@ -170,7 +170,7 @@ jobs:
             on=$udid; case "$open" in phone:*) on=$phone; open=${open#phone:};; esac
             lang=ar; case "$open" in en:*) lang=en; open=${open#en:};; esac
             SIMCTL_CHILD_AC_OPEN="$open" xcrun simctl launch --terminate-running-process "$on" "$id" -AppleLanguages "($lang)"
-            sleep 14; case "$open" in *down*|*@up*|*open*|*garden*|*account*) sleep 12;; *film*) sleep 14;; *block*) for k in $(seq 240); do [ -f /tmp/bar_block ] && break; sleep 0.5; done; sleep 5; xcrun simctl io "$on" screenshot --type=png "$RUNNER_TEMP/shots/a.png" 2>/dev/null; sips -Z 1100 -s format jpeg -s formatOptions 45 "$RUNNER_TEMP/shots/a.png" --out "$RUNNER_TEMP/shots/s.jpg" > /dev/null; echo "PICTURE $name early"; base64 -i "$RUNNER_TEMP/shots/s.jpg"; echo "END"; date; ls -l --time-style=full-iso /tmp/bar_block 2>/dev/null || stat -f %Sm /tmp/bar_block; rm -f /tmp/bar_block;; *move*) for k in $(seq 200); do [ -f /tmp/bar_report ] && break; sleep 1; done; echo "REPORT"; cat /tmp/bar_report; echo; echo "REPORTEND"; rm -f /tmp/bar_report;; esac
+            sleep 14; case "$open" in *down*|*@up*|*open*|*garden*|*account*) sleep 12;; esac
             # شاشةٌ ساكنةٌ لا تشغل المعالج: ما زاد فدورانٌ لا ينتهي
             sleep 4; ps -axo %cpu=,rss=,time=,comm= | grep '/Academia$' | awk '{printf "idle cpu %s%% memory %d MB time %s\n", $1, $2/1024, $3}' | head -1
             xcrun simctl io "$on" screenshot --type=png "$RUNNER_TEMP/shots/$name.png" 2>/dev/null
