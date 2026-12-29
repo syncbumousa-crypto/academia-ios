@@ -41,7 +41,7 @@ struct CommunityShell: View {
         let nook = BarItem(value: Tab_.nook, title: L("الركن", "Nook"), icon: "nav-nk")
         let explore = BarItem(value: Tab_.library, title: L("استكشف", "Explore"), icon: "nav-ex", finds: true)
         let garden = BarItem(value: Tab_.garden, title: L("البستان", "Garden"), icon: "nav-bs")
-        let chats = BarItem(value: Tab_.chats, title: L("الرسائل", "Messages"), icon: "nav-ms", badge: unread, aside: true)
+        let chats = BarItem(value: Tab_.chats, title: L("الرسائل", "Messages"), icon: "nav-ms", badge: unread)
         return rail ? [me, nook, garden, explore, chats] : [me, nook, explore, garden, chats]
     }
 

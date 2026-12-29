@@ -33,7 +33,7 @@ struct HubView: View {
          .init(value: .nook, title: L("الركن", "Nook"), icon: "nav-nk"),
          .init(value: .explore, title: L("استكشف", "Explore"), icon: "nav-ex", finds: true),
          .init(value: .garden, title: L("البستان", "Garden"), icon: "nav-bs"),
-         .init(value: .chats, title: L("الرسائل", "Messages"), icon: "nav-ms", badge: unread, aside: true)]
+         .init(value: .chats, title: L("الرسائل", "Messages"), icon: "nav-ms", badge: unread)]
     }
 
     @ViewBuilder private func page(_ t: HubTab) -> some View {

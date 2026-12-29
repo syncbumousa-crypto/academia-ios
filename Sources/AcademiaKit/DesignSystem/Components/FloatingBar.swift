@@ -13,8 +13,6 @@ struct BarItem<V: Hashable>: Identifiable {
     var finds = false
     /// كم ينتظره خلفه
     var badge = 0
-    /// مكانُه آخرَ الصفحات: يُنتقل إليه ومنه انزلاقًا
-    var aside = false
     var id: V { value }
 }
 

@@ -1,7 +1,26 @@
 import SwiftUI
 
-/// صفحاتُ الأبواب وشريطُها فوقها. الصفحةُ تُبنى أوّل ما تُفتح ثمّ تبقى حيّةً في مكانها، والتنقّلُ بينها لحظيّ.
-/// و«الرسائل» يسار الصفحات (‎aside‎): يُدخل إليها ويُخرج منها انزلاقًا، والاسمُ فوقُ والشريطُ ثابتان
+/// أين تقف الصفحاتُ والشاشةُ تنزلق عليها: مصفوفةٌ بترتيب أبوابها، فما بعدها يدخل من جهته وما قبلها من جهته.
+/// ولا يُصفّ إلا ما يُرى (الخارجُ والداخل): فمن أوّل الشريط إلى آخره شاشةٌ واحدة، ومن غيّر رأيه في الطريق وجد ما بعده ملاصقًا لما يراه
+struct PageTrack<V: Hashable> {
+    private(set) var spots: [V: Int] = [:]
+    /// أين تقف الشاشة
+    private(set) var at = 0
+
+    init(_ v: V? = nil) { if let v { spots[v] = 0 } }
+    mutating func go(_ v: V, forward: Bool) {
+        let to = spots[v] ?? (forward ? (spots.values.max() ?? 0) + 1 : (spots.values.min() ?? 0) - 1)
+        spots[v] = to; at = to
+    }
+}
+
+/// ما يفيض عن عرض الصفحة (جبالُ البستان) لا يقع على جارتها. ومن فوقُ وتحتُ يمتدّ كما هو إلى حافّة الشاشة
+private struct PageSides: Shape {
+    func path(in r: CGRect) -> Path { Path(r.insetBy(dx: 0, dy: -1000)) }
+}
+
+/// صفحاتُ الأبواب وشريطُها فوقها. الصفحةُ تُبنى أوّل ما تُفتح ثمّ تبقى حيّةً في مكانها.
+/// ويُنتقل بينها انزلاقًا يمينًا ويسارًا كترتيبها في الشريط، والاسمُ فوقُ والشريطُ ثابتان
 struct BarShell<V: Hashable, Page: View>: View {
     @Environment(AppModel.self) private var model
     /// اسمُ المكان فوق
@@ -16,27 +35,32 @@ struct BarShell<V: Hashable, Page: View>: View {
     @State private var stands = PageStands<V>()
     @FocusState private var typing: Bool
 
-    /// كم دُخل إلى «الرسائل»: ٠ في بقيّة الأبواب و١ فيها. قدرٌ واحدٌ يحمل الصفحتين معًا، فإن رجع في وسطه انعطفتا من مكانهما
-    @State private var deep: CGFloat = 0
-    /// التي تخرج والانزلاقُ جارٍ، وكم انزلاقًا بدأ
-    @State private var leaving: V?
+    @State private var track = PageTrack<V>()
+    /// أين الشاشةُ الآن من ‎track‎. قدرٌ واحدٌ يحمل الصفحات كلَّها معًا، فإن غيّر رأيه في وسطه انعطفت من مكانها
+    @State private var eye: CGFloat = 0
+    /// كم انزلاقًا بدأ
     @State private var trips = 0
     @State private var wide: CGFloat = 0
 
     var body: some View {
+        let gliding = track.spots.count > 1
         ZStack {
             ForEach(items) { it in
-                let on = it.value == tab
+                let on = it.value == tab, spot = track.spots[it.value]
                 if on || seen.contains(it.value) {
                     page(it.value)
                         .environment(\.page, stands.of(it.value, shown: on))
-                        .offset(x: place(it.value))
-                        .opacity(on || leaving == it.value ? 1 : 0).allowsHitTesting(on).accessibilityHidden(!on)
+                        .clipShape(PageSides())
+                        // الموجبُ جهةُ النهاية: يسارًا بالعربي
+                        .offset(x: CGFloat(spot ?? 0) * wide)
+                        .opacity(spot == nil ? 0 : 1).allowsHitTesting(on).accessibilityHidden(!on)
                 }
             }
         }
+        .offset(x: -eye * wide)
+        .modifier(Arrival(value: eye, goal: CGFloat(track.at)) { settle() })
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { wide = $0 }
-        .overlay(alignment: .top) { if leaving != nil { PhoneTop(home) } }
+        .overlay(alignment: .top) { if gliding { PhoneTop(home) } }
         // خطُّ البيت وحدَه، بلا لوحة المفاتيح: منه يُحسب مكانُ الشريط و«ساهم»
         .background {
             Color.clear.onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { model.barLift = PhoneBar.lift($0) }
@@ -63,37 +87,40 @@ struct BarShell<V: Hashable, Page: View>: View {
             // كان في بابٍ لا مكانَ له هنا: إلى «استكشف»
             guard items.contains(where: { $0.value == t }) else { (items.first(where: \.finds) ?? items.first).map { tab = $0.value }; return }
             seen.insert(t); stands.show(t); model.barsGone = false
-            if was == t { deep = aside(t) ? 1 : 0 } else { travel(was, t) }
+            if was == t { track = PageTrack(t) } else { travel(was, t) }
             if was != t, find.on { typing = false; find.close() }
         }
         .onAppear {
             // جاء وفي البحث شيء (نافذةُ الآيباد ضاقت): يُفتح ليُرى
             if !find.filter.isEmpty { find.on = true }
             if Rehearsal.page == "find" { find.on = true; typing = true }
-            // للفحص: ينتقل إلى الرسائل كما ينتقل القارئ، فيُرى الانزلاقُ في وسطه
-            if Rehearsal.page == "slide", let t = items.first(where: \.aside) { DispatchQueue.main.asyncAfter(deadline: .now() + 6) { tab = t.value } }
+            // للفحص: ينتقل إلى بابٍ (‎@slide.0‎ أوّلُها، وبلا رقمٍ آخرُها) كما ينتقل القارئ، فيُرى الانزلاقُ في وسطه
+            if Rehearsal.page == "slide", let t = items.indices.contains(Rehearsal.part.flatMap(Int.init) ?? -1) ? items[Int(Rehearsal.part ?? "") ?? 0] : items.last {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 6) { tab = t.value }
+            }
         }
         .onDisappear { model.barsGone = false; model.barOff = false }
     }
 
     // MARK: الانزلاق
 
-    private func aside(_ v: V) -> Bool { items.first { $0.value == v }?.aside == true }
-
     private func travel(_ a: V, _ b: V) {
-        guard aside(a) != aside(b) else { return }
-        let to: CGFloat = aside(b) ? 1 : 0
-        guard wide > 0 else { deep = to; return }
-        leaving = a; trips += 1; stands.glide(true)
+        let from = items.firstIndex { $0.value == a } ?? 0, to = items.firstIndex { $0.value == b } ?? 0
+        guard wide > 0 else { track = PageTrack(b); return }
+        track.go(b, forward: to > from); stands.glide(true); trips += 1
         let n = trips
-        // القادمُ يُبنى أوّلًا وهو خارجَ الشاشة، ثمّ ينطلقان معًا
+        // القادمةُ تُبنى أوّلًا وهي خارجَ الشاشة، ثمّ تنطلق مع الخارجة
         DispatchQueue.main.async {
-            withAnimation(.steady(Self.long), completionCriteria: .removed) { deep = to } completion: { if n == trips { leaving = nil; stands.glide(false) } }
+            withAnimation(.steady(Self.long)) { eye = CGFloat(track.at) }
+            // احتياطًا: لو لم يُخبر الوصولُ لا تبقى أزرارُ فوق غائبة
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.long * 4) { if n == trips { settle() } }
         }
+    }
+    /// سكنت: لا تبقى إلا المفتوحة، وتعود إلى أوّل المصفوفة في مكانها نفسِه
+    private func settle() {
+        guard track.spots.count > 1, eye == CGFloat(track.at) else { return }
+        track = PageTrack(tab); eye = 0; stands.glide(false)
     }
     /// وفي الفحص يُبطَّأ فتلحقه الصورة
     private static var long: Double { Rehearsal.page == "slide" ? 60 : 0.48 }
-
-    /// الموجبُ جهةُ النهاية: يسارًا بالعربي. «الرسائل» تقف هناك، والباقياتُ يخرجن من الجهة الأخرى
-    private func place(_ v: V) -> CGFloat { aside(v) ? wide * (1 - deep) : -wide * deep }
 }

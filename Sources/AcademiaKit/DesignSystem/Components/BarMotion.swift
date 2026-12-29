@@ -31,6 +31,21 @@ extension Animation {
     static func steady(_ duration: Double = 0.42) -> Animation { Animation(Steady(duration: duration)) }
 }
 
+/// يُخبر إذا بلغ القدرُ المتحرّكُ غايتَه على الشاشة فعلًا. (و‎completion‎ في ‎withAnimation‎ قد يُنادى من أوّلها)
+struct Arrival: ViewModifier, Animatable {
+    var value: CGFloat
+    let goal: CGFloat
+    let done: () -> Void
+    var animatableData: CGFloat {
+        get { value }
+        set {
+            value = newValue
+            if newValue == goal { let done = done; DispatchQueue.main.async { done() } }
+        }
+    }
+    func body(content: Content) -> some View { content }
+}
+
 /// كم صار كلُّ بابٍ مختارًا (من ٠ إلى ١)، وكم انفتح البحث. في السكون واحدٌ ١ والباقي ٠، وفي الحركة ينقص هذا بقدر ما يزيد ذاك
 struct BarWeight: VectorArithmetic {
     /// الأبوابُ بترتيبها، وآخرُها البحث
