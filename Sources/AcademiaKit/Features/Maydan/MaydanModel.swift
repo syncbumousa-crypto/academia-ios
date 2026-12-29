@@ -298,10 +298,14 @@ final class MaydanState {
         entry = e
         statsKey = [:]; statsMemo = [:]; factsMemo = [:]; linkMemo = nil; bankCards = nil
         if let f = folder, find(f) == nil { folder = nil; solo = false }
+        settle()
         let alive = Set(e.pack.bank.leaves.map(\.id)).union(e.pack.videos.leaves.map(\.id))
         if !picked.isSubset(of: alive) { picked.formIntersection(alive) }
         if !marks.isEmpty { marks = marks.filter { trail($0, .bank) != nil || trail($0, .videos) != nil } }
     }
+
+    /// في التحرير يُفتح أوّلُ مجلدٍ ولا يُنتظر اختيارُه — والقارئُ وحدَه يبدأ بالفراغ (كما في الموقع)
+    func settle() { if editing, folder == nil { folder = summaryFolders.first?.id } }
 
     func nodes(_ a: PackArea) -> [PackNode] {
         switch a {
@@ -351,7 +355,7 @@ final class MaydanState {
         piles = LocalPrefs.get("maydan.piles." + entry.post.id, as: [String: [String: Int]].self) ?? [:]
         if let v = LocalPrefs.get("maydan.book", as: String.self).flatMap(BookMode.init) { bookMode = v }
         let seen = Rehearsal.areas.filter { !entry.isEmpty($0) }
-        if !seen.isEmpty { open = seen.sorted { $0.order < $1.order } }
+        if !seen.isEmpty { open = seen.sorted { $0.order < $1.order }; focus = open.last }
     }
 
     @ObservationIgnored private var factsMemo: [String: AreaFacts] = [:]

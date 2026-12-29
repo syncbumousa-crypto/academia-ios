@@ -21,7 +21,8 @@ final class CatalogStore {
     var courses: [Course] { catalog?.courses ?? [] }
     var tags: [Tag] { catalog?.tags ?? [] }
     func course(_ code: String) -> Course? {
-        let base = code.replacingOccurrences(of: "::معمل", with: "")
+        // ومفتاحا المعمل وميدان الركن مادّتُهما ما قبلهما
+        let base = code.components(separatedBy: "::").first ?? code
         return courses.first { $0.code == base }
     }
     func tag(_ id: String) -> Tag? { tags.first { $0.id == id } }

@@ -110,10 +110,11 @@ final class MaydanDraft: Identifiable {
     var editor: CardEdit?
     @ObservationIgnored var close: () -> Void = {}
 
-    let hadCards: Bool
-    let hadFilms: Bool
-    private let cacheKey: String
-    private struct Saved: Codable, Sendable { var cards: JSONValue; var films: JSONValue; var st: String }
+    private(set) var hadCards: Bool
+    private(set) var hadFilms: Bool
+    private var cacheKey: String
+    /// ‎`on`‎: حالُ ما على الخادم حين كُتبت هذه فوقه (لميدان الركن)
+    private struct Saved: Codable, Sendable { var cards: JSONValue; var films: JSONValue; var st: String; var on: [String]? }
     private struct Snap { var cards: [String: JSONValue]; var films: [String: JSONValue] }
     @ObservationIgnored private var undos: [Snap] = []
     @ObservationIgnored private var redos: [Snap] = []
@@ -135,11 +136,14 @@ final class MaydanDraft: Identifiable {
         // شروحٌ وحدَها: عنوانُها وغلافُها وسعرُها في منشورها
         if cardsPost == nil { for k in Self.shared { if let v = f[k] { c[k] = v } } }
         var st = PostVisibility(rawValue: cardsPost?.st ?? filmsPost?.st ?? "") ?? .priv
-        let key = "draft.\(community.rawValue).\(courseKey).maydan.\(cardsPost?.id ?? "new").\(cardsPost?.ts ?? 0).\(filmsPost?.ts ?? 0)"
+        let key = Self.shelf(community, courseKey, user.id, cardsPost, filmsPost)
         cacheKey = key
+        // كانت المسوّداتُ بلا اسم صاحبها: تُنقل إلى مكانها
+        let old = Self.shelf(community, courseKey, nil, cardsPost, filmsPost)
+        if DiskCache.kept(Saved.self, key: key) == nil, let s = DiskCache.kept(Saved.self, key: old) { DiskCache.keep(s, key: key); DiskCache.remove(old) }
         var was = false
         if let s = DiskCache.kept(Saved.self, key: key), let sc = s.cards.object, let sf = s.films.object {
-            c = sc; f = sf; st = PostVisibility(rawValue: s.st) ?? st; was = true
+            c = sc; f = sf; st = PostVisibility(rawValue: s.st) ?? st; was = true; seen = s.on
         }
         cards = c
         films = f
@@ -156,13 +160,19 @@ final class MaydanDraft: Identifiable {
             state.folder = o.folder; state.expanded = o.expanded; state.unfolded = o.unfolded; state.solo = o.solo
             state.shares = o.shares; state.rowHeights = o.rowHeights; state.videosWidth = o.videosWidth; state.videosTouched = o.videosTouched
         }
+        state.settle()
+    }
+
+    /// مكانُ مسوّدتها على الجهاز: باسم ما بُنيت عليه
+    private static func shelf(_ c: Community, _ key: String, _ uid: String?, _ cards: Post?, _ films: Post?) -> String {
+        "draft.\(c.rawValue).\(key).maydan.\(uid.map { $0 + "." } ?? "")\(cards?.id ?? "new").\(cards?.ts ?? 0).\(films?.ts ?? 0)"
     }
 
     /// ما يخصّ المساهمةَ كلَّها لا قسمًا منها
     private static let shared = ["title", "cv", "img", "sale"]
 
     /// صيغةُ الشروح القديمة (قائمةٌ مسطّحة) إلى شجرة، كما يرحّلها الموقع
-    private static func deck(_ d: [String: JSONValue]) -> [String: JSONValue] {
+    nonisolated static func deck(_ d: [String: JSONValue]) -> [String: JSONValue] {
         guard d["deck"]?.array == nil, let vs = d["vids"]?.array else { return d }
         let none = JSONValue.string("")
         var list: [JSONValue] = []
@@ -239,6 +249,7 @@ final class MaydanDraft: Identifiable {
         e.rev += 1
         state.renew(e)
         save()
+        if keeps != nil { keepSoon() }
     }
 
     func undo() {
@@ -263,7 +274,7 @@ final class MaydanDraft: Identifiable {
     /// بعد نصف ثانيةٍ من آخر تغيير وخارج خيط الواجهة: بنكٌ من ستمئة سؤالٍ لا يُكتب مع كلّ حرف
     private func save() {
         saving?.cancel()
-        let s = Saved(cards: .object(cards), films: .object(films), st: status.rawValue), key = cacheKey
+        let s = Saved(cards: .object(cards), films: .object(films), st: status.rawValue, on: seen), key = cacheKey
         saving = Task.detached(priority: .utility) {
             try? await Task.sleep(for: .milliseconds(500))
             if Task.isCancelled { return }
@@ -271,7 +282,7 @@ final class MaydanDraft: Identifiable {
         }
     }
 
-    func forget() { saving?.cancel(); DiskCache.remove(cacheKey) }
+    func forget() { saving?.cancel(); DiskCache.remove(cacheKey); if keeps != nil { LocalPrefs.set(mark, nil as Bool?) } }
 
     // MARK: الرأس
 
@@ -535,6 +546,82 @@ final class MaydanDraft: Identifiable {
 
     func cancel() { if changed && canFinish { discarding = true } else { drop() } }
     func drop() { forget(); close() }
+
+    // MARK: ميدانُ الركن: لصاحبه وحدَه، ويُحفظ من نفسه بلا «تمّ»
+
+    enum Keep: Equatable { case still, waiting, sending, kept, failed(String), clash }
+    private(set) var keep = Keep.still
+    @ObservationIgnored private(set) var keeps: CourseStore?
+    /// معرّفا ما لم يبلغ الخادمَ بعد (نسخةُ الركن من مساهمته: مشتقّان من أصليهما، فجهازان يكتبان النسخةَ نفسَها)
+    @ObservationIgnored private var born: (cards: String?, films: String?) = (nil, nil)
+    @ObservationIgnored private var keeper: Task<Void, Never>?
+    @ObservationIgnored private var touches = 0
+    /// حالُ ما على الخادم حين بُني هذا عليه (‎nil‎: كُتب ولم تُقرأ حالُه بعده)
+    @ObservationIgnored private var seen: [String]?
+    /// آخرُ ما بُعث من كلّ شطر: ما لم يتغيّر منهما لا يُبعث ثانية
+    @ObservationIgnored private var sent: (cards: JSONValue?, films: JSONValue?) = (nil, nil)
+
+    func keepIn(_ s: CourseStore, cards: String?, films: String?) {
+        keeps = s
+        born = (cards, films)
+        let now = server(s)
+        // مسوّدةٌ لم تُرفع، وكتب بعدها جهازٌ آخر: يُسأل ولا يُكتب فوقه
+        if changed, let was = seen, was != now { keep = .clash; return }
+        seen = now
+        if changed { keepSoon() } else { sent = (hadCards && cards == nil ? payload : nil, hadFilms && films == nil ? .object(self.films) : nil) }
+    }
+
+    /// كتب جهازٌ آخر، وليس هنا شيءٌ لم يُرفع: يُؤخذ جديدُه بلا سؤال
+    var behind: Bool { guard let s = keeps, !changed, keep != .sending, let seen else { return false }; return server(s) != seen }
+
+    /// (‎updated‎ وحدَه يتبدّل مع كلّ كتابة؛ و‎ts‎ وقتُ مولدها)
+    private func server(_ s: CourseStore) -> [String] { [s.mine(.cards, me: uid), s.mine(.videos, me: uid)].map { p in p.map { "\($0.id)·\($0.updated ?? $0.ts ?? 0)" } ?? "" } }
+
+    /// ما كُتب ولم يصل: يُرفع أوّلَ ما تُفتح مادّتُه ثانية ولو لم يفتح ميدانَها
+    private var mark: String { "nookunsent.\(community.rawValue).\(uid).\(key)" }
+    static func unsent(_ s: CourseStore, _ uid: String) -> Bool { LocalPrefs.get("nookunsent.\(s.community.rawValue).\(uid).\(s.key)", as: Bool.self) == true }
+
+    private func keepSoon() {
+        if touches == 0 { LocalPrefs.set(mark, true) }
+        touches += 1
+        if keep != .clash { keep = .waiting }
+        keeper?.cancel()
+        keeper = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled { await self?.keepNow() }
+        }
+    }
+
+    /// لم يختر بعدُ أيُّ النسختين تبقى: يُقال على الحافّة، وضغطُه يسأل ثانية
+    func setAside() { if keep == .clash { keep = .failed(L("تغيّر من جهاز ثاني. اضغط للاختيار", "Changed elsewhere. Tap to choose")) } }
+
+    /// ‎`over`‎: نسختُه هذه فوق ما كتبه جهازٌ آخر بعدها — بقوله هو
+    func keepNow(over: Bool = false) async {
+        guard let s = keeps, changed, keep != .sending, keep != .clash || over, !APIClient.readOnly else { return }
+        let at = touches
+        keep = .sending
+        // قبل الكتابة يُقرأ ما على الخادم إن مضى على آخر قراءةٍ زمن: كتب جهازٌ آخر؟
+        if s.fetched.map({ Date.now.timeIntervalSince($0) > 40 }) ?? true { await s.reload() }
+        guard let got = s.fetched, Date.now.timeIntervalSince(got) < 60 else { keep = .failed(L("بلا اتصال: محفوظ على جهازك، ويُرفع أوّل ما يرجع", "Offline: kept on this device and sent once you're back")); return }
+        if !over, let seen, server(s) != seen { keep = .clash; return }
+        let body = payload, reel = JSONValue.object(films), size = (try? JSONEncoder().encode(body).count) ?? 0
+        if size > 400_000 { keep = .failed(L("أكبر من الحدّ (\(size / 1024) من ٤٠٠ ك.ب)", "Over the limit (\(size / 1024) of 400 KB)")); return }
+        do {
+            let filled = !nodes(.summary).isEmpty || !nodes(.bank).isEmpty || !(cards["src"]?["files"]?.array ?? []).isEmpty
+            if filled || hadCards, body != sent.cards { seen = nil; try await s.publish(sec: .cards, data: body, visibility: .priv, me: uid, as: born.cards, fresh: false); hadCards = true; sent.cards = body }
+            if !nodes(.videos).isEmpty || hadFilms, reel != sent.films { seen = nil; try await s.publish(sec: .videos, data: reel, visibility: .priv, me: uid, as: born.films, fresh: false); hadFilms = true; sent.films = reel }
+            if seen == nil {
+                let asked = Date.now
+                await s.reload()
+                if let got = s.fetched, got >= asked { seen = server(s) }
+            }
+            forget()
+            cacheKey = Self.shelf(community, key, uid, s.mine(.cards, me: uid), s.mine(.videos, me: uid))
+            if touches == at { changed = false; touches = 0; LocalPrefs.set(mark, nil as Bool?); keep = .kept } else { save(); keepSoon() }
+        } catch {
+            keep = .failed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+        }
+    }
 }
 
 /// بطاقةٌ في نافذة التحرير: جديدةٌ (بلا نوعٍ حتّى يُختار) أو قائمة

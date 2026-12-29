@@ -122,7 +122,9 @@ indirect enum PackNode: Identifiable, Hashable, Sendable {
         var explanation: String?
         var type: CardType
         var key: String?
-        var recordID: String { id }
+        /// أصلُه إن كان نسخةً (ميدانُ الركن): فسجلُّه وسجلُّ أصله واحد (‎recId‎)
+        var src: String? = nil
+        var recordID: String { src ?? id }
         /// المفاهيمُ التي يختبرها (`lk`)
         var links: [String] = []
         var seconds: Double? = nil
@@ -218,6 +220,7 @@ indirect enum PackNode: Identifiable, Hashable, Sendable {
                          correct: j["ok"]?.int, explanation: j["ex"]?.string, type: type, key: j["ak"]?.string)
         for l in j["lk"]?.array ?? [] { if let s = l.string { q.links.append(s) } }
         q.seconds = j["tm"]?.double
+        q.src = j["src"]?.string
         q.polled = Polled(j["a"])
         q.seal = Seal(j)
         return q

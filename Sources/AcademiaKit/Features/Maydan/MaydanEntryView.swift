@@ -65,7 +65,7 @@ struct MaydanEditor: View {
 }
 
 /// ما يُسأل عنه في التحرير: من يرى المساهمة، والخروجُ بلا حفظ، ونافذةُ البطاقة
-private struct EditAsks: ViewModifier {
+struct EditAsks: ViewModifier {
     let draft: MaydanDraft?
     let store: CourseStore
     let community: Community
@@ -73,11 +73,18 @@ private struct EditAsks: ViewModifier {
     /// النافذةُ الظاهرة الآن (الصفحةُ أو التكبير) هي وحدَها التي تَسأل
     let live: Bool
 
-    func body(content: Content) -> some View {
-        if let d = draft {
-            content
-                .disabled(d.sending)
-                .fullScreenCover(item: Binding(get: { live ? d.asking : nil }, set: { if live { d.asking = $0 } })) { kind in
+    /// ميدانُ الركن يُعلَّق عليه هذا قبل أن يصل ما فيه: فلا يُبنى ما تحته من جديدٍ حين يصل، ولا تنقطع حركةُ فتحه
+    var steady = false
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if steady || draft != nil { asking(content) } else { content }
+    }
+
+    private func asking(_ content: Content) -> some View {
+        content
+            .disabled(draft?.sending == true)
+            .fullScreenCover(item: Binding(get: { live ? draft?.asking : nil }, set: { if live { draft?.asking = $0 } })) { kind in
+                if let d = draft {
                     VisibilityAsk(title: kind == .finish ? L("من يرى مساهمتك؟", "Who sees your contribution?") : L("وضع المساهمة", "Contribution status"), current: d.status) { v in
                         d.setStatus(v)
                         if kind == .finish { d.send(store) }
@@ -85,14 +92,14 @@ private struct EditAsks: ViewModifier {
                     .presentationBackground(Color.black.opacity(0.45))
                     .themed(.community(community))
                 }
-                .confirmationDialog(L("إلغاء التعديل؟", "Discard your changes?"), isPresented: Binding(get: { live && d.discarding }, set: { d.discarding = $0 }), titleVisibility: .visible) {
-                    Button(L("تجاهل ما كتبته", "Discard changes"), role: .destructive) { d.drop() }
-                    Button(L("متابعة الكتابة", "Keep editing"), role: .cancel) {}
-                }
-                .sheet(item: Binding(get: { live ? d.editor : nil }, set: { if live { let was = d.editor; d.editor = $0; if $0 == nil, let was, was.area == .summary { d.sweep(was.id) } } })) { e in
-                    CardEditorView(edit: e, draft: d, community: community, course: course).themed(.community(community))
-                }
-        } else { content }
+            }
+            .confirmationDialog(L("إلغاء التعديل؟", "Discard your changes?"), isPresented: Binding(get: { live && draft?.discarding == true }, set: { draft?.discarding = $0 }), titleVisibility: .visible) {
+                Button(L("تجاهل ما كتبته", "Discard changes"), role: .destructive) { draft?.drop() }
+                Button(L("متابعة الكتابة", "Keep editing"), role: .cancel) {}
+            }
+            .sheet(item: Binding(get: { live ? draft?.editor : nil }, set: { if live, let d = draft { let was = d.editor; d.editor = $0; if $0 == nil, let was, was.area == .summary { d.sweep(was.id) } } })) { e in
+                if let d = draft { CardEditorView(edit: e, draft: d, community: community, course: course).themed(.community(community)) }
+            }
     }
 }
 

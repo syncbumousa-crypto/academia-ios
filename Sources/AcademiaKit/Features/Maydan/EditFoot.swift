@@ -34,6 +34,9 @@ struct EditFoot: View {
     let draft: MaydanDraft
     let community: Community
     let compact: Bool
+    /// في الركن: مفتاحُ ميدانه — فيُختبر من مكانه وهو يُكتب
+    var study: String? = nil
+    @State private var exam: ExamLaunch?
 
     private var state: MaydanState { draft.state }
 
@@ -54,6 +57,14 @@ struct EditFoot: View {
             }
         }
         .animation(Motion.morph, value: area)
+        .sheet(item: $exam) { l in ExamWindow(launch: l, community: community).presentationDetents([.large]).themed(.community(community)) }
+    }
+
+    /// ما حُدِّد، وإلّا البنكُ كلُّه
+    private func test(_ xs: [PackNode]) {
+        guard let study else { return }
+        let from = xs.isEmpty ? state.entry.pack.bank : xs
+        exam = ExamLaunch(state.entry, code: study, title: xs.count == 1 ? xs[0].title : (state.entry.pack.title.flatMap { $0.isEmpty ? nil : $0 } ?? L("بنك الأسئلة", "Question bank")), items: from.leaves.compactMap(ExamItem.init))
     }
 
     private func row(_ a: PackArea) -> some View {
@@ -229,6 +240,7 @@ struct EditFoot: View {
                 if a == .bank { ToolButton(glyph: "e-qm", title: L("سؤال", "Question"), color: gold) { draft.compose(.bank) } } else { LinkTool(draft: draft) }
             }
             if !empty { journey(a) }
+            if a == .bank, study != nil { HStack(spacing: 0) { ToolButton(glyph: "test", title: L("اختبر نفسك", "Test yourself"), color: gold, word: L("اختبر نفسك", "Test yourself")) { test(marked) } }.padding(2).toolCapsule() }
             if !marked.isEmpty {
                 split
                 selection(a, marked)

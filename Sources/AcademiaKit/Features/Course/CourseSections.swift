@@ -488,11 +488,12 @@ struct MaydanGlyph: View {
                     if k > 0 { Capsule().fill(theme.ink.opacity(0.22)).frame(width: 2, height: 14).frame(width: 5) }
                     VStack(spacing: 2) {
                         SiteIcon(name: a.siteIcon, filled: active, size: 14)
-                        Text(a.title.now).font(.plex(size: 8.5, weight: .bold)).lineLimit(1).fixedSize()
+                        // الإنجليزيّةُ أطول: تصغر حتّى تسعها خانتُها ولا تركب على جارتها
+                        Text(a.title.now).font(.plex(size: 8.5, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6).fixedSize(horizontal: L10n.current == .ar, vertical: false)
                     }
                     .foregroundStyle(theme.isDark ? Theme.color(a) : Theme.color(a).mix(with: Color(hex: 0x14233f), by: 0.32))
-                    .padding(.horizontal, a == .summary ? 8 : 3)
-                    .frame(minWidth: 30)
+                    .padding(.horizontal, a == .summary && L10n.current == .ar ? 8 : 3)
+                    .frame(minWidth: 26)
                     .frame(height: 36)
                     .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Theme.color(a).opacity(0.15)))
                 }

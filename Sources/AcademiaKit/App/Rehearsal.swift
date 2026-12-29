@@ -3,7 +3,7 @@ import Foundation
 /// للفحص التلقائيّ على جهازٍ افتراضيّ (‎tools/ci-build.yml‎): يفتح شاشةً بعينها ليُرى أنّها لا تطيح.
 /// ‎AC_OPEN=maslakh/IAS 111/maydan/summary+bank‎ — المكانُ ثمّ المادةُ ثمّ القسمُ ثمّ ما يُفتح في المساهمات.
 /// و‎maslakh@chats‎ بابٌ من أبواب الشريط (‎account · nook · library · garden · chats‎)، و‎@find‎ البحث، و‎@down‎ الصفحةُ نازلة (و‎@up‎ نزلت ثمّ صعدت قليلًا)، و‎@slide‎ الانزلاقُ إلى الرسائل في وسطه،
-/// وبعد الباب ما يُفتح فيه: ‎@account.kept‎ غيرُ المنشور و‎.settings‎ لوحةُ الترس و‎.all‎ الإعداداتُ كلُّها، و‎@library.bell‎، و‎@chats.open‎ أوّلُ محادثة و‎.friends‎ و‎.groups‎. و‎.light‎ بالفاتح، و‎.wide‎ شريطُ الآيباد عريض،
+/// وبعد الباب ما يُفتح فيه: ‎@account.kept‎ غيرُ المنشور و‎.settings‎ لوحةُ الترس و‎.all‎ الإعداداتُ كلُّها، و‎@library.bell‎، و‎@chats.open‎ أوّلُ محادثة و‎.friends‎ و‎.groups‎، و‎@nook.open‎ مربّعاتُ المادة منشورة (و‎/MGT 301/maydan/summary‎ ميدانُها مفتوح، و‎@nook.half‎ خانةٌ تُفتح وهي في وسط حركتها، و‎.down‎ معها الصفحةُ نازلة). و‎.light‎ بالفاتح، و‎.wide‎ شريطُ الآيباد عريض،
 /// و‎+me‎ في آخره عضوٌ وهميّ (بلا رمز دخول، ولا يُكتب إلى الخادم شيء).
 /// وعلى الجهاز الحقيقيّ لا يُقرأ شيء
 enum Rehearsal {
@@ -31,6 +31,8 @@ enum Rehearsal {
     /// شريطُ الآيباد عريض
     static var wide: Bool { door.contains("wide") }
     static var light: Bool { door.contains("light") }
+    /// الصفحةُ نازلة
+    static var down: Bool { door.contains("down") }
     static var course: String? { bit(1) }
     static var tab: CourseTab? { bit(2).flatMap { CourseTab(rawValue: $0) } }
     static var areas: [PackArea] { (bit(3) ?? "").split(separator: "+").compactMap { PackArea(rawValue: String($0)) } }
@@ -39,8 +41,29 @@ enum Rehearsal {
 
     static let user = PublicUser(id: "udbf4a46c9534b8183ddf8400", name: "wq45", email: "me@example.com", img: "/api/media/84f5b55b5161319af21207543f516baea6162888575a9761a14d24da6bc46760")
     static let nook = """
-    {"terms":["الترم الأول","الترم الثاني"],"termDates":{"الترم الثاني":{"s":"2026-11-01","e":"2027-02-20"}},"libs":{"الترم الثاني":[{"code":"IAS 111"},{"code":"ACCT 110"},{"code":"MATH 101"}]}}
+    {"terms":["24A","24B","24C","25A","26B"],"termDates":{"26B":{"s":"2026-08-30","e":"2027-01-14"}},"lastNook":{"term":"26B","code":"MGT 301"},"nkMd":{"u":"udbf4a46c9534b8183ddf8400","t":1,"c":{"MGT 301":1}},
+     "libs":{"24A":[{"code":"ACCT 110"}],"24B":[{"code":"IAS 111"}],"26B":[{"code":"MGT 301","picks":{"docDr":"dr-1","absMe":{"abs":1,"late":2},"gradeMe":{"اختبار أول":{"g":17,"d":"2026-11-02"},"اختبار ثاني":{"d":"2027-01-10"}}}},{"code":"STAT 214"},{"code":"ICS 104"},{"code":"MATH 105"}]}}
     """
+    /// ما كتبه لمادة ركنه: أقسامُها الأربعة، وميدانُه الذي فيه
+    static let study: [String: String] = [
+        "MGT 301": """
+        [{"id":"r1","uid":"\(user.id)","sec":"info","st":"priv","ts":1796945779409,"data":{"book":"Management","type":"theory","lang":"en","rel":40,"desc":"مادة تعطيك أساسيات الإدارة.","topics":[{"num":"1","name":"Introduction to management"},{"num":"2","name":"Planning"},{"num":"3","name":"Strategy"},{"num":"4","name":"Organizing"},{"num":"5","name":"Leadership"},{"num":"6","name":"Control"}]}},
+         {"id":"r2","uid":"\(user.id)","sec":"doc","st":"priv","ts":1796945779409,"data":{"docs":[{"id":"dr-1","n":"دكتور المعاينة","e":"doctor@example.com","bld":"24","room":"210","teach":9,"grade":8,"d":"شرحه مرتب.","hours":[{"day":0,"from":{"h":"10","m":"00","ap":"am"},"to":{"h":"11","m":"00","ap":"am"}},{"day":2,"from":{"h":"1","m":"00","ap":"pm"},"to":{"h":"2","m":"00","ap":"pm"}}]}]}},
+         {"id":"r3","uid":"\(user.id)","sec":"abs","st":"priv","ts":1796945779409,"data":{"free":3,"dedFrom":4,"dedAmt":2,"dn":9,"late":3}},
+         {"id":"r4","uid":"\(user.id)","sec":"grade","st":"priv","ts":1796945779409,"data":{"method":"avg","items":[{"name":"اختبار أول","pct":20},{"name":"اختبار ثاني","pct":20},{"name":"مشروع","pct":25},{"name":"نهائي","pct":35}]}}]
+        """,
+        "MGT 301::ركن": """
+        [{"id":"r5","uid":"\(user.id)","sec":"cards","st":"priv","ts":1796945779409,"data":{"title":"","deck":[
+            {"id":"k1","t":"f","name":"الاستراتيجية","ci":3,"open":true,"ch":[
+              {"id":"k2","t":"f","name":"أساسيات","ci":4,"open":true,"ch":[{"id":"k3","t":"c","f":"الإدارة الاستراتيجية","b":"ما يفعله المدراء لصياغة استراتيجيات المنظمة."},{"id":"k4","t":"c","f":"نموذج العمل","b":"كيف تكسب الشركة المال: هل يدفع العملاء مقابل ما تصنعه؟"}]},
+              {"id":"k5","t":"c","f":"الميزة التنافسية","b":"ما يميز المنظمة عن منافسيها."}]},
+            {"id":"k6","t":"f","name":"أدوات التخطيط","ci":6,"open":true,"ch":[{"id":"k7","t":"c","f":"التنبؤ","b":"توقع النتائج قبل حدوثها."}]}],
+          "qb":[{"id":"q1","t":"f","name":"الفصل الثامن","ci":7,"open":true,"ch":[
+              {"id":"q2","t":"q","ctype":"basic","f":"Opportunities are:","ok":1,"b":"<ul><li>Activities the firm does well</li><li>Positive trends in external factors</li><li>Positive trends inside the firm</li></ul>"},
+              {"id":"q3","t":"q","ctype":"basic","f":"A mission is:","ok":0,"b":"<ul><li>A statement of the organization’s purpose</li><li>A list of long-term goals</li></ul>"}]}]}},
+         {"id":"r6","uid":"\(user.id)","sec":"videos","st":"priv","ts":1796945779409,"data":{"deck":[{"id":"v1","t":"v","vt":"link","name":"شرح الفصل الثامن","v":"https://www.youtube.com/watch?v=aqz-KE-bpKQ","dur":"10:34"}]}}]
+        """,
+    ]
     static let posts = """
     [{"id":"a","code":"IAS 111","sec":"cards","st":"pub","likes":12},{"id":"b","code":"ACCT 110","sec":"videos","st":"pub","likes":3},{"id":"c","code":"ACCT 210","sec":"info","st":"pub","likes":0},
      {"id":"d","code":"PHYS 101::معمل","sec":"srcU","st":"pub","likes":41},{"id":"e","code":"MATH 101","sec":"doc","st":"pub"},{"id":"h","code":"MGT 301","sec":"cards","st":"pub","likes":7},{"id":"i","code":"ICS 104","sec":"cards","st":"pub"},

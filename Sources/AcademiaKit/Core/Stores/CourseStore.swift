@@ -11,6 +11,8 @@ final class CourseStore {
     private(set) var loaded = false
     private(set) var loading = false
     private(set) var error: String?
+    /// متى جاء آخرُ جوابٍ من الخادم (‎nil‎: ما هنا من القرص)
+    private(set) var fetched: Date?
     /// 👎 محلّيّ فقط — لا يُرسل للخادم (كما في الموقع)
     var dislikes: Set<String> = []
 
@@ -30,12 +32,19 @@ final class CourseStore {
             let r: PostsResponse = try await APIClient.shared.json(.init(path: "/posts", query: [.init(name: "code", value: key)], community: community))
             posts = r.posts + DemoPosts.posts(key)
             loaded = true
+            fetched = .now
             error = nil
             DiskCache.save(r.posts, key: "posts.\(community.rawValue).\(key)")
         } catch {
             self.error = (error as? LocalizedError)?.errorDescription
             loaded = !posts.isEmpty
         }
+    }
+
+    /// من الخادم ولا بدّ: إن كان جلبٌ جارٍ انتُظر ثمّ جُلب
+    func reload() async {
+        for _ in 0..<200 where loading { try? await Task.sleep(for: .milliseconds(50)) }
+        await load(force: true)
     }
 
     enum Sort: String, CaseIterable, Identifiable { case best, newest
@@ -86,6 +95,9 @@ final class CourseStore {
         return posts.first { $0.sec == sec.rawValue && $0.uid == me }
     }
 
+    /// للفحص التلقائيّ (‎Rehearsal‎)
+    func pretend(_ xs: [Post]) { posts = xs; loaded = true; fetched = .now }
+
     // MARK: التفاعل
 
     func toggleLike(_ post: Post) async throws {
@@ -103,18 +115,19 @@ final class CourseStore {
     }
 
     /// `PUT /posts` — مساهمةٌ واحدة لكل قسم. ٤٠٩ `duplicate` ⇐ أعد الجلب وتبنَّ معرّف الخادم.
+    /// ‎`as`‎: معرّفُها إن لم تكن على الخادم بعد (نسخةُ الركن من مساهمةٍ معرّفُها مشتقٌّ من أصلها) · ‎`fresh`‎: يُجلب بعدها ما صار على الخادم
     @discardableResult
-    func publish(sec: PostSection, data: JSONValue, visibility: PostVisibility, me: String) async throws -> Post {
-        let id = mine(sec, me: me)?.id ?? "p" + String(UInt64.random(in: 1...UInt64.max), radix: 36)
+    func publish(sec: PostSection, data: JSONValue, visibility: PostVisibility, me: String, as given: String? = nil, fresh: Bool = true) async throws -> Post {
+        let id = mine(sec, me: me)?.id ?? given ?? "p" + String(UInt64.random(in: 1...UInt64.max), radix: 36)
         struct B: Encodable { let id: String; let code: String; let sec: String; let data: JSONValue; let ts: Int64; let st: String }
         let body = B(id: id, code: key, sec: sec.rawValue, data: data, ts: Stamp.ms(), st: visibility.rawValue)
         do {
             let _: OKResponse = try await APIClient.shared.json(.init(method: .put, path: "/posts", body: APIClient.body(body), community: community))
         } catch let e as APIError where e.code == "duplicate" {
-            await load(force: true)
+            await reload()
             throw e
         }
-        await load(force: true)
+        if fresh { await reload() }
         return posts.first { $0.id == id } ?? Post(id: id, uid: me, code: key, sec: sec, data: data, st: visibility.rawValue)
     }
 

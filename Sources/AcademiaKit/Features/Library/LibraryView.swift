@@ -94,7 +94,7 @@ struct LibraryView: View {
                     }
                 }
             }
-            .phoneTop(community.brand.now, icon: "nav-bell", label: L("الإشعارات", "Notifications"), open: $bell) { BellCard() }
+            .phoneTop(community.brand.now, icon: "nav-bell", label: L("الإشعارات", "Notifications"), shown: model.session.isSignedIn, open: $bell) { BellCard() }
             .overlay(alignment: .top) {
                 if !phone {
                     masthead(count: list.count, store: store)
@@ -513,8 +513,8 @@ struct BellCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PopTitle(L("الإشعارات", "Notifications"), size: 20)
-            PopEmpty(title: L("ما عندك إشعارات للحين", "No notifications yet"),
-                     text: L("هنا توصلك الردود والإعجابات بمساهماتك، وجديد موادك.", "Replies and likes on your posts, and news from your courses, will land here."))
+            PopEmpty(icon: "nav-bell", title: L("لا إشعارات بعد", "No notifications yet"),
+                     text: L("هنا ستصلك الردود والإعجابات بمساهماتك وجديد موادّك", "Replies and likes on your contributions, and news from your courses, will land here"))
         }
     }
 }

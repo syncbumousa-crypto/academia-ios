@@ -7,38 +7,39 @@ struct NookTab: View {
     @Environment(\.horizontalSizeClass) private var hSize
     let community: Community?
     @Binding var showAccount: Bool
-    @State private var path: [Course] = []
-    @State private var term: String?
+    /// سُحبت الصفحةُ لتتجدّد: والمادةُ المعروضة معها
+    @State private var tick = 0
 
     private var all: [Community] { community.map { [$0] } ?? Community.allCases }
     /// جنبه الشريطُ الجانبيّ ودائرتُه
     private var desk: Bool { hSize != .compact && community != nil }
 
     var body: some View {
-        NavigationStack(path: $path) {
+        NavigationStack {
             ZStack {
                 ScreenBackground()
                 ScrollView {
                     Group {
                         if !model.session.isSignedIn { members }
-                        else if let c = community { NookBoard(community: c, selectedTerm: $term) { path.append($0) } }
+                        else if let c = community { NookBoard(community: c, showAccount: $showAccount, tick: tick) }
                         else { GlobalNookBoard() }
                     }
                     // الآيباد كالكمبيوتر: الأترامُ على سطر دائرة القائمة وبعدها، والموادُّ بعرض الصفحة تحتها
                     .padding(.leading, desk ? 66 : 0).padding(.trailing, desk ? 8 : 0).padding(.top, desk ? Rail.top + 2 : 0)
                     .padding(.bottom, hSize == .compact ? PhoneBar.tail : 40)
+                    .stopsAtBottom()
                     .returnsToTop()
                 }
+                .scrollDismissesKeyboard(.immediately)
                 .scrollIndicators(.hidden)
-                .refreshable { await pull() }
+                // ما دام في اليد ورقةٌ أو بطاقةٌ من ميدانه لا تُمرَّر الصفحةُ تحتها
+                .holdsStill()
+                .refreshable { await pull(); tick += 1 }
                 .barsFollowScroll()
             }
             .phoneTop(community?.brand.now ?? L("أكاديميا", "Academia"))
             .overlay(alignment: .top) { if desk { PadTop { EmptyView() } } }
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(for: Course.self) { c in
-                if let community { CourseView(community: community, course: c, showAccount: $showAccount) }
-            }
         }
         .modifier(ClearsSidebar())
         .task(id: model.session.uid) { await pull() }
@@ -71,213 +72,259 @@ struct NookTab: View {
     }
 }
 
-/// «الركن» في مجتمعه: هنا تبني ترمك — تضيف موادك وتتابع غيابك ودرجاتك وتقدّمك
+/// «الركن» في مجتمعه كما في الموقع: كبسولاتُ الأترام، ورفُّ كتب الترم، ومربّعاتُ الكتاب المتوسّط، ثمّ «الميدان» الذي فيه
 struct NookBoard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     @Environment(\.horizontalSizeClass) private var hSize
+    @Environment(\.scenePhase) private var phase
     let community: Community
-    @Binding var selectedTerm: String?
-    let open: (Course) -> Void
+    @Binding var showAccount: Bool
+    var tick = 0
 
+    @State private var selected: String?
+    /// الكتابُ المتوسّط، وما اختير من حزمة المحاضرة والمعمل
+    @State private var centered: String?
+    @State private var labs: [String: Bool] = [:]
     @State private var addingTerm = false
-    @State private var newTermName = ""
-    @State private var showMarket = false
-    @State private var termSettings: NookStore.Term? = nil
+    @State private var newName = ""
+    @State private var market = false
+    @State private var settings: NookStore.Term?
+    @State private var editing: NookEdit?
+    /// خرج من التطبيق ولم يعد بعد
+    @State private var away = false
+
+    private var phone: Bool { hSize == .compact }
 
     var body: some View {
-        let nook = model.nook(community)
-        let cat = model.catalog(community)
-        VStack(alignment: .leading, spacing: 16) {
-            termBar(nook)
-            if let term = nook.terms.first(where: { $0.name == selectedTerm }) ?? nook.currentTerm {
-                termFrame(term, nook: nook, cat: cat)
+        let nook = model.nook(community), cat = model.catalog(community)
+        let term = nook.terms.first { $0.name == selected } ?? home(nook)
+        VStack(spacing: 0) {
+            NookTerms(terms: nook.terms, current: term?.name, pick: { pick($0, nook) }, settings: { settings = $0 }, addCourse: { market = true }, addTerm: { addingTerm = true })
+                .padding(.horizontal, 16)
+            if let term {
+                if term.codes.isEmpty { bare } else { shelf(term, nook, cat) }
+            } else if nook.loading {
+                BookSkeletonReel().padding(.top, 18)
             } else {
-                EmptyHint(symbol: "calendar.badge.plus", title: L("ابدأ بإضافة ترم", "Start by adding a term"),
-                          action: (L("+ إضافة ترم", "+ Add term"), { addingTerm = true }))
+                EmptyHint(symbol: "calendar.badge.plus", title: L("ابدأ بإضافة ترم", "Start by adding a term"), action: (L("+ إضافة ترم", "+ Add term"), { addingTerm = true })).padding(.top, 50)
             }
+            if let e = nook.error { Text(e).font(.postText(size: 12.5, weight: .medium)).foregroundStyle(Theme.danger).padding(.horizontal, 18).padding(.top, 14) }
         }
-        .padding(.top, hSize == .compact ? 16 : 0)
+        .padding(.top, phone ? 16 : 0)
         .alert(L("ترم جديد", "New term"), isPresented: $addingTerm) {
-            TextField(L("اسم الترم…", "Term name…"), text: $newTermName).fieldAlignment()
+            TextField(L("اسم الترم…", "Term name…"), text: $newName).fieldAlignment()
             Button(L("أضف", "Add")) {
-                let n = newTermName.trimmingCharacters(in: .whitespaces)
-                let name = n.isEmpty ? L("ترم جديد", "New term") : n
-                newTermName = ""
-                selectedTerm = name
+                let n = newName.trimmingCharacters(in: .whitespaces), name = n.isEmpty ? L("ترم جديد", "New term") : n
+                newName = ""
+                pick(name, nook)
                 Task { await nook.apply(.addTerm(name)) }
             }
             Button(L("إلغاء", "Cancel"), role: .cancel) {}
         }
-        .sheet(isPresented: $showMarket) {
-            if let t = selectedTerm ?? nook.currentTerm?.name {
-                AddCourseSheet(community: community, term: t, existing: Set(nook.terms.first { $0.name == t }?.codes ?? []))
-                    .themed(.community(community))
-            }
+        .sheet(isPresented: $market) {
+            if let t = term { AddCourseSheet(community: community, term: t.name, existing: Set(t.codes)).themed(.community(community)) }
         }
-        .sheet(item: $termSettings) { t in
-            TermSettingsSheet(community: community, term: t).themed(.community(community))
-                .presentationDetents([.medium, .large])
+        .sheet(item: $settings) { t in
+            TermSettingsSheet(community: community, term: t).themed(.community(community)).presentationDetents([.medium, .large])
+        }
+        .onChange(of: tick) { Task { await again(term, nook) } }
+        // ما سُجّل من غيابٍ ودرجةٍ يبلغ الخادمَ وإن خرج من التطبيق، وما كتبه من جهازٍ آخر يظهر إذا عاد
+        .onChange(of: phase) { _, p in
+            if p == .background { away = true }
+            if p == .active, away {
+                away = false
+                Task { if model.session.isSignedIn, !Rehearsal.member { await nook.pull(); await again(term, nook) } }
+            } else if p != .active, !nook.waiting.isEmpty { Finishing.run { await nook.flush() } }
         }
     }
 
-    private func termBar(_ nook: NookStore) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(nook.terms) { t in
-                    let on = (selectedTerm ?? nook.currentTerm?.name) == t.name
-                    Button {
-                        if on { termSettings = t } else { withAnimation(Motion.morph) { selectedTerm = t.name } }
-                    } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack(spacing: 6) {
-                                Text(t.name).font(.plex(.subheadline, weight: .bold))
-                                if on {
-                                    Image(systemName: "gearshape.fill").font(.system(size: 12))
-                                        .accessibilityLabel(L("إعدادات الترم", "Term settings"))
-                                }
-                            }
-                            if on, let p = t.progress {
-                                ProgressView(value: p).tint(theme.onAccent.opacity(0.7)).frame(width: 90)
-                            }
-                        }
-                        .padding(.horizontal, 14).frame(height: on ? 50 : 40)
-                        .foregroundStyle(on ? theme.onAccent : theme.ink)
-                        .background {
-                            if on { Capsule().fill(theme.pill) } else { Capsule().fill(.clear) }
-                        }
-                        .glassCapsule()
-                    }
-                    .buttonStyle(.plain)
-                }
-                Button { addingTerm = true } label: {
-                    Label(L("إضافة ترم", "Add term"), systemImage: "plus").font(.plex(.footnote, weight: .bold))
-                        .padding(.horizontal, 14).frame(height: 40)
-                        .overlay(Capsule().strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [4, 4])).foregroundStyle(theme.inkSoft))
-                        .foregroundStyle(theme.ink)
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.horizontal, 16)
+    private func again(_ term: NookStore.Term?, _ nook: NookStore) async {
+        guard model.session.isSignedIn, !Rehearsal.member else { return }
+        if let term, let code = centered ?? book(term, nook), let c = model.catalog(community).course(code) {
+            await CourseStoreCache.shared.store(community, c.key(lab: labs[code] ?? false)).reload()
         }
-        .scrollClipDisabled()       // ظلُّ الكبسولات يكتمل ولا يُقصّ مستطيلًا
     }
 
-    private func termFrame(_ term: NookStore.Term, nook: NookStore, cat: CatalogStore) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                // سطرٌ واحد: فيقرأ التاريخان مع الكلام من اليمين (من ثمّ إلى)
-                Group {
-                    if let s = term.start, let e = term.end {
-                        Text(ArabicPlural.courses(term.codes.count)).font(.plex(.footnote, weight: .bold)) + Text(verbatim: " · \(ChatTime.day(s)) – \(ChatTime.day(e))").font(.plex(.footnote))
-                    } else {
-                        Text(ArabicPlural.courses(term.codes.count)).font(.plex(.footnote, weight: .bold))
-                    }
-                }
-                .foregroundStyle(theme.inkSoft)
-                Spacer()
-                Button { selectedTerm = term.name; showMarket = true } label: {
-                    Label(L("إضافة مادة", "Add course"), systemImage: "plus")
-                        .font(.plex(.footnote, weight: .bold)).padding(.horizontal, 12).frame(height: 34)
-                        .background(Capsule().fill(Theme.sunPlus)).foregroundStyle(theme.onAccent)
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.horizontal, 18)
+    // MARK: الترم
 
-            if term.codes.isEmpty {
-                Text(L("أضف مواد إلى ترمك من + بالأعلى.", "Add courses to your term from + above."))
-                    .font(.plex(.subheadline)).foregroundStyle(theme.inkSoft)
-                    .frame(maxWidth: .infinity).padding(30)
-                    .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [5, 5])).foregroundStyle(theme.border))
-                    .padding(.horizontal, 16)
-            } else {
-                // واحدةٌ في الصفّ في الجوال، وفي الآيباد ما وسع
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 340), spacing: 14, alignment: .top)], spacing: 14) {
-                    ForEach(term.codes, id: \.self) { code in
-                        let course = cat.course(code) ?? Course(code: code, ar: code)
-                        CockpitCard(community: community, course: course, coverURL: cat.coverURL(code)) { open(course) }
-                            .contextMenu {
-                                Button(role: .destructive) { Task { await nook.apply(.removeCourse(term.name, code)) } } label: {
-                                    Label(L("أزل من الترم", "Remove from term"), systemImage: "minus.circle")
-                                }
-                            }
-                    }
-                }
-                .padding(.horizontal, 16)
+    /// آخرُ ما كان فيه: من هذا الجهاز، وإلّا من حسابه (‎lastNook‎)، وإلّا الترمُ الجاري
+    private func home(_ nook: NookStore) -> NookStore.Term? {
+        let last = LocalPrefs.get("nook.last.\(community.rawValue)", as: [String].self)?.first ?? nook.raw["lastNook"]?["term"]?.string
+        return nook.terms.first { $0.name == last } ?? nook.currentTerm
+    }
+    private func book(_ t: NookStore.Term, _ nook: NookStore) -> String? {
+        let here = LocalPrefs.get("nook.last.\(community.rawValue)", as: [String].self)
+        let code = here?.first == t.name ? here?.dropFirst().first : nook.raw["lastNook"]?["term"]?.string == t.name ? nook.raw["lastNook"]?["code"]?.string : nil
+        return Rehearsal.course ?? code.flatMap { t.codes.contains($0) ? $0 : nil } ?? t.codes.first
+    }
+    private func pick(_ name: String, _ nook: NookStore) {
+        withAnimation(Motion.morph) { selected = name; centered = nil }
+        LocalPrefs.set("nook.last.\(community.rawValue)", [name])
+    }
+
+    private var bare: some View {
+        VStack(spacing: 14) {
+            Text(L("أضف مواد إلى ترمك من + بالأعلى.", "Add courses to your term from + above.")).font(.postText(size: 14, weight: .medium)).foregroundStyle(theme.inkSoft).multilineTextAlignment(.center)
+            Button { market = true } label: {
+                Text(L("إضافة مادة", "Add course")).font(.postText(size: 14.5, weight: .bold)).foregroundStyle(theme.onAccent).padding(.horizontal, 20).frame(height: 42).background(Capsule().fill(theme.pill))
             }
-            if let e = nook.error { Text(e).font(.plex(.footnote)).foregroundStyle(Theme.danger).padding(.horizontal, 18) }
+            .buttonStyle(PressScale())
         }
+        .frame(maxWidth: .infinity).padding(.vertical, 46)
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [5, 5])).foregroundStyle(theme.border))
+        .padding(.horizontal, 16).padding(.top, 20)
+    }
+
+    // MARK: الرفُّ وما تحته
+
+    @ViewBuilder private func shelf(_ term: NookStore.Term, _ nook: NookStore, _ cat: CatalogStore) -> some View {
+        let list = term.codes.map { cat.course($0) ?? Course(code: $0, ar: $0) }
+        let code = centered ?? book(term, nook)
+        CoverFlowReel(courses: list, coverURL: { cat.coverURL($0.code) }, labCoverURL: { cat.labCoverURL($0.code) },
+                      centered: Binding(get: { code }, set: { hold($0, term) }), labPicks: $labs, coversPending: cat.loading && cat.covers.isEmpty)
+            // قامتُه تسع كتابه الأكبر واسمَه، وما بعدهما فراغٌ لا يُحتاج هنا
+            .padding(.top, phone ? 10 : 8).padding(.bottom, phone ? -22 : -28)
+            .id(term.name)
+        if let course = list.first(where: { $0.code == code }) ?? list.first {
+            let lab = labs[course.code] ?? false, key = course.key(lab: lab)
+            let facts = NookFacts(community: community, term: term.name, course: course, lab: lab, store: CourseStoreCache.shared.store(community, key), nook: nook, me: model.session.uid)
+            VStack(spacing: phone ? 16 : 18) {
+                NookSquares(facts: facts) { edit($0, facts) }
+                NookField(community: community, course: course, key: key, showAccount: $showAccount)
+            }
+            .padding(.horizontal, 16).padding(.top, 6)
+            .task(id: key) { await facts.store.load() }
+            .sheet(item: $editing) { e in NookEditor(edit: e, facts: facts).themed(.community(community)).environment(\.usePostFont, true) }
+        }
+    }
+
+    private func hold(_ code: String?, _ term: NookStore.Term) {
+        guard code != centered else { return }
+        withAnimation(Motion.settle) { centered = code }
+        if let code { LocalPrefs.set("nook.last.\(community.rawValue)", [term.name, code]) }
+    }
+
+    /// تُفتح مساهمتي في القسم لأكتبها: القائمةُ أو جديدة. وفي الدكتور: دكتورُ ترمي، وإلّا أوّلُ من يُختار
+    private func edit(_ c: NookCell, _ f: NookFacts) {
+        guard let me = f.me else { showAccount = true; return }
+        let tab = c.tab, mine = tab.sections.compactMap { f.store.mine($0, me: me) }.first
+        let d = EditDraft(tab: tab, sec: mine?.section ?? tab.sections.first ?? .info, post: mine, course: f.course.key(lab: f.lab), community: community)
+        if tab == .doc {
+            let names = (mine?.data?["docs"]?.array ?? []).compactMap { $0["n"]?.string ?? $0["name"]?.string }
+            d.rememberSaved(names)
+            let want = f.doctor.map { DoctorEntry.key($0.entry.name) } ?? names.first.map { DoctorEntry.key($0) }
+            if let g = f.store.doctors.first(where: { $0.key == want }) ?? (want == nil ? f.store.doctors.first : nil) { d.pick(g) }
+        }
+        editing = NookEdit(cell: c, draft: d)
     }
 }
 
-/// «قُمرة المادة» مصغّرةً: الكتاب، والدكتور المختار، وحاسبة الغياب، وأقرب بند درجات
-struct CockpitCard: View {
-    @Environment(AppModel.self) private var model
+/// كبسولاتُ الأترام: المفتوحُ يتّسع لتاريخه وما مضى من أيّامه، والباقي أسماء. سطرٌ واحدٌ إن وسعها العرض، وإلّا أسطر
+struct NookTerms: View {
     @Environment(\.theme) private var theme
-    let community: Community
-    let course: Course
-    let coverURL: URL?
-    var open: () -> Void
-    @State private var abs = 0
-    @State private var late = 0
+    @Environment(\.horizontalSizeClass) private var hSize
+    let terms: [NookStore.Term]
+    let current: String?
+    let pick: (String) -> Void
+    let settings: (NookStore.Term) -> Void
+    let addCourse: () -> Void
+    let addTerm: () -> Void
+
+    private var tall: CGFloat { hSize == .compact ? 44 : 48 }
 
     var body: some View {
-        let store = CourseStoreCache.shared.store(community, course.code)
-        let policyPost = store.posts(for: .abs, me: model.session.uid).first
-        let policy = policyPost.map { AbsencePolicy($0.data) }
-        VStack(alignment: .leading, spacing: 12) {
-            Button(action: open) {
-                HStack(spacing: 14) {
-                    BookCover(course: course, imageURL: coverURL, width: 60, tilt: 0)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(course.displayName).font(.plex(.headline)).foregroundStyle(theme.ink)
-                        Text(course.full ?? course.code).font(.plex(.caption)).foregroundStyle(theme.inkSoft).lineLimit(1)
-                        if let d = store.doctors.first { Label(d.name, systemImage: "person.crop.rectangle").font(.plex(.caption, weight: .semibold)).foregroundStyle(theme.gold) }
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.forward").foregroundStyle(theme.inkSoft)
-                }
+        if hSize == .compact { flow } else {
+            ViewThatFits(in: .horizontal) {
+                row(dates: true)
+                row(dates: false)
+                flow
             }
-            .buttonStyle(.plain)
-
-            if let policy, !community.hidesAbsence {
-                let st = AbsenceState(policy: policy, absences: abs, lates: late)
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text(st.sentence).font(.plex(.footnote, weight: .bold))
-                            .foregroundStyle(st.status == .dn || st.status == .edge ? Theme.danger : st.status == .ded ? Theme.warn : theme.ink)
-                        Spacer()
-                        counter(L("غياب", "Abs"), $abs)
-                        counter(L("تأخير", "Late"), $late)
-                    }
-                    AbsenceBeads(policy: policy, used: st.effective)
-                }
-                .padding(10)
-                .background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: 0x2fdcbf).opacity(0.08)))
-                .onChange(of: abs) { _, _ in model.nook(community).setMyAbsence(course.code, abs: abs, late: late) }
-                .onChange(of: late) { _, _ in model.nook(community).setMyAbsence(course.code, abs: abs, late: late) }
-            }
-        }
-        .padding(14)
-        .surfaceCard()
-        .task {
-            let v = model.nook(community).myAbsence(course.code); abs = v.abs; late = v.late
-            await store.load()
         }
     }
 
-    private func counter(_ title: String, _ v: Binding<Int>) -> some View {
-        HStack(spacing: 4) {
-            Button { v.wrappedValue = max(0, v.wrappedValue - 1) } label: { Image(systemName: "chevron.down") }
-            Text("\(title) \(v.wrappedValue)").font(.plex(.caption, weight: .bold)).monospacedDigit().lineLimit(1).fixedSize()
-            Button { v.wrappedValue += 1 } label: { Image(systemName: "chevron.up") }
+    private func row(dates: Bool) -> some View {
+        HStack(spacing: 7) {
+            ForEach(terms) { t in if t.name == current { open(t, long: true, dates: dates) } else { slim(t) } }
+            add
         }
-        .font(.system(size: 11, weight: .bold))
-        .padding(.horizontal, 8).frame(height: 28)
-        .background(Capsule().fill(theme.ink.opacity(0.06)))
-        .foregroundStyle(theme.ink)
-        .buttonStyle(.plain)
+    }
+
+    private var flow: some View {
+        FlowLayout(spacing: 7) {
+            ForEach(terms) { t in if t.name == current { open(t, long: false) } else { slim(t) } }
+            add
+        }
+    }
+
+    private func slim(_ t: NookStore.Term) -> some View {
+        Button { pick(t.name) } label: {
+            Text(verbatim: t.name).font(.display(size: 15, weight: .bold)).foregroundStyle(theme.tintText).lineLimit(1).hug(150)
+                .padding(.horizontal, 18).frame(height: tall).contentShape(Capsule())
+        }
+        .buttonStyle(PressScale())
+        .modifier(FloatingGlassCapsule())
+    }
+
+    private func open(_ t: NookStore.Term, long: Bool, dates: Bool = false) -> some View {
+        HStack(spacing: 8) {
+            Button { settings(t) } label: {
+                HStack(spacing: 8) {
+                    GlyphIcon("nav-gear", size: 18)
+                    Text(verbatim: t.name).font(.display(size: 15, weight: .bold)).lineLimit(1).hug(150)
+                }
+                .foregroundStyle(theme.tintText).frame(height: tall).contentShape(Rectangle())
+            }
+            .buttonStyle(PressScale()).accessibilityLabel(t.name + " · " + L("إعدادات الترم", "Term settings"))
+            if let d = t.days, let a = t.start, let b = t.end {
+                if dates {
+                    Text(verbatim: "\(Self.date(a)) – \(Self.date(b))").font(.postText(size: 11, weight: .semibold)).monospacedDigit().foregroundStyle(theme.tintText).lineLimit(1).fixedSize()
+                        .padding(.horizontal, 10).frame(height: 22).background(Capsule().fill(.black.opacity(theme.isDark ? 0.22 : 0.05)))
+                }
+                bar(d).frame(minWidth: dates ? 90 : 62, idealWidth: dates ? 160 : 62, maxWidth: long ? .infinity : 62)
+                if d.until > 0, dates { Text(L("يبدأ بعد \(d.until) يوم", "starts in \(d.until) days")).font(.postText(size: 11, weight: .semibold)).foregroundStyle(theme.inkSoft).lineLimit(1).fixedSize() }
+            } else {
+                Button { settings(t) } label: { Image(systemName: "calendar").font(.system(size: 15, weight: .medium)).foregroundStyle(theme.inkSoft).frame(width: 26, height: tall).contentShape(Rectangle()) }
+                    .buttonStyle(PressScale()).accessibilityLabel(L("تواريخ الترم", "Term dates"))
+                if long { Spacer(minLength: 40) }
+            }
+            Button(action: addCourse) { Image(systemName: "plus").font(.system(size: 15, weight: .bold)).foregroundStyle(theme.ink.opacity(0.9)).frame(width: 30, height: tall).contentShape(Rectangle()) }
+                .buttonStyle(PressScale()).accessibilityLabel(L("إضافة مادة", "Add course"))
+        }
+        .padding(.leading, 14).padding(.trailing, 8)
+        .frame(height: tall)
+        .modifier(FloatingGlassCapsule())
+    }
+
+    /// كم مضى من أيّامه من كم
+    private func bar(_ d: (done: Int, total: Int, until: Int)) -> some View {
+        ZStack {
+            Capsule().fill(.black.opacity(theme.isDark ? 0.24 : 0.07))
+            GeometryReader { g in
+                Capsule().fill(theme.isDark ? Color(hex: 0x9cc7c9).opacity(0.42) : theme.tint.opacity(0.3)).frame(width: d.total > 0 && d.done > 0 ? max(16, g.size.width * CGFloat(d.done) / CGFloat(d.total)) : 0)
+            }
+            HStack(spacing: 2) { Text(verbatim: "\(d.done)"); Text(verbatim: "/").opacity(0.7); Text(verbatim: "\(d.total)") }
+                .font(.postText(size: 10.5, weight: .bold)).monospacedDigit().foregroundStyle(theme.ink.opacity(0.85))
+        }
+        .frame(height: 17).clipShape(Capsule())
+        .accessibilityElement(children: .ignore).accessibilityLabel(L("مضى \(d.done) من \(d.total) يومًا", "\(d.done) of \(d.total) days"))
+    }
+
+    private var add: some View {
+        Button(action: addTerm) {
+            Text(L("+ إضافة ترم", "+ Add term")).font(.postText(size: 13.5, weight: .bold)).foregroundStyle(theme.ink.opacity(0.95)).lineLimit(1).fixedSize()
+                .padding(.horizontal, 20).frame(height: tall)
+                .overlay(Capsule().inset(by: 3.5).strokeBorder(theme.inkSoft.opacity(0.7), style: StrokeStyle(lineWidth: 1, dash: [3.5, 3])))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(PressScale())
+        .modifier(FloatingGlassCapsule())
+    }
+
+    /// «30/8/2026»
+    static func date(_ d: Date) -> String {
+        let p = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: d)
+        return "\(p.day ?? 1)/\(p.month ?? 1)/\(p.year ?? 2026)"
     }
 }
 

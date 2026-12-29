@@ -133,6 +133,7 @@ private struct PhoneTopCard<Card: View>: ViewModifier {
     let title: String
     let icon: String
     let label: String
+    let shown: Bool
     @Binding var open: Bool
     @ViewBuilder let card: () -> Card
     func body(content: Content) -> some View {
@@ -145,15 +146,15 @@ private struct PhoneTopCard<Card: View>: ViewModifier {
                 }
             }
             .safeAreaInset(edge: .top, spacing: 0) {
-                if hSize == .compact { PhoneTop(title, lead: { PhoneTopButton(icon: icon, label: label, on: open) { open.toggle() } }, trail: { EmptyView() }) }
+                if hSize == .compact { PhoneTop(title, lead: { if shown { PhoneTopButton(icon: icon, label: label, on: open) { open.toggle() } } }, trail: { EmptyView() }) }
             }
     }
 }
 
 extension View {
     func phoneTop(_ title: String) -> some View { modifier(PhoneTopped(title: title)) }
-    func phoneTop<C: View>(_ title: String, icon: String, label: String, open: Binding<Bool>, @ViewBuilder card: @escaping () -> C) -> some View {
-        modifier(PhoneTopCard(title: title, icon: icon, label: label, open: open, card: card))
+    func phoneTop<C: View>(_ title: String, icon: String, label: String, shown: Bool = true, open: Binding<Bool>, @ViewBuilder card: @escaping () -> C) -> some View {
+        modifier(PhoneTopCard(title: title, icon: icon, label: label, shown: shown, open: open, card: card))
     }
 }
 
@@ -216,18 +217,21 @@ struct PopTitle: View {
     }
 }
 
-/// ما يُقال في النافذة وليس فيها شيءٌ بعد
+/// ما يُقال في النافذة وليس فيها شيءٌ بعد (‎.lp-0‎)
 struct PopEmpty: View {
     @Environment(\.theme) private var theme
+    let icon: String
     let title: String
     let text: String
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(title).font(.postText(size: 15, weight: .bold)).foregroundStyle(theme.ink)
-            Text(text).font(.postText(size: 13, weight: .medium)).lineSpacing(3).foregroundStyle(theme.isDark ? theme.ink.opacity(0.72) : theme.inkSoft)
+        VStack(spacing: 5) {
+            GlyphIcon(icon, size: 34).foregroundStyle(theme.ink.opacity(0.5))
+            Text(title).font(.postText(size: 15.5, weight: .bold)).foregroundStyle(theme.ink)
+            Text(text).font(.postText(size: 13.5, weight: .medium)).lineSpacing(4).foregroundStyle(theme.ink.opacity(0.7)).multilineTextAlignment(.center)
         }
         .fixedSize(horizontal: false, vertical: true)
-        .padding(.horizontal, 10).padding(.top, 2).padding(.bottom, 14)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 18)
         .accessibilityElement(children: .combine)
     }
 }

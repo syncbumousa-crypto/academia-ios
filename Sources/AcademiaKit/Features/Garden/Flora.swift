@@ -14,10 +14,12 @@ actor Flora {
     static let shared = Flora()
 
     private var engine: JSContext?
-    private var shots: [String: UIImage] = [:]
+    private var shots: [String: Shot] = [:]
+    /// الصورةُ وأين جذعُها من يسارها
+    struct Shot { let image: UIImage; let trunk: CGFloat }
 
     /// ‎tall‎: كم يبلغ المكتملُ (المرحلةُ العاشرة) من نقاط الشاشة. والصورةُ تقف على أسفلها
-    func image(_ t: GardenTree, tall: CGFloat, scale: CGFloat) -> UIImage? {
+    func image(_ t: GardenTree, tall: CGFloat, scale: CGFloat) -> Shot? {
         let key = "\(t.kind)|\(t.stage)|\(Int(tall))|\(Int(scale))"
         if let hit = shots[key] { return hit }
         guard let js = context(), let r = js.objectForKeyedSubscript("shot")?.call(withArguments: [t.kind, t.stage]), r.isObject,
@@ -36,8 +38,9 @@ actor Flora {
             c.cgContext.scaleBy(x: k, y: -k)
             Self.draw(n, colors, c.cgContext)
         }
-        shots[key] = img
-        return img
+        let shot = Shot(image: img, trunk: x * k)
+        shots[key] = shot
+        return shot
     }
 
     private func context() -> JSContext? {

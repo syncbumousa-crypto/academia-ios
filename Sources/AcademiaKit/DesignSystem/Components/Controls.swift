@@ -251,12 +251,13 @@ struct EmptyHint: View {
             Text(title).font(.plex(.callout)).foregroundStyle(theme.ink).multilineTextAlignment(.center)
             if let subtitle { Text(subtitle).font(.plex(.footnote, weight: .medium)).foregroundStyle(theme.inkSoft).multilineTextAlignment(.center) }
             if let action {
-                Button(action.title, action: action.run)
-                    .font(.plex(.subheadline, weight: .bold))
-                    .padding(.horizontal, 18).frame(height: 40)
-                    .background(Capsule().fill(theme.pill))
-                    .foregroundStyle(theme.onAccent)
-                    .padding(.top, 4)
+                Button(action: action.run) {
+                    Text(action.title).font(.plex(.subheadline, weight: .bold)).foregroundStyle(theme.onAccent)
+                        .padding(.horizontal, 18).frame(height: 40)
+                        .background(Capsule().fill(theme.pill)).contentShape(Capsule())
+                }
+                .buttonStyle(PressScale())
+                .padding(.top, 4)
             }
         }
         .padding(28)

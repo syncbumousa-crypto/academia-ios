@@ -34,21 +34,25 @@ struct GardenLog {
     }
 }
 
-/// شجرةٌ في المشهد: تُرسم بعيدًا عن خيط الصفحة وتظهر بهدوء
+/// شجرةٌ في المشهد: تُرسم بعيدًا عن خيط الصفحة وتظهر بهدوء. وجذعُها في وسط مكانها
 struct GardenTreeView: View {
     let tree: GardenTree
     let tall: CGFloat
     @Environment(\.displayScale) private var scale
-    @State private var image: UIImage?
+    @State private var shot: Flora.Shot?
 
     var body: some View {
         Group {
-            if let image { Image(uiImage: image).transition(.opacity) } else { Color.clear.frame(width: 1, height: 1) }
+            if let shot {
+                Image(uiImage: shot.image).padding(.leading, max(0, shot.image.size.width - shot.trunk * 2)).padding(.trailing, max(0, shot.trunk * 2 - shot.image.size.width))
+                    .transition(.opacity)
+            } else { Color.clear.frame(width: 1, height: 1) }
         }
         .fixedSize()
+        .environment(\.layoutDirection, .leftToRight)
         .task(id: tree) {
             let got = await Flora.shared.image(tree, tall: tall, scale: scale)
-            withAnimation(.easeOut(duration: 0.3)) { image = got }
+            withAnimation(.easeOut(duration: 0.5)) { shot = got }
         }
         .accessibilityHidden(true)
     }
@@ -77,17 +81,13 @@ struct GardenSky {
             return [Double(n >> 16 & 255), Double(n >> 8 & 255), Double(n & 255)]
         })
     }
-    private static let sun: [(h: Double, v: [Double])] = [(5.5, [94, 84]), (6.3, [90, 66]), (7.5, [82, 46]), (9.5, [69, 27]), (12, [50, 18]), (14.5, [32, 25]), (16.6, [17, 44]), (18, [10, 62]), (18.7, [6, 84])]
-    private static let moon: [(h: Double, v: [Double])] = [(18.4, [90, 84]), (19.4, [80, 50]), (20.5, [62, 27]), (22, [41, 17]), (23.5, [20, 16]), (25.5, [14, 24]), (27.5, [9, 44]), (29.4, [5, 84])]
 
-    /// ساعةُ الجدول
-    let hour: Double
     private let v: [Double]
 
     init(_ date: Date = .now) {
         var cal = Calendar(identifier: .gregorian); cal.timeZone = .current
         let p = cal.dateComponents([.hour, .minute], from: date)
-        hour = Self.stretch(Double(p.hour ?? 12) + Double(p.minute ?? 0) / 60, Self.prayers(Double(cal.ordinality(of: .day, in: .year, for: date) ?? 1)))
+        let hour = Self.stretch(Double(p.hour ?? 12) + Double(p.minute ?? 0) / 60, Self.prayers(Double(cal.ordinality(of: .day, in: .year, for: date) ?? 1)))
         v = Self.along(Self.table, hour)
     }
 
@@ -118,14 +118,6 @@ struct GardenSky {
     /// دفءُ الشمس على التربة
     var tone: Color { Color(hex: 0xffbe73).opacity(v[49]) }
     var stars: Double { min(1, max(0, v[45])) }
-    /// ما في السماء الآن وأين: من مئةٍ من اليسار ومن أعلى السماء
-    var orb: (moon: Bool, x: Double, y: Double)? {
-        let day = hour >= 5.5 && hour <= 18.7
-        let k = day ? Self.sun : Self.moon
-        guard day || (hour >= 18.4 && hour <= 29.4) else { return nil }
-        let at = Self.along(k, hour)
-        return (!day, at[0] / 100, at[1] / 100)
-    }
 }
 
 /// السماءُ والجبالُ والأرضُ بلا أشجار، في أماكنها من مشهد الموقع (‎bustan.js · poster‎)
@@ -184,53 +176,5 @@ private struct GardenRidge: Shape {
             x += 2200
         }
         return p
-    }
-}
-
-/// بستانُك غلافًا: السماءُ بلون ساعتها وفيها شمسُها أو قمرُها، والأشجارُ على أرضها — أوّلُها يمينًا بالعربي
-struct GardenScene: View {
-    let trees: [GardenTree]
-    var height: CGFloat = 236
-    /// طولُ الشجرة المكتملة، وسماكةُ الأرض
-    var tall: CGFloat = 122
-    var depth: CGFloat = 46
-
-    var body: some View {
-        let sky = GardenSky()
-        ZStack(alignment: .bottom) {
-            GardenGround(sky: sky, depth: depth)
-                .overlay { if let o = sky.orb { GeometryReader { g in GardenOrb(moon: o.moon).position(x: g.size.width * o.x, y: (g.size.height - depth) * o.y) }.environment(\.layoutDirection, .leftToRight) } }
-            // تلالٌ قريبةٌ خلف الأشجار
-            GeometryReader { g in
-                let w = g.size.width, y = g.size.height - depth
-                ForEach(0..<6, id: \.self) { i in
-                    let wide: CGFloat = i % 2 == 0 ? 210 : 150, high: CGFloat = i % 3 == 0 ? 92 : 64
-                    Ellipse().fill(sky.color(4 + i % 3)).opacity(0.75).frame(width: wide, height: high).position(x: w * (CGFloat(i) + 0.4) / 5.4, y: y)
-                }
-            }
-            .mask(alignment: .top) { Rectangle().padding(.bottom, depth) }
-            HStack(alignment: .bottom, spacing: 0) {
-                ForEach(trees.indices, id: \.self) { i in
-                    GardenTreeView(tree: trees[i], tall: tall).frame(minWidth: 0, maxWidth: .infinity, alignment: .bottom)
-                }
-            }
-            .padding(.horizontal, 6).padding(.bottom, depth - 2)
-        }
-        .frame(height: height)
-        .clipped()
-        .accessibilityHidden(true)
-    }
-}
-
-/// الشمسُ بهالتها، أو القمر
-private struct GardenOrb: View {
-    let moon: Bool
-    var body: some View {
-        let glow: UInt32 = moon ? 0xe8f0ee : 0xffeeb4
-        Circle().fill(moon ? Color(hex: 0xeef2ee) : Color(hex: 0xfff4cf)).frame(width: 42, height: 42)
-            .background {
-                Circle().fill(RadialGradient(stops: [.init(color: Color(hex: glow, alpha: moon ? 0.25 : 0.55), location: 0.25), .init(color: Color(hex: glow, alpha: 0), location: 1)], center: .center, startRadius: 0, endRadius: 74))
-                    .frame(width: 148, height: 148)
-            }
     }
 }

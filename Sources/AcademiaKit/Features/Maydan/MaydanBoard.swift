@@ -23,6 +23,11 @@ struct MaydanBoard: View {
     let compact: Bool
     /// ارتفاعٌ تملؤه الألواح (وضع التكبير)
     var fill: CGFloat? = nil
+    /// ميدانُ الركن: مقفلةً كلُّها خاناتٌ في إطارها، والمضغوطةُ تصير لوحَها في مكانها وأخواتُها ينكمشن أيقوناتٍ في الشقّين — وإقفالُ آخرها يعيدها
+    var tiles = false
+    /// خانةٌ ضُغطت وما فيها لم يصل بعد
+    var going: PackArea? = nil
+    var onTile: (PackArea) -> Void = { _ in }
     @Binding var showAccount: Bool
 
     /// بتلةُ طرق العرض المفتوحة
@@ -30,11 +35,14 @@ struct MaydanBoard: View {
     @State private var dragFrom: CGFloat?
 
     private var rtl: Bool { L10n.current == .ar }
+    private var areas: [PackArea] { tiles ? PackArea.ordered : state.areas }
+    private var resting: Bool { tiles && state.open.isEmpty }
 
     private var layout: BoardLayout {
         let h = AppWindow.size.height
         let limit = min(560, max(400, h * (compact ? 0.6 : 0.64)))
-        return BoardLayout(areas: state.areas, state: state, width: width, rtl: rtl, limit: limit, fill: fill) { a in
+        let rest = tiles ? BoardLayout.Tiles(height: compact ? 128 : 230, gap: compact ? 9 : 14, main: compact ? 1.4 : 1.9, lift: compact ? 12 : 17) : nil
+        return BoardLayout(areas: areas, state: state, width: width, rtl: rtl, limit: limit, fill: fill, tiles: rest) { a in
             state.treeHeight(a)
         }
     }
@@ -42,15 +50,17 @@ struct MaydanBoard: View {
     var body: some View {
         let lay = layout
         ZStack(alignment: .topLeading) {
-            ForEach(state.areas) { a in pane(a, lay) }
-            ForEach(state.areas) { a in
+            ForEach(areas) { a in pane(a, lay) }
+            ForEach(areas) { a in
                 if state.isOpen(a), let p = lay.panes[a] { content(a, p, lay) }
             }
             ForEach(lay.grips) { g in splitter(g, lay) }
-            ForEach(state.areas) { a in
+            ForEach(areas) { a in
                 if state.isOpen(a), let p = lay.panes[a] { corners(a, p) }
             }
-            ForEach(state.areas) { a in icon(a, lay) }
+            if resting { names(lay) }
+            ForEach(areas) { a in icon(a, lay) }
+            if resting { ForEach(areas) { a in door(a, lay) } }
             if let a = petal, let p = lay.panes[a] { petalLayer(a, p, lay) }
         }
         .frame(width: width, height: lay.height, alignment: .topLeading)
@@ -58,13 +68,49 @@ struct MaydanBoard: View {
         .onChange(of: state.open) { _, _ in petal = nil }
     }
 
+    // MARK: الخاناتُ وهي مقفلة
+
+    /// أسماؤها والمقابضُ بينها: تذوب أوّلَ الفتح، وتعود في آخر الإغلاق
+    private func names(_ lay: BoardLayout) -> some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(areas) { a in
+                if let b = lay.panes[a]?.box {
+                    Text(a.title.now).font(.display(size: compact ? 15 : 21, weight: .bold)).foregroundStyle(a.tone(theme.isDark)).lineLimit(1).minimumScaleFactor(0.7)
+                        .frame(width: max(0, b.width - 8), height: 30).offset(x: b.minX + 4, y: b.midY + (compact ? 7 : 12))
+                }
+            }
+            ForEach(lay.marks, id: \.self) { x in
+                Capsule().fill(theme.ink.opacity(theme.isDark ? 0.13 : 0.1)).frame(width: compact ? 2.5 : 3, height: compact ? 40 : 54)
+                    .offset(x: x - 1.5, y: lay.height / 2 - (compact ? 20 : 27))
+            }
+        }
+        .frame(width: lay.width, height: lay.height, alignment: .topLeading)
+        .allowsHitTesting(false).accessibilityHidden(true)
+        .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.22).delay(0.24)), removal: .opacity.animation(.easeIn(duration: 0.1))))
+    }
+
+    private func door(_ a: PackArea, _ lay: BoardLayout) -> some View {
+        let b = lay.panes[a]?.box ?? .zero
+        return Button { onTile(a) } label: { Color.clear.contentShape(Rectangle()) }
+            .buttonStyle(TilePress(tint: a.tone(theme.isDark)))
+            .frame(width: b.width, height: b.height).offset(x: b.minX, y: b.minY)
+            .accessibilityLabel(L("فتح \(a.name)", "Open \(a.name)"))
+            .transition(.identity)
+    }
+
     // MARK: الألواح
+
+    private func ground(_ a: PackArea) -> Color {
+        if resting { return a.tone(theme.isDark).opacity(theme.isDark ? 0.14 : 0.12) }
+        if tiles, !state.isOpen(a) { return theme.pack.pane.opacity(0) }
+        return state.focus == a && state.open.count > 1 ? theme.pack.paneOn : theme.pack.pane
+    }
 
     private func pane(_ a: PackArea, _ lay: BoardLayout) -> some View {
         let vec = lay.panes[a]?.vec ?? .zero
         let on = state.focus == a && state.open.count > 1
         return PaneShape(vec: vec)
-            .fill(on ? theme.pack.paneOn : theme.pack.pane)
+            .fill(ground(a))
             .overlay { if !theme.isDark { PaneShape(vec: vec).stroke(theme.pack.line.opacity(on ? 1 : 0), lineWidth: 1) } }
             .animation(.easeOut(duration: 0.22), value: on)
             .frame(width: lay.width, height: max(1, lay.height))
@@ -90,8 +136,8 @@ struct MaydanBoard: View {
         .clipShape(PaneShape(vec: p.vec))
         .contentShape(PaneShape(vec: p.vec))
         .simultaneousGesture(TapGesture().onEnded { if state.focus != a { state.focus = a } })
-        // المحتوى يظهر بعد أن يأخذ لوحُه مكانه، ويخفت قبل أن ينطوي
-        .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.24).delay(0.2)), removal: .opacity.animation(.easeIn(duration: 0.12))))
+        // المحتوى يظهر بعد أن يأخذ لوحُه مكانه (والخانةُ التي تصير لوحًا طريقُها أطول)، ويخفت قبل أن ينطوي
+        .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.24).delay(tiles && state.open.count == 1 ? 0.32 : 0.2)), removal: .opacity.animation(.easeIn(duration: 0.12))))
     }
 
     // MARK: الزوايا
@@ -114,7 +160,7 @@ struct MaydanBoard: View {
                     .offset(x: end, y: b.minY)
             }
         }
-        .transition(.opacity.animation(.easeOut(duration: 0.2).delay(0.16)))
+        .transition(.opacity.animation(.easeOut(duration: 0.2).delay(tiles && state.open.count == 1 ? 0.32 : 0.16)))
     }
 
     private func options(_ a: PackArea) -> [ViewPetal.Option]? {
@@ -156,13 +202,15 @@ struct MaydanBoard: View {
     /// فتطير بينهما
     private func icon(_ a: PackArea, _ lay: BoardLayout) -> some View {
         let at = lay.icons[a] ?? .zero
-        let open = state.isOpen(a)
+        let open = state.isOpen(a), rest = resting
         let dark = theme.isDark
         return Button {
             withAnimation(Motion.pane) { state.toggle(a) }
         } label: {
             ZStack {
-                if open { headGlyph(a).transition(.opacity) } else { SiteIcon(name: a.site, filled: true, size: 18).transition(.opacity) }
+                if open { headGlyph(a).transition(.opacity) }
+                else if rest, going == a { ProgressView().tint(a.tone(dark)).transition(.opacity) }
+                else { SiteIcon(name: a.site, filled: true, size: 18).scaleEffect(rest ? (compact ? 1.5 : 1.9) : 1).transition(.opacity) }
             }
             .foregroundStyle(a.tone(dark))
             .frame(width: open ? 34 : 40, height: open ? 32 : 36)
@@ -170,6 +218,7 @@ struct MaydanBoard: View {
         }
         .buttonStyle(PressScale())
         .offset(x: at.x - (open ? 17 : 20), y: at.y - (open ? 16 : 18))
+        .allowsHitTesting(!rest).accessibilityHidden(rest)
         .accessibilityLabel(open ? L("إغلاق \(a.name)", "Close \(a.name)") : L("فتح \(a.name)", "Open \(a.name)"))
         .sensoryFeedback(.impact(weight: .light), trigger: open)
     }
@@ -242,6 +291,16 @@ struct MaydanBoard: View {
     }
 }
 
+/// الخانةُ تحت الإصبع: لونُها يقوى
+private struct TilePress: ButtonStyle {
+    let tint: Color
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(tint.opacity(configuration.isPressed ? 0.14 : 0)))
+            .animation(.easeOut(duration: 0.14), value: configuration.isPressed)
+    }
+}
+
 // MARK: - محتوى اللوح
 
 struct PaneBody: View {
@@ -296,7 +355,12 @@ struct PaneBody: View {
         case .videos where state.playing == nil && state.draft != nil:
             if let d = state.draft {
                 if entry.pack.videos.isEmpty { EmptyPane(area: .videos, state: state, size: size) }
-                else { EditTree(area: .videos, draft: d, community: community, size: size, touch: compact, foot: foot) { _ in } }
+                else {
+                    // في الركن تُشغَّل من صفّها وهي تُكتب
+                    EditTree(area: .videos, draft: d, community: community, size: size, touch: compact, foot: foot) { n in
+                        if d.keeps != nil, case .video(let v) = n { withAnimation(Motion.pane) { state.playing = v.id } }
+                    }
+                }
             }
         case .videos:
             VideoPane(entry: entry, state: state, community: community, size: size, foot: foot, touch: compact)
@@ -305,7 +369,7 @@ struct PaneBody: View {
         case .references:
             BookPane(entry: entry, state: state, size: size, foot: foot, touch: compact)
         case .summary:
-            SummaryPane(entry: entry, state: state, community: community, course: course, size: size, foot: foot, touch: compact, showAccount: $showAccount) { c in card = state.launch(c.id, .summary) }
+            SummaryPane(entry: entry, state: state, community: community, code: store.key, size: size, foot: foot, touch: compact, showAccount: $showAccount) { c in card = state.launch(c.id, .summary) }
         case .bank where state.bankTab == .log:
             ExamLog(entry: entry, community: community, size: size, foot: foot) { e in
                 Task {

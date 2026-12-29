@@ -234,7 +234,7 @@ struct SummaryPane: View {
     let entry: MaydanEntry
     let state: MaydanState
     let community: Community
-    let course: Course
+    let code: String
     let size: CGSize
     let foot: CGFloat
     let touch: Bool
@@ -251,7 +251,7 @@ struct SummaryPane: View {
             } else if state.folder == nil {
                 SummaryWaiting(size: size)
             } else if let page {
-                SpacePane(entry: entry, state: state, page: page, community: community, course: course, size: size, foot: foot, showAccount: $showAccount)
+                SpacePane(entry: entry, state: state, page: page, community: community, code: code, size: size, foot: foot, showAccount: $showAccount)
             } else if xs.isEmpty && state.editing {
                 EmptyPane(area: .summary, state: state, size: size)
             } else if xs.isEmpty {

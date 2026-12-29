@@ -15,6 +15,14 @@ final class NookStore {
     private(set) var rev: Int = 0
     private(set) var loading = false
     private(set) var error: String?
+    /// ما غيّره صاحبُه ولم يبلغ الخادمَ بعد: يُجمع قليلًا فلا تخرج رحلةٌ مع كلّ ضغطة، ويُعاد على ما يأتي من الخادم،
+    /// ويبقى على الجهاز إلى أن يصل
+    private(set) var waiting: [Op] = []
+    @ObservationIgnored private var timer: Task<Void, Never>?
+    @ObservationIgnored private var sending = false
+    /// لمن هذا الذي على الجهاز: دخل غيرُه فلا يرى منه شيئًا ولا يُكتب في ركنه شيءٌ منه
+    @ObservationIgnored private let uid: @MainActor () -> String?
+    @ObservationIgnored private var owner: String?
 
     struct Term: Identifiable, Hashable {
         var id: String { name }
@@ -29,22 +37,37 @@ final class NookStore {
             return start <= now && now <= end.addingTimeInterval(86_400)
         }
         var progress: Double? {
-            guard let start, let end, end > start else { return nil }
-            return min(1, max(0, Date().timeIntervalSince(start) / end.timeIntervalSince(start)))
+            guard let d = days, d.total > 0 else { return nil }
+            return Double(d.done) / Double(d.total)
+        }
+        /// كم مضى من أيّامه وكم هي، وكم بقي على أن يبدأ (‎progressFor‎)
+        var days: (done: Int, total: Int, until: Int)? {
+            guard let start, let end else { return nil }
+            var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "Asia/Riyadh") ?? .current
+            func gap(_ a: Date, _ b: Date) -> Int { cal.dateComponents([.day], from: a, to: b).day ?? 0 }
+            let total = max(0, gap(start, end)), today = cal.startOfDay(for: Date()), first = NookStore.midnight(start, cal), last = NookStore.midnight(end, cal)
+            if today < first { return (0, total, gap(today, first)) }
+            if today > last { return (total, total, 0) }
+            return (gap(first, today), total, 0)
         }
     }
 
-    enum Op {
+    enum Op: Codable {
         case addTerm(String)
         case deleteTerm(String)
         case renameTerm(String, String)
         case setDates(String, Date?, Date?)
         case addCourse(String, String)
         case removeCourse(String, String)
+        /// ما يخصّك في مادّةٍ من ترمك (غيابُك ودرجاتُك ودكتورُك — وللمعمل ما يخصّه): يُكتب ما في آخر المسار وحدَه
+        case mark(String, String, Bool, [String], JSONValue?)
     }
 
-    init(community: Community) {
+    init(community: Community, uid: @escaping @MainActor () -> String? = { nil }) {
         self.community = community
+        self.uid = uid
+        owner = LocalPrefs.get("nookown.\(community.rawValue)", as: String.self)
+        waiting = DiskCache.kept([Op].self, key: "nookwait.\(community.rawValue)") ?? []
         if let cached = DiskCache.load([String: JSONValue].self, key: "nook.\(community.rawValue)") { raw = cached }
         rev = LocalPrefs.get("nookrev.\(community.rawValue)", as: Int.self) ?? 0
     }
@@ -64,14 +87,26 @@ final class NookStore {
     /// الترم الحاليّ: الذي يحوي اليوم، وإلا آخر ترمٍ فيه مواد
     var currentTerm: Term? { terms.first(where: \.isCurrent) ?? terms.last(where: { !$0.codes.isEmpty }) ?? terms.last }
 
+    /// غيرُ صاحبه دخل: يبدأ خاليًا
+    private func claim() {
+        guard let now = uid(), now != owner else { return }
+        if owner != nil { raw = [:]; rev = 0; waiting = []; DiskCache.remove("nookwait.\(community.rawValue)"); persist() }
+        owner = now
+        LocalPrefs.set("nookown.\(community.rawValue)", now)
+    }
+
     func pull() async {
+        claim()
         loading = true; defer { loading = false }
         do {
             let r: UDocResponse = try await APIClient.shared.json(.init(path: "/udoc", query: [.init(name: "kind", value: "nook")], community: community))
-            raw = r.data?.object ?? [:]
+            var d = r.data?.object ?? [:]
+            for op in waiting { Self.patch(&d, op) }
+            raw = d
             rev = r.revision
             persist()
             error = nil
+            if !waiting.isEmpty, !sending { Task { await send() } }
         } catch let e as APIError where e.isAuth {
             error = nil
         } catch {
@@ -79,30 +114,55 @@ final class NookStore {
         }
     }
 
-    func apply(_ op: Op) async {
-        // تفاؤليًّا محلّيًّا أولًا
-        var local = raw
-        Self.patch(&local, op)
-        raw = local
+    /// تفاؤليًّا على الجهاز أوّلًا
+    private func take(_ op: Op) {
+        claim()
+        var d = raw
+        Self.patch(&d, op)
+        raw = d
+        waiting.append(op)
         persist()
+        DiskCache.keep(waiting, key: "nookwait.\(community.rawValue)")
+    }
 
-        for attempt in 0..<3 {
-            var doc = raw
-            if attempt > 0 {
-                await pull()
-                doc = raw
-                Self.patch(&doc, op)
-            }
+    func apply(_ op: Op) async {
+        take(op)
+        await flush()
+    }
+
+    /// لما يُضغط مرّاتٍ متتابعة: يُرسل بعد أن تسكن اليد
+    func soon(_ op: Op) {
+        take(op)
+        timer?.cancel()
+        timer = Task {
+            try? await Task.sleep(for: .seconds(1.2))
+            if !Task.isCancelled { await send() }
+        }
+    }
+
+    func flush() async {
+        timer?.cancel()
+        await send()
+    }
+
+    private func send() async {
+        guard !waiting.isEmpty, !sending, !APIClient.readOnly else { return }
+        sending = true; defer { sending = false }
+        var tries = 0
+        while !waiting.isEmpty, tries < 6 {
+            tries += 1
+            let n = waiting.count
             do {
-                let body = UDocWrite(kind: "nook", data: .object(doc), base: rev, force: nil)
+                let body = UDocWrite(kind: "nook", data: .object(raw), base: rev, force: nil)
                 let r: UDocWriteResult = try await APIClient.shared.json(.init(method: .put, path: "/udoc", body: APIClient.body(body), community: community))
-                raw = doc
                 rev = Int(r.rev?.value ?? Int64(rev + 1))
+                waiting.removeFirst(min(n, waiting.count))
                 persist()
+                DiskCache.keep(waiting, key: "nookwait.\(community.rawValue)")
                 error = nil
-                return
             } catch let e as APIError where e.code == "stale" {
-                continue
+                // كتب جهازٌ آخر بعدنا: تُجذب نسختُه ويُعاد عليها ما ينتظر
+                await pull()
             } catch {
                 self.error = (error as? LocalizedError)?.errorDescription
                 return
@@ -139,6 +199,9 @@ final class NookStore {
             dates[n] = .object(o); at[n] = now
         case .addCourse(let n, let code):
             var xs = libs[n]?.array ?? []
+            // جديدةٌ على الركن: ميدانُها فيه يبدأ خاليًا ولا تُنسخ إليه مساهمتُه (‎nkMdNew‎)
+            let known = (libs.values.flatMap { $0.array ?? [] } + (d["libBin"]?.object ?? [:]).values.flatMap { $0.array ?? [] }).contains { $0["code"]?.string == code }
+            if !known { for k in [code, code + "::معمل"] { d["nkMd"] = put(d["nkMd"], ["c", k], .number(1)) } }
             if !xs.contains(where: { $0["code"]?.string == code }) { xs.append(.object(["code": .string(code)])) }
             libs[n] = .array(xs); at[n] = now
             if !terms.contains(n) { terms.append(n) }
@@ -146,12 +209,27 @@ final class NookStore {
             var xs = libs[n]?.array ?? []
             xs.removeAll { $0["code"]?.string == code }
             libs[n] = .array(xs); at[n] = now
+        case .mark(let n, let code, let lab, let path, let v):
+            var xs = libs[n]?.array ?? []
+            guard let i = xs.firstIndex(where: { $0["code"]?.string == code }), var e = xs[i].object else { break }
+            let bag = lab ? "picksLab" : "picks"
+            e[bag] = put(e[bag], path[...], v)
+            xs[i] = .object(e)
+            libs[n] = .array(xs); at[n] = now
         }
         d["terms"] = .array(terms.map { .string($0) })
         d["libs"] = .object(libs)
         d["termDates"] = .object(dates)
         d["termAt"] = .object(at)
         d["termsGone"] = .object(gone)
+    }
+
+    /// يكتب ما في آخر المسار ويُبقي ما حوله (و‎nil‎ يمحوه)
+    private static func put(_ j: JSONValue?, _ path: ArraySlice<String>, _ v: JSONValue?) -> JSONValue? {
+        guard let k = path.first else { return v }
+        var o = j?.object ?? [:]
+        o[k] = put(o[k], path.dropFirst(), v)
+        return .object(o)
     }
 
     private func persist() {
@@ -168,14 +246,34 @@ final class NookStore {
     }()
     static func day(_ s: String?) -> Date? { s.flatMap { dayFmt.date(from: String($0.prefix(10))) } }
     static func dayString(_ d: Date) -> String { dayFmt.string(from: d) }
+    /// أوّلُ يومه بتوقيت الرياض (والتاريخُ محفوظٌ يومًا بلا ساعة)
+    nonisolated fileprivate static func midnight(_ d: Date, _ cal: Calendar) -> Date {
+        let p = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: d)
+        return cal.date(from: p) ?? d
+    }
 
-    // MARK: سجلّ الغياب الشخصي (محلّيّ في هذه النسخة)
+    // MARK: ما يخصّك في مادّةٍ من ترمك
 
-    func myAbsence(_ code: String) -> (abs: Int, late: Int) {
-        let v = LocalPrefs.get("abs.\(community.rawValue).\(code)", as: [Int].self) ?? [0, 0]
+    /// صندوقُها: للمحاضرة ‎picks‎ وللمعمل ‎picksLab‎ كما في الموقع
+    func bag(_ term: String, _ code: String, lab: Bool) -> JSONValue? {
+        (raw["libs"]?[term]?.array ?? []).first { $0["code"]?.string == code }?[lab ? "picksLab" : "picks"]
+    }
+
+    /// غيابُك وتأخيرُك فيها. وما سُجّل في نسخةٍ قديمةٍ من التطبيق (كان على الجهاز وحدَه) يُقرأ ما لم يُكتب مكانَه
+    func absence(_ term: String, _ code: String, lab: Bool) -> (abs: Int, late: Int) {
+        if let m = bag(term, code, lab: lab)?["absMe"] { return (m["abs"]?.int ?? 0, m["late"]?.int ?? 0) }
+        guard !lab, let v = LocalPrefs.get("abs.\(community.rawValue).\(code)", as: [Int].self) else { return (0, 0) }
         return (v.first ?? 0, v.dropFirst().first ?? 0)
     }
-    func setMyAbsence(_ code: String, abs: Int, late: Int) {
-        LocalPrefs.set("abs.\(community.rawValue).\(code)", [max(0, abs), max(0, late)])
+    func setAbsence(_ term: String, _ code: String, lab: Bool, abs: Int, late: Int) {
+        func n(_ v: Int) -> JSONValue? { v > 0 ? .number(Double(min(99, v))) : nil }
+        soon(.mark(term, code, lab, ["absMe", "abs"], n(abs)))
+        soon(.mark(term, code, lab, ["absMe", "late"], n(late)))
+        LocalPrefs.set("abs.\(community.rawValue).\(code)", nil as [Int]?)
     }
+
+    /// أفُصل ميدانُ ركنه عن مساهمته في هذه المادة؟ (‎nkMd‎: قبل الفصل كان الركنُ يعرض المساهمةَ نفسَها)
+    func split(_ key: String) -> Bool { raw["nkMd"]?["c"]?[key]?.bool == true }
+    /// ومتى فُصل ركنُه أوّلَ مرّة (بأجزاء الألف): ما كُتب بعده لا يُنسخ إليه
+    var splitAt: Double? { raw["nkMd"]?["t"]?.double }
 }

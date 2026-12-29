@@ -81,7 +81,8 @@ struct ChatsView: View {
             }
             .overlay { PopLayer(card: pop, close: { pop = nil }) { card($0, 264).padding(.horizontal, 10).padding(.top, 4) } }
             .safeAreaInset(edge: .top, spacing: 0) {
-                PhoneTop(home, lead: { friends }, trail: { groups })
+                // والزائرُ لا أصدقاءَ له ولا مجموعات
+                PhoneTop(home, lead: { if member { friends } }, trail: { if member { groups } })
             }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(item: $open) { x in
@@ -97,12 +98,12 @@ struct ChatsView: View {
     private var desk: some View {
         GeometryReader { g in
             let two = g.size.width >= 580
-            HStack(spacing: 12) {
-                if rows.isEmpty || two || open == nil {
-                    panel { list }.frame(maxWidth: rows.isEmpty || !two ? .infinity : min(356, g.size.width * 0.42))
-                }
-                if !rows.isEmpty, two || open != nil {
-                    panel { talk(back: !two) }
+            if !member {
+                empty.frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                HStack(spacing: 12) {
+                    if two || open == nil { panel { list(says: !two) }.frame(maxWidth: two ? min(356, g.size.width * 0.42) : .infinity) }
+                    if two || open != nil { panel { talk(back: !two) } }
                 }
             }
         }
@@ -122,7 +123,10 @@ struct ChatsView: View {
             .overlay(shape.strokeBorder(theme.border.opacity(0.7), lineWidth: 1))
     }
 
-    private var list: some View {
+    private var member: Bool { model.session.isSignedIn }
+
+    /// ‎says‎: لا لوحَ جنبها يقول إنّها خالية
+    private func list(says: Bool) -> some View {
         VStack(spacing: 0) {
             ZStack {
                 Text(L("الرسائل", "Messages")).font(.display(size: 21, weight: .bold)).foregroundStyle(theme.ink).accessibilityAddTraits(.isHeader)
@@ -131,7 +135,7 @@ struct ChatsView: View {
             .frame(height: 62)
             ScrollView {
                 VStack(spacing: 2) {
-                    if rows.isEmpty { empty.padding(.top, 90) }
+                    if rows.isEmpty, says { empty.padding(.top, 90) }
                     ForEach(rows) { x in
                         let on = open?.id == x.id
                         Button { open = x } label: {
@@ -156,12 +160,21 @@ struct ChatsView: View {
         if let x = open {
             ChatView(community: x.community, group: x.group, panel: true, back: back ? { open = nil } : nil)
                 .id(x.id).themed(.community(x.community))
-        } else {
-            VStack(spacing: 10) {
-                GlyphIcon("nav-ms", size: 34).foregroundStyle(theme.inkSoft.opacity(0.8))
-                Text(L("اختر محادثة", "Pick a chat")).font(.postText(size: 15, weight: .semibold)).foregroundStyle(theme.inkSoft)
-            }
+        } else if !rows.isEmpty {
+            word("nav-ms", L("اختر محادثة لتبدأ", "Select a chat to start"), L("مجموعات موادّك كلّها هنا", "All your course groups live here"))
+        } else if loaded {
+            empty
         }
+    }
+
+    /// كلمةٌ في وسط اللوح
+    private func word(_ icon: String, _ title: String, _ text: String?) -> some View {
+        VStack(spacing: 7) {
+            GlyphIcon(icon, size: 36).foregroundStyle(theme.inkSoft.opacity(0.7)).padding(.bottom, 4)
+            Text(title).font(.postText(size: 16, weight: .bold)).foregroundStyle(theme.ink)
+            if let text { Text(text).font(.postText(size: 14, weight: .medium)).foregroundStyle(theme.inkSoft) }
+        }
+        .multilineTextAlignment(.center).padding(24).frame(maxWidth: .infinity)
     }
 
     // MARK: الزرّان ونافذتاهما
@@ -180,12 +193,10 @@ struct ChatsView: View {
             VStack(alignment: .leading, spacing: 0) {
                 if far {
                     PopTitle(L("مجموعات أصدقاءك", "Your friends' groups"))
-                    PopEmpty(title: L("ما فيه مجموعات للحين", "No groups yet"),
-                             text: L("إذا صار عندك أصدقاء، تطلع هنا المجموعات اللي هم داخلينها.", "Once you have friends, the groups they're in show here."))
+                    PopEmpty(icon: "nav-gp", title: L("قريبًا", "Coming soon"), text: L("المجموعات اللي داخلينها أصدقاءك تطلع هنا", "Groups your friends are in show here"))
                 } else {
                     PopTitle(L("متصلين الحين", "Online now"))
-                    PopEmpty(title: L("ما عندك أصدقاء للحين", "No friends yet"),
-                             text: L("إضافة الأصدقاء لسى ما فتحت. أول ما تفتح، يطلع لك هنا المتصل منهم ووش يذاكر.", "Adding friends isn't open yet. Once it is, you'll see who's online here and what they're studying."))
+                    PopEmpty(icon: "nav-hd", title: L("قريبًا", "Coming soon"), text: L("أصدقاءك المتصلين يطلعون هنا، ووش يذاكر كل واحد", "Friends who are online show here, with what they're studying"))
                 }
             }
         }
@@ -195,13 +206,18 @@ struct ChatsView: View {
     // MARK: القائمة
 
     @ViewBuilder private var empty: some View {
-        if !model.session.isSignedIn {
-            EmptyHint(symbol: "bubble.left", title: L("رسائلك تطلع هنا", "Your messages show here"),
-                      subtitle: L("سجّل دخولك عشان تشوف محادثات موادك.", "Sign in to see your course chats."),
-                      action: (L("تسجيل الدخول", "Sign in"), { showAccount = true }))
+        if !member {
+            VStack(spacing: 6) {
+                word("nav-ms", L("سجّل دخولك عشان تشوف رسائلك", "Sign in to see your messages"), nil)
+                Button { showAccount = true } label: {
+                    Text(L("تسجيل الدخول", "Sign in")).font(.postText(size: 15, weight: .bold)).foregroundStyle(theme.onAccent)
+                        .padding(.horizontal, 22).frame(height: 44).background(Capsule().fill(theme.pill))
+                }
+                .buttonStyle(PressScale())
+            }
+            .frame(maxWidth: .infinity)
         } else if loaded {
-            EmptyHint(symbol: "bubble.left", title: L("ما عندك رسائل للحين", "No messages yet"),
-                      subtitle: L("محادثاتك تطلع هنا.", "Your chats show up here."))
+            word("nav-ms", L("ما عندك رسائل بعد", "No messages yet"), L("محادثاتك تطلع هنا", "Your chats show up here"))
         }
     }
 

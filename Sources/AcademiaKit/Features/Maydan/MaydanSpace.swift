@@ -10,7 +10,8 @@ struct SpacePane: View {
     let state: MaydanState
     let page: String
     let community: Community
-    let course: Course
+    /// مفتاحُها على الخادم: للمعمل مفتاحُه، ولميدان الركن مفتاحُه
+    let code: String
     let size: CGSize
     let foot: CGFloat
     @Binding var showAccount: Bool
@@ -38,12 +39,12 @@ struct SpacePane: View {
     }
 
     private var uid: String { entry.post.uid ?? "" }
-    private var scope: String { uid + "|" + course.code }
+    private var scope: String { uid + "|" + code }
 
     private func load() async {
         guard bundle == nil else { return }
         let mine = entry.post.uid != nil && entry.post.uid == model.session.uid
-        let q: [URLQueryItem] = [.init(name: "code", value: course.code), .init(name: "uid", value: uid), .init(name: "v", value: mine ? "draft" : "pub")]
+        let q: [URLQueryItem] = [.init(name: "code", value: code), .init(name: "uid", value: uid), .init(name: "v", value: mine ? "draft" : "pub")]
         do {
             let (d, r) = try await APIClient.shared.data(.init(path: "/space/bundle", query: q, community: community))
             guard r.statusCode == 200, let t = String(data: d, encoding: .utf8), t.contains("\"files\"") else { failed = true; return }
@@ -63,6 +64,17 @@ struct SpacePane: View {
         }
         .multilineTextAlignment(.center).padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+extension SpacePane {
+    /// ميدانُ الركن يبدأ من صفحات مساهمته: رأسٌ له وحدَه على الملفّات نفسِها، وتقدّمُه فيها يبقى (‎nkFork‎ — والخادمُ لا يصنعه مرّتين)
+    static func fork(_ from: String, _ to: String, uid: String, community: Community) async {
+        for k in ["done", "store", "time"] {
+            let a = "sp.\(k).\(uid)|\(from)", b = "sp.\(k).\(uid)|\(to)"
+            if LocalPrefs.get(b, as: JSONValue.self) == nil, let v = LocalPrefs.get(a, as: JSONValue.self) { LocalPrefs.set(b, v) }
+        }
+        _ = try? await APIClient.shared.data(.init(method: .post, path: "/space/fork", body: APIClient.body(["code": from, "to": to]), community: community))
     }
 }
 

@@ -5,7 +5,8 @@ import SwiftUI
 struct PaneVec: VectorArithmetic, Sendable {
     var v = SIMD16<Double>(repeating: 0)
 
-    enum I { static let bl = 0, br = 1, top = 2, bb = 3, sl = 4, sr = 5, bottom = 6, nl = 7, nr = 8 }
+    /// (‎`sharp`‎: كم تنقص الزاويةُ عن المعتاد)
+    enum I { static let bl = 0, br = 1, top = 2, bb = 3, sl = 4, sr = 5, bottom = 6, nl = 7, nr = 8, sharp = 9 }
     static let notchHeight = 36.0
 
     static var zero: PaneVec { PaneVec() }
@@ -36,11 +37,12 @@ struct PaneVec: VectorArithmetic, Sendable {
         // قامةُ الشقّ تنمو مع عرضه حتى أيقونةٍ واحدة — فيخرج من الزاوية لا من الحافّة
         let half: Double = (bot - top) / 2
         let hl: Double = min(Self.notchHeight * min(1, nl / 40), half), hr: Double = min(Self.notchHeight * min(1, nr / 40), half)
+        let c: Double = max(0, 16 - v[I.sharp])
         let q: [(Double, Double, Double)] = [
-            (bl, top, 16), (br, top, 16), (br, bb, 16), (sr, bb, 14),
-            (sr, bot - hr, 16), (sr - nr, bot - hr, 12), (sr - nr, bot, 16),
-            (sl + nl, bot, 16), (sl + nl, bot - hl, 12), (sl, bot - hl, 16),
-            (sl, bb, 14), (bl, bb, 16)
+            (bl, top, c), (br, top, c), (br, bb, c), (sr, bb, 14),
+            (sr, bot - hr, c), (sr - nr, bot - hr, 12), (sr - nr, bot, c),
+            (sl + nl, bot, c), (sl + nl, bot - hl, 12), (sl, bot - hl, c),
+            (sl, bb, 14), (bl, bb, c)
         ]
         return Self.rounded(q)
     }
@@ -135,8 +137,18 @@ struct BoardLayout {
         var id: Kind { kind }
     }
 
+    /// الخاناتُ وهي مقفلةٌ كلُّها في إطار الركن: قامتُها والفرجةُ بينها ونصيبُ الملخّص من واحدٍ لأخواته، وكم ترتفع الأيقونةُ عن وسطها لاسمها
+    struct Tiles {
+        var height: CGFloat
+        var gap: CGFloat
+        var main: CGFloat
+        var lift: CGFloat
+    }
+
     var panes: [PackArea: Pane] = [:]
     var icons: [PackArea: CGPoint] = [:]
+    /// مواضعُ المقابض الساكنة بين الخانات
+    var marks: [CGFloat] = []
     var grips: [Grip] = []
     var rows: [[PackArea]] = []
     var height: CGFloat = 0
@@ -161,7 +173,7 @@ struct BoardLayout {
     }
 
     /// `natural`: طولُ المحتوى لوحِ شجرةٍ (بلا شقّ) · `limit`: أعلى ارتفاعٍ للصفّ · `fill`: ارتفاعٌ تملؤه الصفوف كلُّه (التكبير)
-    @MainActor init(areas: [PackArea], state: MaydanState, width: CGFloat, rtl: Bool, limit: CGFloat, fill: CGFloat? = nil, natural: (PackArea) -> CGFloat?) {
+    @MainActor init(areas: [PackArea], state: MaydanState, width: CGFloat, rtl: Bool, limit: CGFloat, fill: CGFloat? = nil, tiles: Tiles? = nil, natural: (PackArea) -> CGFloat?) {
         let open = state.open.filter { areas.contains($0) }
         let gap = Self.gap
         self.width = width
@@ -202,6 +214,24 @@ struct BoardLayout {
         func spot(_ s: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rtl ? width - s : s, y: y) }
         func flat(_ r: CGRect) -> Pane { Pane(vec: PaneVec(rect: r), box: r) }
         func notches(_ a: PackArea) -> (CGFloat, CGFloat) { (CGFloat(starts[a]?.count ?? 0) * Self.slot, CGFloat(ends[a]?.count ?? 0) * Self.slot) }
+
+        if let t = tiles, open.isEmpty {
+            let room: CGFloat = width - t.gap * CGFloat(areas.count - 1)
+            let sum: CGFloat = areas.reduce(0) { $0 + ($1 == .summary ? t.main : 1) }
+            var s: CGFloat = 0
+            for a in areas {
+                if s > 0 { marks.append(spot(s - t.gap / 2, 0).x) }
+                let w: CGFloat = room * (a == .summary ? t.main : 1) / sum
+                let b = rect(s, s + w, 0, t.height)
+                var p = flat(b)
+                p.vec.v[PaneVec.I.sharp] = 4
+                panes[a] = p
+                icons[a] = CGPoint(x: b.midX, y: b.midY - t.lift)
+                s += w + t.gap
+            }
+            height = t.height
+            return
+        }
 
         var y: CGFloat = 0
         for (i, row) in rows.enumerated() {
@@ -250,6 +280,8 @@ struct BoardLayout {
 
         // المغلقةُ لوحٌ بلا عرضٍ حيث ستدخل: فتنزلق منه حين تُفتح وتنطوي إليه حين تُغلق
         for c in areas where !open.contains(c) {
+            // وفي إطار الركن تخرج الخانةُ من أيقونتها وتعود إليها
+            if tiles != nil, let at = icons[c] { panes[c] = flat(CGRect(x: at.x - 15, y: at.y - 13, width: 30, height: 26)); continue }
             let next = open.first { $0.order > c.order }, prev = open.last { $0.order < c.order }
             if let n = next ?? prev, let p = panes[n] {
                 let whole: CGRect = p.band.isNull ? p.box : p.band.union(p.box)

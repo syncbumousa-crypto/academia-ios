@@ -91,9 +91,12 @@ final class AppModel {
     private func rehearse() {
         session.pretend(Rehearsal.user)
         nook(.maslakh).pretend(Rehearsal.nook)
+        for (key, js) in Rehearsal.study {
+            if let xs = try? JSONDecoder().decode([Post].self, from: Data(js.utf8)) { CourseStoreCache.shared.store(.maslakh, key).pretend(xs) }
+        }
         var xs = (try? JSONDecoder().decode([MineStore.Item].self, from: Data(Rehearsal.posts.utf8))) ?? []
         // للنزول في الصفحة: ما يملؤها
-        if Rehearsal.part == "down" { xs = (0..<8).flatMap { k in xs.map { var x = $0; x.id += "\(k)"; return x } } }
+        if Rehearsal.down { xs = (0..<8).flatMap { k in xs.map { var x = $0; x.id += "\(k)"; return x } } }
         for c in Community.allCases { mine(c).pretend(Rehearsal.user.id, c == .maslakh ? xs : [], seconds: c == .maslakh ? 763_200 : 0) }
     }
 
@@ -103,7 +106,7 @@ final class AppModel {
     }
     func nook(_ c: Community) -> NookStore {
         if let s = nooks[c] { return s }
-        let s = NookStore(community: c); nooks[c] = s; return s
+        let s = NookStore(community: c, uid: { [weak self] in self?.session.uid }); nooks[c] = s; return s
     }
     func study(_ c: Community) -> StudyStore {
         if let s = studies[c] { return s }

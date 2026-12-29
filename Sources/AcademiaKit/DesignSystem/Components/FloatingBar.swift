@@ -374,14 +374,15 @@ private struct TopJump: UIViewRepresentable {
     let shown: Bool
     func makeUIView(context: Context) -> UIView {
         let v = UIView(); v.tag = tick
-        if ["down", "up"].contains(Rehearsal.page) || Rehearsal.part == "down" { Self.descend(v) }
+        if ["down", "up"].contains(Rehearsal.page) || Rehearsal.down { Self.descend(v) }
         return v
     }
     /// للفحص: ينزل كما ينزل القارئ، بعد أن تمتلئ الصفحة
     @MainActor private static func descend(_ v: UIView, tries: Int = 60) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-            guard let s = scroll(v), s.contentSize.height - s.bounds.height > 900 else { if tries > 0 { descend(v, tries: tries - 1) }; return }
-            go(v, 420)
+            let nook = Rehearsal.page == "nook"
+            guard let s = scroll(v), s.contentSize.height - s.bounds.height > (nook ? 200 : 900) else { if tries > 0 { descend(v, tries: tries - 1) }; return }
+            go(v, nook ? min(700, s.contentSize.height - s.bounds.height) : 420)
             // و‎@up‎: ثمّ يصعد قليلًا
             if Rehearsal.page == "up" { DispatchQueue.main.asyncAfter(deadline: .now() + 3) { go(v, 300) } }
         }

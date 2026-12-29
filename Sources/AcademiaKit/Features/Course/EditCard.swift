@@ -10,6 +10,10 @@ struct EditCard: View {
     @Environment(\.horizontalSizeClass) private var hSize
     let draft: EditDraft
     let store: CourseStore
+    /// يُسأل «من يرى مساهمتك؟» عند «تمّ» (وفي الركن لا يُسأل: ما يُكتب فيه لصاحبه إلى أن ينشره)
+    var asks = true
+    /// بُعثت وحُفظت
+    var done: () -> Void = {}
     let close: () -> Void
 
     @State private var rich = RichController()
@@ -130,7 +134,7 @@ struct EditCard: View {
 
     /// العامّة تُحفظ فورًا، وغيرُها يُسأل صاحبها من يراها
     private func finish() {
-        if draft.status == .pub { send() } else { ask(.finish) }
+        if draft.status == .pub || !asks { send() } else { ask(.finish) }
     }
 
     private func send() {
@@ -142,6 +146,7 @@ struct EditCard: View {
             do {
                 try await store.publish(sec: draft.sec, data: draft.payload, visibility: draft.status, me: uid)
                 draft.forget()
+                done()
                 close()
             } catch {
                 self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription

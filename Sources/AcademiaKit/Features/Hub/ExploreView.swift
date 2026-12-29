@@ -104,7 +104,7 @@ struct ExploreView: View {
                 }
             }
         }
-        .phoneTop(L("أكاديميا", "Academia"), icon: "nav-bell", label: L("الإشعارات", "Notifications"), open: $bell) { BellCard() }
+        .phoneTop(L("أكاديميا", "Academia"), icon: "nav-bell", label: L("الإشعارات", "Notifications"), shown: model.session.isSignedIn, open: $bell) { BellCard() }
         .overlay(alignment: .top) {
             if !phone {
                 HStack(spacing: 10) {

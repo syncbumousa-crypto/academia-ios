@@ -54,21 +54,32 @@ final class MineStore {
     var likes: Int { out.reduce(0) { $0 + Int($1.likes?.value ?? 0) } }
     var seconds: Int { days.values.reduce(0, +) }
 
-    /// لصاحبه وحدَه: خرج أو دخل غيرُه فلا يبقى منه شيء
+    /// لصاحبه وحدَه: خرج أو دخل غيرُه فلا يبقى منه شيء. وآخرُ ما عُرف يُرى من أوّل لحظةٍ ثمّ يُجدَّد
     func pull(_ uid: String?) async {
-        if uid != owner { owner = uid; items = nil; days = [:]; failed = false }
+        if uid != owner {
+            if let owner { DiskCache.remove(key(owner)) }
+            owner = uid; days = [:]; failed = false
+            items = uid.flatMap { DiskCache.load([Item].self, key: key($0)) }
+        }
         guard uid != nil else { return }
         async let a: Void = pullPosts()
         async let b: Void = pullDays()
         _ = await (a, b)
     }
 
+    private func key(_ uid: String) -> String { "mine.\(community.rawValue).\(uid)" }
+
     private func pullPosts() async {
         struct R: Decodable { let posts: [Item] }
+        let who = owner
         do {
             let r: R = try await APIClient.shared.json(.init(path: "/posts", query: [.init(name: "mine", value: "1")], community: community))
-            items = r.posts.filter { !$0.course.isEmpty && $0.code?.hasSuffix(Self.nook) != true }
+            // خرج وهي في الطريق: ليست لمن بعده
+            guard who == owner, let who else { return }
+            let got = r.posts.filter { !$0.course.isEmpty && $0.code?.hasSuffix(Self.nook) != true }
+            items = got
             failed = false
+            DiskCache.save(got, key: key(who))
         } catch { failed = true }
     }
 
