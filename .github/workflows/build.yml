@@ -124,7 +124,7 @@ jobs:
     timeout-minutes: 90
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
-      SCENES: ${{ inputs.scenes || 'hub|maslakh/IAS 111/info|maslakh/IAS 111/doc|maslakh/IAS 111/maydan/videos+references+summary+bank|maslakh@account+me|maslakh@chats.open+me|maslakh@garden+me|phone:hub|phone:maslakh@down/IAS 111/doc|phone:maslakh@find|phone:maslakh@account+me|phone:maslakh@chats.open+me|phone:maslakh@garden+me' }}
+      SCENES: ${{ inputs.scenes || 'hub|maslakh/IAS 111/info|maslakh/IAS 111/doc|maslakh/IAS 111/maydan/videos+references+summary+bank|maslakh@account+me|maslakh@chats.open+me|maslakh@garden+me|maslakh@nook/MGT 301/maydan/summary+bank+me|phone:hub|phone:maslakh@down/IAS 111/doc|phone:maslakh@find|phone:maslakh@account+me|phone:maslakh@chats.open+me|phone:maslakh@garden+me|phone:maslakh@nook.down/MGT 301/maydan/summary+me' }}
     steps:
       - name: Download
         run: |

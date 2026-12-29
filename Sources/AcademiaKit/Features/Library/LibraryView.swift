@@ -55,6 +55,9 @@ struct LibraryView: View {
                                           coversPending: store.loading && store.covers.isEmpty)
                             .choreo(.shelf, 2)
 
+                            // مؤقّت: حتّى يختار صاحبُ التطبيق لونَ الشريط
+                            if phone { BarSkinStrip().choreo(.shelf, 3) }
+
                             if let code = centered ?? list.first?.code, let course = store.course(code) {
                                 CourseSections(community: community, course: course, inline: true, showAccount: $showAccount,
                                                labChoice: Binding(get: { labPicks[code] ?? false }, set: { labPicks[code] = $0 }))
@@ -94,6 +97,7 @@ struct LibraryView: View {
                     }
                 }
             }
+            .overlay { if Rehearsal.part == "skins" { BarSkinBoard() } }
             .phoneTop(community.brand.now, icon: "nav-bell", label: L("الإشعارات", "Notifications"), shown: model.session.isSignedIn, open: $bell) { BellCard() }
             .overlay(alignment: .top) {
                 if !phone {

@@ -37,12 +37,14 @@ struct CountBadge: ViewModifier {
     @Environment(\.theme) private var theme
     let n: Int
     var far = false
+    /// ما تحتها. ‎nil‎: سطحُ المكان
+    var under: Color?
     func body(content: Content) -> some View {
         let lead = !far && dir == .rightToLeft
         content.overlay(alignment: lead ? .topLeading : .topTrailing) {
             if n > 0 {
                 CountPill(n: n)
-                    .background(Capsule().inset(by: -2).fill(theme.isDark ? theme.surface : .white))
+                    .background(Capsule().inset(by: -2).fill(under ?? (theme.isDark ? theme.surface : .white)))
                     .offset(x: lead ? -7 : 7, y: -6)
                     .transition(.scale.combined(with: .opacity))
             }
@@ -95,6 +97,8 @@ struct FloatingBar<V: Hashable>: View {
     var filters = true
     @FocusState.Binding var typing: Bool
     @State private var words: [V: CGFloat] = [:]
+    @AppStorage(BarSkin.key) private var skin = BarSkin.old
+    @Environment(\.barSkin) private var forced
 
     /// حشوُ الشريط من جانبيه، وارتفاعُ البنود، وقدُّ صندوق الأيقونة، وأين يبدأ الاسمُ بعدها
     private let inset: CGFloat = 7, tall: CGFloat = 44, box: CGFloat = 26, lead: CGFloat = 13, name: CGFloat = 47
@@ -104,7 +108,7 @@ struct FloatingBar<V: Hashable>: View {
             let ws = widths(max(0, g.size.width - inset * 2))
             let at = items.firstIndex { $0.value == tab } ?? 0
             ZStack(alignment: .leading) {
-                Capsule().fill(plate).frame(width: ws[at], height: tall)
+                Capsule().fill(find.on ? paint.field : paint.plate).frame(width: ws[at], height: tall)
                     .padding(.leading, ws[..<at].reduce(0, +))
                 HStack(spacing: 0) {
                     ForEach(items.indices, id: \.self) { i in cell(items[i], ws[i]) }
@@ -158,21 +162,21 @@ struct FloatingBar<V: Hashable>: View {
         let centre: CGFloat = max(0, (w - box) / 2)
         return Button { tap(it) } label: {
             ZStack(alignment: .leading) {
-                icon(it, on).frame(width: box, height: box).modifier(CountBadge(n: it.badge)).padding(.leading, on ? lead : centre)
+                icon(it, on).frame(width: box, height: box).modifier(CountBadge(n: it.badge, under: paint.base)).padding(.leading, on ? lead : centre)
                 if on {
                     word(it).padding(.leading, name).opacity(find.on ? 0 : 1)
                         .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.26).delay(0.12)), removal: .identity))
                 }
                 if on && it.finds {
-                    GlyphIcon("nav-lens", size: 20).foregroundStyle(theme.ink)
+                    GlyphIcon("nav-lens", size: 20).foregroundStyle(paint.lens)
                         .frame(width: 36, height: 36)
-                        .background(Circle().fill(well))
+                        .background(Circle().fill(paint.well))
                         .padding(.leading, max(0, w - 40)).opacity(find.on ? 0 : 1)
                         .transition(.scale(scale: 0.5).combined(with: .opacity))
                 }
             }
             .frame(width: w, height: tall, alignment: .leading)
-            .foregroundStyle(on ? lit : rest)
+            .foregroundStyle(on ? (find.on ? mark : paint.lit) : paint.rest)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -230,12 +234,12 @@ struct FloatingBar<V: Hashable>: View {
             }
             if filters {
                 Button { find.showFilter = true } label: {
-                    GlyphIcon("nav-flt", size: 21).foregroundStyle(n > 0 ? lit : theme.ink)
+                    GlyphIcon("nav-flt", size: 21).foregroundStyle(n > 0 ? mark : theme.ink)
                         .frame(width: 40, height: tall)
                         .overlay(alignment: .topTrailing) {
                             if n > 0 {
                                 Text(verbatim: "\(n)").font(.postText(size: 10, weight: .bold)).foregroundStyle(theme.bg)
-                                    .frame(minWidth: 16, minHeight: 16).background(Capsule().fill(lit)).padding(.top, 4)
+                                    .frame(minWidth: 16, minHeight: 16).background(Capsule().fill(mark)).padding(.top, 4)
                             }
                         }
                         .contentShape(Rectangle())
@@ -246,7 +250,7 @@ struct FloatingBar<V: Hashable>: View {
             // مكانَ العدسة نفسِه
             Button { typing = false; find.close() } label: {
                 GlyphIcon("nav-x", size: 16).foregroundStyle(theme.ink)
-                    .frame(width: 36, height: 36).background(Circle().fill(well))
+                    .frame(width: 36, height: 36).background(Circle().fill(paint.well))
                     .frame(width: 40, height: tall).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -255,50 +259,48 @@ struct FloatingBar<V: Hashable>: View {
         .padding(.leading, name).padding(.trailing, 2)
     }
 
-    // MARK: الألوان
-
-    /// لوحُ المختار
-    private var plate: Color { theme.isDark ? Color.white.opacity(0.15) : theme.ink.opacity(0.09) }
-    /// جوفُ العدسة و✕
-    private var well: Color { theme.isDark ? Color(hex: 0x091115).opacity(0.5) : Color.black.opacity(0.07) }
-    /// غيرُ المختار: يُقرأ فوق ما يمرّ من وراء الزجاج
-    private var rest: Color { theme.isDark ? theme.ink.opacity(0.76) : theme.ink.opacity(0.7) }
-    private var lit: Color { theme.lit(space) }
+    private var paint: BarPaint { (forced ?? skin).paint(theme, space) }
+    /// أيقونةُ البحث، والفلترُ وفيه شيء
+    private var mark: Color { paint.mark ?? paint.lit }
 }
 
 extension Theme {
-    /// المختارُ في الشريط وفوق: كريميٌّ ذهبيٌّ في الداكن، وفي الفاتح ذهبُ المسلخ الغامق أو لونُ مجتمعه
+    /// المختارُ فوق: كريميٌّ ذهبيٌّ في الداكن، وفي الفاتح ذهبُ المسلخ الغامق أو لونُ مجتمعه
     func lit(_ space: Space) -> Color { isDark ? accentA : space == .community(.maslakh) ? Color(hex: 0x8a6a1e) : tintText }
 }
 
-/// ثوبُ الشريط وكبسولةِ الكتابة: زجاجٌ صافٍ تُرى الصفحةُ من ورائه، أعلاه أفتحُ من أسفله وحولَه حرفٌ رفيع (‎.ba8‎).
-/// و‎deep‎ للنوافذ التي فيها كلام: زجاجٌ أكثف
+/// ثوبُ الشريط وكبسولةِ الكتابة، بلون ‎BarSkin‎ المختار: زجاجٌ وحولَه حرفٌ رفيع.
+/// و‎deep‎ للنوافذ التي فيها كلام: زجاجٌ أكثف، أعلاه أفتحُ من أسفله (‎.ba8‎)
 struct BarGlass<S: InsettableShape>: ViewModifier {
     @Environment(\.theme) private var theme
+    @Environment(\.space) private var space
+    @AppStorage(BarSkin.key) private var skin = BarSkin.old
+    @Environment(\.barSkin) private var forced
     let shape: S
     var deep = false
     func body(content: Content) -> some View {
         let dark = theme.isDark
-        let high: Color = dark ? theme.barHigh.opacity(deep ? 0.6 : 0.5) : Color.white.opacity(deep ? 0.8 : 0.55)
-        let low: Color = dark ? theme.surface.opacity(deep ? 0.75 : 0.62) : theme.glass.opacity(deep ? 0.8 : 0.7)
+        let p = (deep ? BarSkin.now : forced ?? skin).paint(theme, space)
+        let high: Color = deep ? (dark ? theme.barHigh.opacity(0.6) : Color.white.opacity(0.8)) : p.high
+        let low: Color = deep ? (dark ? theme.surface.opacity(0.75) : theme.glass.opacity(0.8)) : p.low
         content
             .background {
                 shape.fill(LinearGradient(colors: [high, low], startPoint: .top, endPoint: .bottom))
                     .background(shape.fill((dark ? theme.surface : Color.white).opacity(deep ? 0.6 : 0)))
             }
             .contentShape(shape)
-            .liquidGlass(shape, interactive: false, clear: !deep) { v in
+            .liquidGlass(shape, interactive: false, tint: p.tint, clear: p.clear && !deep) { v in
                 v.background {
-                    shape.fill(.ultraThinMaterial)
+                    shape.fill(p.tint ?? .clear)
+                        .background(shape.fill(.ultraThinMaterial))
                         .shadow(color: Color.black.opacity(dark ? 0.5 : 0.16), radius: 17, y: 12)
                 }
             }
             .overlay {
-                shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(dark ? 0.26 : 0.9), rim, rim], startPoint: .top, endPoint: .bottom), lineWidth: 1)
+                shape.strokeBorder(LinearGradient(colors: [p.edge, p.rim, p.rim], startPoint: .top, endPoint: .bottom), lineWidth: 1)
                     .allowsHitTesting(false)
             }
     }
-    private var rim: Color { theme.isDark ? Color(hex: 0xaad7dc).opacity(0.2) : theme.ink.opacity(0.1) }
 }
 
 // MARK: - ما تفعله الصفحات تحته
